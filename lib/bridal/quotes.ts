@@ -1,4 +1,5 @@
 /** Quote lifecycle: send, accept (creates the payment schedule), expire. */
+import { completeTasksFor } from "../tasks";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { Executor } from "../db";
 import { bridalInquiries, clients, paymentInstallments, quoteLines, quotes, destinations } from "@/db/schema";
@@ -37,6 +38,8 @@ export async function sendQuote(ex: Executor, quoteId: string, staffId: string |
   await ex.update(quotes).set({ status: "superseded" }).where(and(eq(quotes.inquiryId, d.q.inquiryId), ne(quotes.id, quoteId), inArray(quotes.status, ["draft", "sent"])));
   const [q] = await ex.update(quotes).set({ status: "sent", sentAt: new Date(), ...(validUntil ? {} : { validUntil: todayAfter(s["quotes.validity_days"]) }) }).where(eq(quotes.id, quoteId)).returning();
   if (["new_inquiry", "quote_drafted"].includes(d.inq.stage)) await ex.update(bridalInquiries).set({ stage: "quote_sent" }).where(eq(bridalInquiries.id, d.inq.id));
+  // "Nueva novia: … revisa y envía la cotización" is done once a quote goes out
+  await completeTasksFor(ex, "inquiry", d.inq.id, ["new_inquiry"]);
   await ex.update(bridalInquiries).set({ nextAction: "Seguimiento a la cotización", nextActionAt: new Date(Date.now() + (s["quotes.followup_days"][0] ?? 3) * 86_400_000) }).where(eq(bridalInquiries.id, d.inq.id));
   const lang = asLocale(q.language);
   const notice = opts.email ? await notifyClient(ex, "quote_sent", d.client, { name: d.client?.fullName, wedding_date: fmtFor(d.inq.weddingDate, "short", lang), quote_url: quoteUrl(q.publicToken, lang), valid_until: q.validUntil ? fmtFor(q.validUntil, "short", lang) : "" }, lang) : null;

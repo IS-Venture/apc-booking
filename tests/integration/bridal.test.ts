@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appointments, bridalBookings, bridalInquiries, paymentInstallments, quotes, tasks, destinations } from "@/db/schema";
 import { submitInquiry } from "@/lib/bridal/inquiry";
@@ -32,6 +32,16 @@ describe("bridal flow", () => {
     expect(q.totalCents).toBeGreaterThan(0);
     const [i] = await db.select().from(bridalInquiries).where(eq(bridalInquiries.id, inquiry.id));
     expect(i.stage).toBe("quote_drafted");
+  });
+
+  it("sending the quote closes the 'new bride: review and send the quote' task", async () => {
+    const [gdl] = await db.select().from(destinations).where(eq(destinations.name, "Guadalajara"));
+    const { inquiry } = await db.transaction((tx) => submitInquiry(tx, { fullName: "Novia Tarea", phone: "3312000077", email: "tarea@example.com", weddingDate: daysAhead(210), option: "team", destinationId: gdl.id, extraSocials: 0, hairInterest: "no" }));
+    const open = () => db.select().from(tasks).where(and(eq(tasks.ownerId, inquiry.id), eq(tasks.kind, "new_inquiry"), isNull(tasks.doneAt)));
+    expect(await open()).toHaveLength(1);
+    const [q] = await db.select().from(quotes).where(eq(quotes.inquiryId, inquiry.id));
+    await db.transaction((tx) => sendQuote(tx, q.id, null, { email: false }));
+    expect(await open()).toHaveLength(0);
   });
 
   it("accept creates deposit + balance; paying the deposit books the date, assigns artists and moves the installments", async () => {
