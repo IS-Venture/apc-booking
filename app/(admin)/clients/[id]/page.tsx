@@ -9,7 +9,8 @@ import { PageHeader, Flash, Card, Badge, Empty } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { saveClient, mergeClient } from "../actions";
 import { money } from "@/lib/format";
-import { waLink, igLink } from "@/lib/messaging/rules";
+import { chatsFor } from "@/lib/clients/chats";
+import { ChatLinks } from "@/components/chat-links";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
 
@@ -30,6 +31,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       inquiries: (await tx.select({ i: bridalInquiries, artist: artists.name }).from(bridalInquiries).leftJoin(artists, eq(artists.id, bridalInquiries.artistId))
         .where(eq(bridalInquiries.clientId, id)).orderBy(desc(bridalInquiries.createdAt))).map((r) => ({ ...r.i, artistName: r.artist })),
       convs: await tx.select().from(conversations).where(eq(conversations.clientId, id)).orderBy(desc(conversations.updatedAt)),
+      chats: can(staff.role, "inbox") ? (await chatsFor(tx, [id]))[id] : undefined,
       inst: can(staff.role, "payments.view") ? await tx.select().from(paymentInstallments).where(eq(paymentInstallments.clientId, id)).orderBy(asc(paymentInstallments.dueDate)) : [],
       pays: can(staff.role, "payments.view") ? await tx.select().from(payments).where(eq(payments.clientId, id)).orderBy(desc(payments.receivedAt)) : [],
       dupCandidates: q ? await tx.select().from(clients).where(and(ne(clients.id, id), or(ilike(clients.fullName, `%${q}%`), ilike(clients.phoneE164, `%${q.replace(/\D/g, "") || "x"}%`), ilike(clients.instagramHandle, `%${q.replace(/^@/, "")}%`)))).limit(10) : [],
@@ -41,7 +43,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const owed = d.inst.filter((i) => i.status !== "void").reduce((s, i) => s + i.amountCents - i.paidCents, 0);
   return (
     <>
-      <PageHeader title={c.fullName} subtitle={`Desde ${fd(c.createdAt)}${c.source ? ` · origen: ${c.source}` : ""}`} actions={<Link className="btn" href="/clients"><T>← Clientes</T></Link>} />
+      <PageHeader title={c.fullName} subtitle={`Desde ${fd(c.createdAt)}${c.source ? ` · origen: ${c.source}` : ""}`} actions={<><ChatLinks phone={c.phoneE164} instagram={c.instagramHandle} chats={d.chats} inbox={can(staff.role, "inbox")} /><Link className="btn" href="/clients"><T>← Clientes</T></Link></>} />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
         <div className="space-y-4">
@@ -58,8 +60,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               <SubmitButton className="btn-primary"><T>Guardar</T></SubmitButton>
             </form>
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
-              {c.phoneE164 && <a className="btn btn-sm" href={waLink(c.phoneE164)} target="_blank">WhatsApp</a>}
-              {c.instagramHandle && <a className="btn btn-sm" href={igLink(c.instagramHandle)} target="_blank">Instagram</a>}
               {can(staff.role, "calendar.edit") && <Link className="btn btn-sm" href={`/calendar/new?client=${c.id}`}><T>Nueva cita</T></Link>}
             </div>
           </Card>

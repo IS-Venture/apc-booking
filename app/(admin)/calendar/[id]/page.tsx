@@ -15,7 +15,8 @@ import { installmentsFor, payUrl } from "@/lib/payments/service";
 import { money, centsToInput } from "@/lib/format";
 import { localDate, localTime } from "@/lib/time";
 import { appUrl } from "@/lib/actions";
-import { waLink } from "@/lib/messaging/rules";
+import { chatsFor } from "@/lib/clients/chats";
+import { ChatLinks } from "@/components/chat-links";
 import { RecordPaymentForm } from "../../payments/record-form";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
@@ -35,6 +36,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
     return {
       row,
       inst: await installmentsFor(tx, "appointment", id),
+      chats: row.a.clientId && can(staff.role, "inbox") ? (await chatsFor(tx, [row.a.clientId]))[row.a.clientId] : undefined,
       artists: await tx.select().from(artists).orderBy(asc(artists.sort)),
       services: await tx.select().from(services).orderBy(asc(services.sort)),
     };
@@ -55,7 +57,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
       <PageHeader
         title={`${(row.s ? pick(locale, row.s.nameEs, row.s.nameEn) : null) ?? tr(a.bridalBookingId ? "Boda" : "Cita")} · ${c?.fullName ?? tr("sin cliente")}`}
         subtitle={<span className="flex items-center gap-2">{fdt(a.startsAt, "EEEE d MMM yyyy, HH:mm")} – {fdt(a.endsAt, "HH:mm")} <T>con</T> {row.artist?.name} <Badge tone={statusTone[a.status]}>{te("appointmentStatus", a.status)}</Badge>{badge === "due" && <Badge tone="bad">{te("paymentBadge", "due")}</Badge>}</span>}
-        actions={<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn"><T>← Calendario</T></Link>}
+        actions={<>{c && <ChatLinks phone={c.phoneE164} instagram={c.instagramHandle} chats={data.chats} inbox={can(staff.role, "inbox")} />}<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn"><T>← Calendario</T></Link></>}
       />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
@@ -82,7 +84,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
         </div>
         <div className="space-y-4">
           <Card title="Clienta" actions={c && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${c.id}`}><T>Ficha</T></Link>}>
-            {c ? <Dl items={[["Nombre", c.fullName], ["WhatsApp", c.phoneE164 && <a className="link" href={waLink(c.phoneE164)} target="_blank">{c.phoneE164}</a>], ["Instagram", c.instagramHandle && `@${c.instagramHandle}`], ["Correo", c.email]]} /> : <p className="text-sm text-muted"><T>Sin clienta vinculada.</T></p>}
+            {c ? <Dl items={[["Nombre", c.fullName], ["WhatsApp", c.phoneE164], ["Instagram", c.instagramHandle && `@${c.instagramHandle}`], ["Correo", c.email]]} /> : <p className="text-sm text-muted"><T>Sin clienta vinculada.</T></p>}
             <div className="mt-3 flex gap-2"><CopyButton text={manage} label="Copiar enlace para cambiar/cancelar" className="btn-sm" /></div>
           </Card>
           {can(staff.role, "payments.view") && (

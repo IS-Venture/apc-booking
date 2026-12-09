@@ -6,6 +6,7 @@ import { clients, conversations, messages } from "@/db/schema";
 import { claimWebhookEvent, ingestMessageEvent } from "@/lib/inbox/ingest";
 import { verifyZernioSignature, type ZernioMessageEvent } from "@/lib/inbox/zernio";
 import { sendReply } from "@/lib/inbox/service";
+import { chatsFor } from "@/lib/clients/chats";
 import { uniq } from "./helpers";
 
 function waEvent(convId: string, text: string, opts: Partial<{ id: string; pmid: string; phone: string; direction: "incoming" | "outgoing"; event: string; source: string }> = {}): ZernioMessageEvent {
@@ -86,5 +87,21 @@ describe("Zernio webhook ingest", () => {
     const [c] = await db.select().from(conversations).where(eq(conversations.zernioConversationId, conv));
     await db.update(conversations).set({ lastInboundAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(conversations.id, c.id));
     await expect(sendReply(db, c.id, "hola", null)).rejects.toThrow(/24 horas/);
+  });
+});
+
+describe("client chat links", () => {
+  it("one chat per channel for each client, the most recent one first", async () => {
+    const [c] = await db.insert(clients).values({ fullName: "Chats Prueba", phoneE164: `+5233${Date.now().toString().slice(-8)}`, instagramHandle: uniq("ig") }).returning();
+    const at = (h: number) => new Date(Date.now() - h * 3_600_000);
+    const [, newWa, ig] = await db.insert(conversations).values([
+      { clientId: c.id, channel: "whatsapp", lastInboundAt: at(48), status: "closed" },
+      { clientId: c.id, channel: "whatsapp", lastInboundAt: at(1), status: "needs_reply" },
+      { clientId: c.id, channel: "instagram", lastInboundAt: at(5), status: "waiting_client", participantUsername: "x" },
+    ]).returning();
+    const r = await chatsFor(db, [c.id, null]);
+    expect(r[c.id].whatsapp).toMatchObject({ id: newWa.id, status: "needs_reply" });
+    expect(r[c.id].instagram).toMatchObject({ id: ig.id, username: "x" });
+    expect(await chatsFor(db, [])).toEqual({});
   });
 });

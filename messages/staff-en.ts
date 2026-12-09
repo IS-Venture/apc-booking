@@ -1108,4 +1108,9 @@ export const STAFF_EN: Record<string, string> = {
   "No tienes permiso para registrar pagos": "You don't have permission to record payments",
   "Las citas de boda se cobran con los pagos de la boda.": "Wedding appointments are paid through the wedding's payments.",
   "No hay saldo por cobrar; escribe un monto.": "There is no balance to collect; type an amount.",
+  // chat links (clients, appointments, brides)
+  "Chat": "Chat",
+  "Abrir el chat en el Inbox": "Open the chat in the Inbox",
+  "Abrir en WhatsApp": "Open in WhatsApp",
+  "Abrir en Instagram": "Open in Instagram",
 };

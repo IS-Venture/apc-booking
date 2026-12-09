@@ -6,6 +6,9 @@ import { clients } from "@/db/schema";
 import { PageHeader, Flash, Empty, Badge } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { createClient } from "./actions";
+import { can } from "@/lib/auth/permissions";
+import { chatsFor } from "@/lib/clients/chats";
+import { ChatLinks } from "@/components/chat-links";
 
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
@@ -16,7 +19,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   const digits = q.replace(/\D/g, "");
-  const rows = await asStaff(staff.id, (tx) => {
+  const { list: rows, chats } = await asStaff(staff.id, async (tx) => {
     const base = tx.select({
       c: clients,
       appts: sql<number>`(select count(*) from appointments a where a.client_id = ${clients.id})::int`,
@@ -27,7 +30,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       ilike(clients.fullName, `%${q}%`), ilike(clients.email, `%${q}%`), ilike(clients.instagramHandle, `%${q.replace(/^@/, "")}%`),
       digits.length >= 4 ? ilike(clients.phoneE164, `%${digits}%`) : undefined,
     ) : undefined;
-    return base.where(where).orderBy(desc(clients.updatedAt)).limit(200);
+    const list = await base.where(where).orderBy(desc(clients.updatedAt)).limit(200);
+    return { list, chats: can(staff.role, "inbox") ? await chatsFor(tx, list.map((r) => r.c.id)) : {} };
   });
   return (
     <>
@@ -49,11 +53,12 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       {rows.length ? (
         <div className="card overflow-x-auto">
           <table className="table">
-            <thead><tr><th><T>Nombre</T></th><th>WhatsApp</th><th>Instagram</th><th><T>Correo</T></th><th><T>Citas</T></th><th><T>Última</T></th><th></th></tr></thead>
+            <thead><tr><th><T>Nombre</T></th><th><T>Chat</T></th><th>WhatsApp</th><th>Instagram</th><th><T>Correo</T></th><th><T>Citas</T></th><th><T>Última</T></th><th></th></tr></thead>
             <tbody>
               {rows.map(({ c, appts, last, bridal }) => (
                 <tr key={c.id}>
                   <td><Link className="link font-medium" href={`/clients/${c.id}`}>{c.fullName}</Link></td>
+                  <td><ChatLinks compact phone={c.phoneE164} instagram={c.instagramHandle} chats={chats[c.id]} inbox={can(staff.role, "inbox")} /></td>
                   <td>{c.phoneE164}</td>
                   <td>{c.instagramHandle && `@${c.instagramHandle}`}</td>
                   <td>{c.email}</td>

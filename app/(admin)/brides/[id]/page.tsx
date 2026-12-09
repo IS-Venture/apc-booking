@@ -4,7 +4,7 @@ import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
-import { appointments, artists, bridalBookingArtists, bridalInquiries, bridalInquiryArtists, clients, conversations, destinations, quotes, staffUsers, type Stage } from "@/db/schema";
+import { appointments, artists, bridalBookingArtists, bridalInquiries, bridalInquiryArtists, clients, destinations, quotes, staffUsers, type Stage } from "@/db/schema";
 import { PageHeader, Flash, Card, Badge, Dl } from "@/components/ui";
 import { SubmitButton, CopyButton } from "@/components/client";
 import { updateInquiry, setStage, createQuote, newVersion, assignArtists } from "../actions";
@@ -15,7 +15,9 @@ import { quoteUrl } from "@/lib/bridal/quotes";
 import { RecordPaymentForm } from "../../payments/record-form";
 import { money, fmtFor } from "@/lib/format";
 import { pick } from "@/lib/i18n";
-import { waLink, igLink } from "@/lib/messaging/rules";
+import { waLink } from "@/lib/messaging/rules";
+import { chatsFor } from "@/lib/clients/chats";
+import { ChatLinks } from "@/components/chat-links";
 import { renderTemplate } from "@/lib/templates";
 import { messageTemplates } from "@/db/schema";
 import { T, Opt } from "@/components/staff-lang";
@@ -50,7 +52,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
         .innerJoin(bridalInquiries, eq(bridalInquiries.id, bridalInquiryArtists.inquiryId)).where(and(eq(bridalInquiries.weddingDate, i.weddingDate), ne(bridalInquiries.id, id))),
       dests: await tx.select().from(destinations).orderBy(asc(destinations.sort)),
       staffList: await tx.select({ id: staffUsers.id, name: staffUsers.name }).from(staffUsers).where(and(eq(staffUsers.active, true), ne(staffUsers.role, "artist"))),
-      conv: (await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.clientId, i.clientId)).limit(1))[0],
+      chats: can(staff.role, "inbox") ? (await chatsFor(tx, [i.clientId]))[i.clientId] : undefined,
       tpl: (await tx.select().from(messageTemplates).where(eq(messageTemplates.key, "wa_date_taken")))[0],
       followTpl: (await tx.select().from(messageTemplates).where(eq(messageTemplates.key, "wa_quote_followup")))[0],
     };
@@ -99,7 +101,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
   return (
     <>
       <PageHeader title={client?.fullName ?? tr("Novia")} subtitle={<span className="flex flex-wrap items-center gap-2">{fd(i.weddingDate, "EEEE d 'de' MMMM yyyy")} · {lead?.name ?? tr("Cualquier artista (por asignar)")} <Badge tone="accent">{te("stage", i.stage)}</Badge>{lang === "en" && <Badge><T>Inglés</T></Badge>}</span>}
-        actions={<Link href="/brides" className="btn"><T>← Novias</T></Link>} />
+        actions={<><ChatLinks phone={client?.phoneE164} instagram={client?.instagramHandle} chats={d.chats} inbox={can(staff.role, "inbox")} /><Link href="/brides" className="btn"><T>← Novias</T></Link></>} />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
         <div className="space-y-4">
@@ -213,9 +215,8 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
           <Card title="Contacto">
             <Dl items={[["Nombre", client?.fullName], ["WhatsApp", client?.phoneE164], ["Instagram", client?.instagramHandle && `@${client.instagramHandle}`], ["Correo", client?.email], ["Cómo nos conoció", i.howFound && howFoundLabel(d.settings, i.howFound, locale)], ["Destino", dest?.name ?? i.destinationOther]]} />
             <div className="mt-3 flex flex-wrap gap-2">
-              {client?.phoneE164 && <a className="btn btn-sm" href={waLink(client.phoneE164, waText || undefined)} target="_blank">{waText ? <T>WhatsApp con mensaje</T> : "WhatsApp"}</a>}
-              {client?.instagramHandle && <a className="btn btn-sm" href={igLink(client.instagramHandle)} target="_blank">Instagram</a>}
-              {d.conv && <Link className="btn btn-sm" href={`/inbox/${d.conv.id}`}><T>Conversación</T></Link>}
+              <ChatLinks phone={client?.phoneE164} instagram={client?.instagramHandle} chats={d.chats} inbox={can(staff.role, "inbox")} />
+              {client?.phoneE164 && waText && <a className="btn btn-sm" href={waLink(client.phoneE164, waText)} target="_blank"><T>WhatsApp con mensaje</T></a>}
               {client && <Link className="btn btn-sm" href={`/clients/${client.id}`}><T>Ficha</T></Link>}
             </div>
           </Card>
