@@ -1,6 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { isOverlapViolation, isRlsViolation, isUniqueViolation } from "./db";
+import { isCheckViolation, isOverlapViolation, isRlsViolation, isUniqueViolation } from "./db";
 
 /** Redirect back with a flash message (?ok= / ?error=). */
 export function back(path: string, msg: { ok?: string; error?: string }): never {
@@ -16,6 +16,7 @@ export function friendlyError(e: unknown): string {
   if (isOverlapViolation(e)) return "Ese horario se cruza con otra cita de la misma artista.";
   if (isUniqueViolation(e)) return "Ya existe un registro con esos datos (teléfono, usuario o clave repetidos).";
   if (isRlsViolation(e)) return "Tu rol no tiene permiso para hacer este cambio.";
+  if (isCheckViolation(e, "service_prices_one_target")) return "Elige una artista o un nivel, no ambos.";
   if (e instanceof Error) return e.message;
   return "Ocurrió un error inesperado.";
 }

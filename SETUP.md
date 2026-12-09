@@ -99,7 +99,7 @@ DATABASE_URL="…same…" OWNER_EMAIL="your-email" OWNER_NAME="Ines" pnpm db:see
 ```
 
    The production seed adds only: email/WhatsApp templates, default staffing rules and one owner account. No demo data.
-5. Storage: Storage → New bucket → name `receipts`, **private** (not public). Copy Project URL and the `service_role` key (Project Settings → API keys). These become `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Keep the service key secret: only Vercel gets it.
+5. Storage: Storage → New bucket → name `receipts`, **private** (not public). Artist photos for the booking page are stored in the same bucket (folder `artists/`) and served by the app, so the bucket stays private. Copy Project URL and the `service_role` key (Project Settings → API keys). These become `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Keep the service key secret: only Vercel gets it.
 
 **Check:** in Supabase → Table Editor you see tables such as `appointments`, `quotes`, `staff_users` with one row (you).
 

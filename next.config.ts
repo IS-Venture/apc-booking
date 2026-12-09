@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
       { source: "/book", destination: "/reservar?lang=en", permanent: false },
     ];
   },
+  // Uploads (artist photos, payment receipts) go through server actions, which accept 1 MB by
+  // default. Vercel itself refuses request bodies over about 4.5 MB, so stay below that.
+  experimental: { serverActions: { bodySizeLimit: "4.5mb" } },
   serverExternalPackages: ["@react-pdf/renderer", "postgres"],
   turbopack: {
     rules: {

@@ -57,6 +57,17 @@ export function isOverlapViolation(e: unknown) {
 export function isRlsViolation(e: unknown) {
   return pgCode(e) === "42501";
 }
+/** A CHECK constraint failed; with `name`, only that constraint. */
+export function isCheckViolation(e: unknown, name?: string) {
+  if (pgCode(e) !== "23514") return false;
+  if (!name) return true;
+  let cur: unknown = e;
+  for (let i = 0; i < 4 && cur; i++) {
+    if ((cur as { constraint_name?: string }).constraint_name === name) return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
 function pgCode(e: unknown): string | undefined {
   let cur: unknown = e;
   for (let i = 0; i < 4 && cur; i++) {

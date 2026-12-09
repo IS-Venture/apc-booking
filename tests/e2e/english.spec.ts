@@ -29,6 +29,11 @@ test("English client books via /book, pays, reschedules and cancels in English",
   await expect(page.getByRole("heading", { name: "Book your appointment" })).toBeVisible();
   await page.getByText("Brow design").click();
   await page.getByLabel("Date").fill(wednesday(10 + Math.floor(Math.random() * 40)));
+  // artists free that day, each with her price; pick the first one with times
+  const artist = page.locator("label:has(input[name=artistId]:not([disabled]))").first();
+  await expect(artist).toBeVisible();
+  await expect(artist).toContainText("$");
+  await artist.click();
   const slot = page.locator("button.btn", { hasText: /^\d{1,2}:\d{2} (AM|PM)$/ }).first();
   await expect(slot).toBeVisible();
   await slot.click();

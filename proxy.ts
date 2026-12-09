@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const ADMIN = ["/today", "/inbox", "/brides", "/calendar", "/clients", "/payments", "/settings", "/reports"];
+const ADMIN = ["/today", "/inbox", "/brides", "/calendar", "/clients", "/payments", "/payouts", "/settings", "/reports"];
 const LANG_COOKIE = "apc_lang";
 
 export function proxy(req: NextRequest) {
@@ -25,7 +25,7 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/today/:path*", "/inbox/:path*", "/brides/:path*", "/calendar/:path*", "/clients/:path*", "/payments/:path*", "/settings/:path*", "/reports/:path*",
+    "/today/:path*", "/inbox/:path*", "/brides/:path*", "/calendar/:path*", "/clients/:path*", "/payments/:path*", "/payouts/:path*", "/settings/:path*", "/reports/:path*",
     "/novias/:path*", "/reservar", "/quote/:path*", "/pay/:path*", "/manage/:path*",
   ],
 };

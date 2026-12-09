@@ -13,6 +13,11 @@ test("client books online, pays the deposit, reschedules and cancels", async ({ 
   await page.goto("/reservar");
   await page.getByText("Diseño de cejas").click();
   await page.getByLabel("Fecha").fill(wednesday(10 + Math.floor(Math.random() * 40)));
+  // artists free that day, each with her price; pick the first one with times
+  const artist = page.locator("label:has(input[name=artistId]:not([disabled]))").first();
+  await expect(artist).toBeVisible();
+  await expect(artist).toContainText("$");
+  await artist.click();
   const slot = page.locator("button.btn", { hasText: /^\d{2}:\d{2}$/ }).first();
   await expect(slot).toBeVisible();
   await slot.click();

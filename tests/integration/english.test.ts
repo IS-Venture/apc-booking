@@ -7,7 +7,7 @@ import { submitInquiry } from "@/lib/bridal/inquiry";
 import { sendQuote, acceptQuote, QuoteNotAcceptable } from "@/lib/bridal/quotes";
 import { installmentContext } from "@/lib/payments/stripe";
 import { installmentLabel } from "@/lib/payments/labels";
-import { daysAhead, nextWeekday, serviceId, staffId, uniq } from "./helpers";
+import { artistId, daysAhead, nextWeekday, serviceId, staffId, uniq } from "./helpers";
 
 const phone = () => `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`;
 const lastEmail = async (to: string) => (await db.select().from(emailLog).where(eq(emailLog.toEmail, to)).orderBy(desc(emailLog.createdAt)).limit(1))[0];
@@ -25,7 +25,7 @@ describe("English-speaking clients", () => {
     const date = nextWeekday(3, 30);
     const { slots } = await availableSlots(db, { serviceId: svc, date });
     const email = `${uniq("en")}@example.com`;
-    const r = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, fullName: "Emily Test", phone: phone(), email, language: "en" });
+    const r = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, artistId: slots[0].artistIds[0], fullName: "Emily Test", phone: phone(), email, language: "en" });
     const [c] = await db.select().from(clients).where(eq(clients.id, r.appointment.clientId!));
     expect(c.language).toBe("en");
     // cancel: the cancellation email goes out in English, with an English booking link
@@ -45,7 +45,7 @@ describe("English-speaking clients", () => {
     const date = nextWeekday(3, 37);
     const { slots } = await availableSlots(db, { serviceId: svc, date });
     const email = `${uniq("es")}@example.com`;
-    const r = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, fullName: "Lucía Prueba", phone: phone(), email });
+    const r = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, artistId: slots[0].artistIds[0], fullName: "Lucía Prueba", phone: phone(), email });
     await cancelByToken(db, r.manageToken);
     const tpl = await template("appointment_cancelled");
     const mail = await lastEmail(email);
@@ -56,7 +56,7 @@ describe("English-speaking clients", () => {
 
   it("errors carry a code that translates", async () => {
     const svc = await serviceId("Maquillaje social");
-    const e = await bookOnline(db, { serviceId: svc, date: nextWeekday(3, 44), time: "03:00", fullName: "X", phone: phone(), email: `${uniq("x")}@example.com`, language: "en" }).catch((x) => x);
+    const e = await bookOnline(db, { serviceId: svc, date: nextWeekday(3, 44), time: "03:00", artistId: await artistId("Carla"), fullName: "X", phone: phone(), email: `${uniq("x")}@example.com`, language: "en" }).catch((x) => x);
     expect(e).toBeInstanceOf(BookingError);
     expect(e.code).toBe("slot_taken");
     expect(e.text("en")).toMatch(/no longer available/i);

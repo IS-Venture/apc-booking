@@ -27,6 +27,8 @@ export const artists = pgTable("artists", {
   active: boolean("active").notNull().default(true),
   sort: integer("sort").notNull().default(0),
   icalToken: text("ical_token").notNull().default(sql`app.random_token()`),
+  /** storage key of the photo shown on the booking page (0008_artist_prices_photos.sql) */
+  photoFile: text("photo_file"),
   ...stamps,
 });
 
@@ -94,7 +96,9 @@ export const services = pgTable("services", {
 export const servicePrices = pgTable("service_prices", {
   id: id(),
   serviceId: uuid("service_id").notNull(),
-  artistLevel: text("artist_level").$type<ArtistLevel>().notNull(),
+  /** exactly one of artistId (price for one artist) or artistLevel (price for a level) */
+  artistId: uuid("artist_id"),
+  artistLevel: text("artist_level").$type<ArtistLevel>(),
   priceCents: integer("price_cents").notNull(),
   ...stamps,
 });

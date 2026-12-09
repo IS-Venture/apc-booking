@@ -26,8 +26,8 @@ export function ApptFields(p: {
       </label>
       <label><span className="label"><T>Fecha *</T></span><input type="date" name="date" defaultValue={v.date} required className="input" /></label>
       <label><span className="label"><T>Hora *</T></span><input type="time" name="time" step={300} defaultValue={v.time} required className="input" /></label>
-      <label><span className="label"><T>Duración (min)</T></span><input type="number" name="durationMin" defaultValue={v.durationMin} placeholder={tr("del servicio")} className="input" /></label>
-      <label><span className="label"><T>Precio (MXN)</T></span><input name="price" inputMode="decimal" defaultValue={v.price} placeholder={tr("del servicio")} className="input" /></label>
+      <label><span className="label"><T>Duración (min)</T></span><input type="number" name="durationMin" defaultValue={v.durationMin} placeholder={tr("precio de la artista")} className="input" /></label>
+      <label><span className="label"><T>Precio (MXN)</T></span><input name="price" inputMode="decimal" defaultValue={v.price} placeholder={tr("precio de la artista")} className="input" /></label>
       <label><span className="label"><T>Lugar</T></span>
         <select name="location" defaultValue={v.location ?? "studio"} className="input"><Opt value="studio">En estudio</Opt><Opt value="on_site">A domicilio</Opt></select>
       </label>

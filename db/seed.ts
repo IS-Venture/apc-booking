@@ -114,6 +114,11 @@ async function main() {
   await db.insert(s.servicePrices).values([
     { serviceId: svc[0].id, artistLevel: "ana_paula", priceCents: 450_000 },
     { serviceId: svc[0].id, artistLevel: "senior", priceCents: 220_000 },
+    // each artist can have her own price (Ajustes → the artist → Precios); EXAMPLE prices
+    { serviceId: svc[0].id, artistId: A["Carla"].id, priceCents: 250_000 },
+    { serviceId: svc[0].id, artistId: A["Fernanda"].id, priceCents: 150_000 },
+    { serviceId: svc[1].id, artistId: A["Itzel"].id, priceCents: 100_000 },
+    { serviceId: svc[2].id, artistId: A["Carla"].id, priceCents: 70_000 },
   ]);
 
   // ── pricing tables (EXAMPLE prices: replace in Ajustes) ──

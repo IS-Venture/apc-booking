@@ -1,5 +1,5 @@
 "use server";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
@@ -8,7 +8,8 @@ import { ENTITIES, coerceEntity, type EntityKey } from "@/lib/admin/entities";
 import { back, friendlyError, isRedirect, str } from "@/lib/actions";
 import { audit } from "@/lib/audit";
 import { SETTING_DEFS, coerceSetting, settingCategory, type SettingKey } from "@/lib/settings";
-import { settings, timeOff, workingHours } from "@/db/schema";
+import { artists, servicePrices, settings, timeOff, workingHours } from "@/db/schema";
+import { deleteArtistPhoto, saveArtistPhoto } from "@/lib/storage";
 import { zonedDateTime } from "@/lib/time";
 import type { PgTable } from "drizzle-orm/pg-core";
 
@@ -167,4 +168,59 @@ export async function deleteTimeOff(fd: FormData) {
     back(ret, { error: friendlyError(e) });
   }
   back(ret, { ok: "Bloqueo eliminado" });
+}
+
+/** The artist's own price per service (Ajustes → the artist → Precios). Empty = her level's or the base price. */
+export async function saveArtistPrices(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}#precios`;
+  try {
+    const entries: { serviceId: string; priceCents: number | null }[] = [];
+    for (const [k, v] of fd.entries()) {
+      if (!k.startsWith("price_") || typeof v !== "string") continue;
+      const raw = v.replace(/[,$\s]/g, "");
+      const n = raw === "" ? null : Number(raw);
+      if (n !== null && (!Number.isFinite(n) || n < 0)) throw new Error("Precio inválido");
+      entries.push({ serviceId: k.slice(6), priceCents: n === null ? null : Math.round(n * 100) });
+    }
+    await asStaff(staff.id, async (tx) => {
+      const before = await tx.select().from(servicePrices).where(eq(servicePrices.artistId, artistId));
+      for (const e of entries) {
+        await tx.delete(servicePrices).where(and(eq(servicePrices.artistId, artistId), eq(servicePrices.serviceId, e.serviceId)));
+        if (e.priceCents !== null) await tx.insert(servicePrices).values({ serviceId: e.serviceId, artistId, priceCents: e.priceCents });
+      }
+      await audit(tx, staff.id, "update", "service_prices", artistId, before, entries);
+    });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+  revalidatePath("/reservar");
+  back(ret, { ok: "Precios guardados" });
+}
+
+/** Photo shown to clients on the booking page. */
+export async function saveArtistPhotoAction(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}#foto`;
+  const remove = str(fd, "remove") === "1";
+  const file = fd.get("photo");
+  try {
+    if (!remove && (!(file instanceof File) || !file.size)) throw new Error("Elige una foto");
+    const key = remove ? null : await saveArtistPhoto(file as File);
+    const old = await asStaff(staff.id, async (tx) => {
+      const [a] = await tx.select({ photoFile: artists.photoFile }).from(artists).where(eq(artists.id, artistId));
+      const updated = await tx.update(artists).set({ photoFile: key }).where(eq(artists.id, artistId)).returning({ id: artists.id });
+      if (!updated.length) throw new Error("Tu rol no tiene permiso para hacer este cambio.");
+      return a?.photoFile ?? null;
+    });
+    if (old && old !== key) await deleteArtistPhoto(old);
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+  revalidatePath("/reservar");
+  back(ret, { ok: remove ? "Foto quitada" : "Foto guardada" });
 }

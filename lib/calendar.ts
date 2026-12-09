@@ -1,6 +1,7 @@
 /** Calendar data and appointment mutations (run inside asStaff or the service connection). */
 import { and, asc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
 import type { Executor } from "./db";
+import { servicePrice } from "./pricing/service-price";
 import { appointments, artists, clients, paymentInstallments, services, servicePrices, timeOff, workingHours, type AppointmentStatus } from "@/db/schema";
 
 export type PaymentBadge = "none" | "unpaid" | "deposit" | "paid";
@@ -36,15 +37,13 @@ export async function paymentBadges(ex: Executor, list: { id: string; priceCents
   return out;
 }
 
+/** Price of a service with this artist: her own price, else her level's, else the base price. */
 export async function priceFor(ex: Executor, serviceId: string, artistId: string): Promise<number> {
   const [svc] = await ex.select().from(services).where(eq(services.id, serviceId));
-  const [a] = await ex.select().from(artists).where(eq(artists.id, artistId));
   if (!svc) throw new Error("Servicio no encontrado");
-  if (a) {
-    const [lp] = await ex.select().from(servicePrices).where(and(eq(servicePrices.serviceId, serviceId), eq(servicePrices.artistLevel, a.level)));
-    if (lp) return lp.priceCents;
-  }
-  return svc.priceCents;
+  const [a] = await ex.select().from(artists).where(eq(artists.id, artistId));
+  const rows = a ? await ex.select().from(servicePrices).where(eq(servicePrices.serviceId, serviceId)) : [];
+  return servicePrice(svc, a ?? null, rows);
 }
 
 export type NewAppointment = {

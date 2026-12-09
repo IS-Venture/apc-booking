@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { appointments } from "@/db/schema";
+import { appointments, paymentInstallments } from "@/db/schema";
 import { availableSlots, bookOnline, cancelByToken, rescheduleByToken, canChange, BookingError } from "@/lib/booking";
-import { serviceId, nextWeekday, uniq } from "./helpers";
+import { artistId, serviceId, nextWeekday, uniq } from "./helpers";
 
 const person = () => ({ fullName: "Reserva Prueba", phone: `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`, email: `${uniq("r")}@example.com` });
 
@@ -35,7 +35,9 @@ describe("online booking", () => {
     const s0 = slots[0];
     // book both brow artists at that time
     for (const a of s0.artistIds) await bookOnline(db, { serviceId: svc, date, time: s0.time, artistId: a, ...person() });
-    await expect(bookOnline(db, { serviceId: svc, date, time: s0.time, ...person() })).rejects.toBeInstanceOf(BookingError);
+    const e = await bookOnline(db, { serviceId: svc, date, time: s0.time, artistId: s0.artistIds[0], ...person() }).catch((x) => x);
+    expect(e).toBeInstanceOf(BookingError);
+    expect(e.code).toBe("slot_taken");
   });
 
   it("without a deposit rule the booking is confirmed straight away", async () => {
@@ -46,7 +48,7 @@ describe("online booking", () => {
       const date = nextWeekday(5, 16);
       const { slots } = await availableSlots(db, { serviceId: svc, date });
       expect(slots.length).toBeGreaterThan(0); // hair artists exist in the seed
-      const r = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, ...person() });
+      const r = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, artistId: slots[0].artistIds[0], ...person() });
       expect(r.appointment.status).toBe("confirmed");
       expect(r.payToken).toBeNull();
     } finally {
@@ -54,19 +56,56 @@ describe("online booking", () => {
     }
   });
 
-  it("manage link: reschedule moves the appointment, cancel frees it", async () => {
+  it("manage link: reschedule moves the appointment with the same artist and price, cancel frees it", async () => {
     const svc = await serviceId("Diseño de cejas");
     const date = nextWeekday(2, 16);
-    const { slots } = await availableSlots(db, { serviceId: svc, date });
-    const r = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, ...person() });
-    const later = slots[slots.length - 1].time;
+    const carla = await artistId("Carla");
+    const { artists: options } = await availableSlots(db, { serviceId: svc, date });
+    const mine = options.find((o) => o.id === carla)!;
+    const r = await bookOnline(db, { serviceId: svc, date, time: mine.slots[0].time, artistId: carla, ...person() });
+    expect(r.appointment.priceCents).toBe(70_000); // Carla's own brow price in the seed
+    const later = mine.slots[mine.slots.length - 1].time;
     await rescheduleByToken(db, r.manageToken, date, later);
     let [a] = await db.select().from(appointments).where(eq(appointments.id, r.appointment.id));
     expect(a.startsAt.getTime()).not.toBe(r.appointment.startsAt.getTime());
+    expect(a.artistId).toBe(carla);
+    expect(a.priceCents).toBe(70_000);
     await cancelByToken(db, r.manageToken);
     [a] = await db.select().from(appointments).where(eq(appointments.id, r.appointment.id));
     expect(a.status).toBe("cancelled");
     await expect(cancelByToken(db, r.manageToken)).rejects.toBeInstanceOf(BookingError);
+  });
+
+  it("each artist shows her own price and a deposit worked out from it", async () => {
+    const svc = await serviceId("Maquillaje social"); // base 1,800; senior level 2,200; deposit 50%
+    const { artists: options } = await availableSlots(db, { serviceId: svc, date: nextWeekday(3, 30) });
+    const by = Object.fromEntries(options.map((o) => [o.name, o]));
+    expect(by.Carla).toMatchObject({ priceCents: 250_000, depositCents: 125_000 }); // her own price
+    expect(by.Daniela).toMatchObject({ priceCents: 220_000, depositCents: 110_000 }); // senior level price
+    expect(by.Fernanda).toMatchObject({ priceCents: 150_000, depositCents: 75_000 }); // her own price
+    expect(by.Gabriela).toMatchObject({ priceCents: 180_000, depositCents: 90_000 }); // base price
+    expect(by["Ana Paula"]).toBeUndefined();
+  });
+
+  it("booking with an artist charges her price and asks the deposit from it", async () => {
+    const svc = await serviceId("Maquillaje social");
+    const date = nextWeekday(3, 37);
+    const carla = await artistId("Carla");
+    const { artists: options } = await availableSlots(db, { serviceId: svc, date });
+    const r = await bookOnline(db, { serviceId: svc, date, time: options.find((o) => o.id === carla)!.slots[0].time, artistId: carla, ...person() });
+    expect(r.appointment.artistId).toBe(carla);
+    expect(r.appointment.priceCents).toBe(250_000);
+    const [inst] = await db.select().from(paymentInstallments).where(eq(paymentInstallments.publicToken, r.payToken!));
+    expect(inst.amountCents).toBe(125_000);
+  });
+
+  it("there is no 'any artist': booking without one is refused", async () => {
+    const svc = await serviceId("Maquillaje social");
+    const date = nextWeekday(3, 37);
+    const { slots } = await availableSlots(db, { serviceId: svc, date });
+    const e = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, ...person() }).catch((x) => x);
+    expect(e).toBeInstanceOf(BookingError);
+    expect(e.code).toBe("artist_required");
   });
 
   it("changes are refused inside the cutoff and for bridal appointments", () => {

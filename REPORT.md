@@ -166,13 +166,16 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 ### 10. Public booking ✅
 
 **Built**
-- `/reservar`: services marked bookable online, any artist or a chosen one (Ana Paula is never offered here), and live time slots from working hours, appointments, time off and buffers.
+- `/reservar`, in four steps: **service** (card shows "desde" the cheapest artist's price, and the deposit rule) → **date** → **artist**, each with her photo, name, price and deposit (artists with no free time that day are shown greyed out) → **time** with that artist. There is no "any artist": prices differ per artist, so the client always sees the price she will pay. Ana Paula is never offered here. Times come from working hours, appointments, time off and buffers.
+- **Price per artist**: Ajustes → the artist → **Precios** (one field per service she does; empty = general price). The price used is her own price, else her level's price (Ajustes → Precios por artista o nivel), else the service base price (`lib/pricing/service-price.ts`). Staff appointments created without a price get the same price.
+- **Deposit from the artist's price**: a percentage deposit is worked out from the chosen artist's price; a fixed deposit stays fixed.
+- **Artist photo**: Ajustes → the artist → **Foto** (JPG, PNG or WebP, up to 4 MB). Without a photo the card shows her initials in her calendar color.
 - Minimum notice and maximum days ahead.
 - A service with a deposit holds the slot for N minutes while the client pays. If she does not pay, the hold is released and the payment page closes. A service without a deposit is confirmed straight away.
 - Confirmation email with a manage link. After paying, the pay page also links to it.
-- Reschedule and cancel up to the cut-off; after it, the client is asked to write on WhatsApp.
+- Reschedule and cancel up to the cut-off; after it, the client is asked to write on WhatsApp. A reschedule stays with the same artist, so the price and the deposit paid still match.
 
-**Test:** `/reservar` → Diseño de cejas → date → time → details → Apartar y pagar → Simular tarjeta → "Ver, cambiar o cancelar mi cita" → change the time → cancel.
+**Test:** As Ines: Ajustes → Equipo y horarios → Carla → Precios (Maquillaje social 2,500) and Foto. Then `/reservar` → Maquillaje social → date: each artist shows her price; choose Carla → the button reads "Apartar y pagar anticipo de $1,250". Or `/reservar` → Diseño de cejas → date → an artist → time → details → Apartar y pagar → Simular tarjeta → "Ver, cambiar o cancelar mi cita" → change the time → cancel.
 
 ### 11. Notifications ✅ email or WhatsApp/Instagram / ❌ approved WhatsApp templates
 
@@ -286,8 +289,8 @@ The spec listed artist commissions as out of scope for v1; they were added on re
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 129 passed |
-| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS) | `pnpm test:integration` | 49 passed |
+| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 135 passed |
+| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS, price and deposit per artist) | `pnpm test:integration` | 52 passed |
 | End to end (browser: online booking with pay → reschedule → cancel; bride form → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back; studio without email: bride form, quote notice on Hoy, sent from WhatsApp) | `pnpm e2e` | 8 passed |
 | Typecheck, lint, production build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean |
 

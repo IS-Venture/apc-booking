@@ -137,7 +137,8 @@ function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label
     case "time": return <input name={name} type="time" defaultValue={v ? String(v).slice(0, 5) : ""} className="input" />;
     case "color": return <input name={name} type="color" defaultValue={(v as string) ?? "#a47e5b"} className="h-8 w-16 rounded border border-line" />;
     case "select": return (
-      <select name={name} defaultValue={(v as string) ?? f.options?.[0]?.value} className="input">
+      <select name={name} defaultValue={(v as string) ?? (f.nullable ? "" : f.options?.[0]?.value)} className="input">
+        {f.nullable && <option value="">—</option>}
         {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     );

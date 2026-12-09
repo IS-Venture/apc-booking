@@ -54,11 +54,12 @@ export const ENTITIES = {
     ],
   },
   service_prices: {
-    title: "Precios por nivel de artista", group: "precios", table: s.servicePrices, perm: "settings", audit: true,
-    description: "Opcional: el mismo servicio cuesta distinto con Ana Paula o con una artista senior.",
+    title: "Precios por artista o nivel", group: "precios", table: s.servicePrices, perm: "settings", audit: true,
+    description: "Precio de un servicio con una artista (o con todo un nivel). Elige artista o nivel, no ambos. Orden: precio de la artista, luego el de su nivel, luego el precio base. También se editan en la ficha de cada artista.",
     fields: [
       { key: "serviceId", label: "Servicio", type: "ref", ref: { entity: "services", label: "nameEs" }, required: true, list: true },
-      { key: "artistLevel", label: "Nivel", type: "select", options: LEVEL, list: true },
+      { key: "artistId", label: "Artista", type: "ref", ref: { entity: "artists", label: "name" }, nullable: true, list: true },
+      { key: "artistLevel", label: "Nivel", type: "select", options: LEVEL, nullable: true, list: true },
       { key: "priceCents", label: "Precio", type: "money", list: true },
     ],
   },

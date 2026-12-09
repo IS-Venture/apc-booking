@@ -1,8 +1,10 @@
 /** Public online booking for social services: slots, holds with deposit, reschedule/cancel by link. */
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Executor } from "../db";
-import { appointments, artists, clients, services, workingHours } from "@/db/schema";
-import { slotsForAnyArtist, dayWindow } from "../availability/slots";
+import { appointments, artists, clients, servicePrices, services, workingHours } from "@/db/schema";
+import { lowestPrice, servicePrice } from "../pricing/service-price";
+import { serviceDeposit } from "../payments/schedule";
+import { freeSlots, slotsForAnyArtist, dayWindow } from "../availability/slots";
 import { busyByArtist, createAppointment, releaseExpiredHolds } from "../calendar";
 import { bookingUrl, requestAppointmentDeposit, sendAppointmentConfirmation } from "../payments/service";
 import { findOrCreateClient } from "../clients/match";
@@ -19,23 +21,68 @@ export async function bookableServices(ex: Executor) {
   return ex.select().from(services).where(and(eq(services.active, true), eq(services.bookableOnline, true))).orderBy(asc(services.sort));
 }
 
+/** Artists clients can book online for a service: active, with the skill; never Ana Paula (she is booked by the studio). */
+async function onlinePool(ex: Executor, skill: string) {
+  return (await ex.select().from(artists).where(eq(artists.active, true)).orderBy(asc(artists.sort), asc(artists.name)))
+    .filter((a) => a.skills.includes(skill) && a.level !== "ana_paula");
+}
+
+/** Public URL of an artist's photo; the version changes when the photo does, so browsers refetch it. */
+export function artistPhotoUrl(a: { id: string; photoFile: string | null }): string | null {
+  return a.photoFile ? `/api/public/artist-photo/${a.id}?v=${a.photoFile.replace(/[^a-z0-9]/gi, "").slice(-10)}` : null;
+}
+
+const depositOf = (svc: typeof services.$inferSelect, priceCents: number) =>
+  serviceDeposit(priceCents, svc.depositType, svc.depositType === "fixed" ? svc.depositValue * 100 : svc.depositValue);
+
+/** Services for the booking page with the price range across the artists who can do them. */
+export async function bookingCatalog(ex: Executor) {
+  const svcs = await bookableServices(ex);
+  const rows = svcs.length ? await ex.select().from(servicePrices).where(inArray(servicePrices.serviceId, svcs.map((x) => x.id))) : [];
+  const team = (await ex.select().from(artists).where(eq(artists.active, true))).filter((a) => a.level !== "ana_paula");
+  return svcs.map((svc) => {
+    const able = team.filter((a) => a.skills.includes(svc.skillRequired));
+    const fromCents = lowestPrice(svc, able, rows);
+    const toCents = able.length ? Math.max(...able.map((a) => servicePrice(svc, a, rows))) : svc.priceCents;
+    return { service: svc, fromCents, toCents };
+  });
+}
+
+export type ArtistOption = {
+  id: string; name: string; color: string; photoUrl: string | null;
+  priceCents: number; depositCents: number;
+  slots: { time: string; start: string }[];
+};
+
+/**
+ * Free times on a date. `artists` lists each artist who can do the service with her price,
+ * deposit and own times (the booking page); `slots` is the union with the artists free at each
+ * time (staff tools and tests).
+ */
 export async function availableSlots(ex: Executor, p: { serviceId: string; date: string; artistId?: string | null; excludeAppointmentId?: string }) {
   const s = await getSettings(ex);
   const today = todayLocal();
-  if (p.date < today || p.date > addDays(today, s["booking.max_days_ahead"])) return { service: null, slots: [], artists: [] };
+  const none = { service: null, slots: [] as { time: string; start: string; artistIds: string[] }[], artists: [] as ArtistOption[] };
+  if (p.date < today || p.date > addDays(today, s["booking.max_days_ahead"])) return none;
   const [svc] = await ex.select().from(services).where(eq(services.id, p.serviceId));
-  if (!svc || !svc.active) return { service: null, slots: [], artists: [] };
-  const pool = (await ex.select().from(artists).where(eq(artists.active, true)).orderBy(asc(artists.sort)))
-    .filter((a) => a.skills.includes(svc.skillRequired) && a.level !== "ana_paula" && (!p.artistId || a.id === p.artistId));
+  if (!svc || !svc.active) return none;
+  const pool = (await onlinePool(ex, svc.skillRequired)).filter((a) => !p.artistId || a.id === p.artistId);
   const ids = pool.map((a) => a.id);
-  const hours = ids.length ? await ex.select().from(workingHours) : [];
+  const hours = ids.length ? await ex.select().from(workingHours).where(inArray(workingHours.artistId, ids)) : [];
+  const rows = ids.length ? await ex.select().from(servicePrices).where(eq(servicePrices.serviceId, svc.id)) : [];
   const w = dayWindow(p.date);
   const busy = await busyByArtist(ex, ids, w.start, w.end, p.excludeAppointmentId);
-  const slots = slotsForAnyArtist(
-    pool.map((a) => ({ artistId: a.id, hours: hours.filter((h) => h.artistId === a.id).map((h) => ({ weekday: h.weekday, startTime: h.startTime, endTime: h.endTime })), busy: busy[a.id] ?? [] })),
-    { date: p.date, durationMin: svc.durationMin, bufferMin: svc.bufferMin, stepMin: s["booking.step_min"], now: new Date(), minNoticeMin: s["booking.min_notice_min"] },
-  );
-  return { service: svc, slots: slots.map((x) => ({ time: localTime(x.start), start: x.start.toISOString(), artistIds: x.artistIds })), artists: pool.map((a) => ({ id: a.id, name: a.name })) };
+  const base = { date: p.date, durationMin: svc.durationMin, bufferMin: svc.bufferMin, stepMin: s["booking.step_min"], now: new Date(), minNoticeMin: s["booking.min_notice_min"] };
+  const input = pool.map((a) => ({ artistId: a.id, hours: hours.filter((h) => h.artistId === a.id).map((h) => ({ weekday: h.weekday, startTime: h.startTime, endTime: h.endTime })), busy: busy[a.id] ?? [] }));
+  const union = slotsForAnyArtist(input, base);
+  const options: ArtistOption[] = pool.map((a, i) => {
+    const price = servicePrice(svc, a, rows);
+    return {
+      id: a.id, name: a.name, color: a.color, photoUrl: artistPhotoUrl(a), priceCents: price, depositCents: depositOf(svc, price),
+      slots: freeSlots({ ...base, hours: input[i].hours, busy: input[i].busy }).map((x) => ({ time: localTime(x), start: x.toISOString() })),
+    };
+  });
+  return { service: svc, slots: union.map((x) => ({ time: localTime(x.start), start: x.start.toISOString(), artistIds: x.artistIds })), artists: options };
 }
 
 export class BookingError extends CodedError {}
@@ -47,14 +94,17 @@ export async function bookOnline(ex: Executor, p: {
   await releaseExpiredHolds(ex);
   const s = await getSettings(ex);
   if (!s["booking.enabled"]) throw new BookingError("booking_paused");
-  const { service, slots } = await availableSlots(ex, { serviceId: p.serviceId, date: p.date, artistId: p.artistId });
+  // prices differ per artist, so the client always picks one: there is no "any artist"
+  if (!p.artistId) throw new BookingError("artist_required");
+  const { service, artists: options } = await availableSlots(ex, { serviceId: p.serviceId, date: p.date, artistId: p.artistId });
   if (!service || !service.bookableOnline) throw new BookingError("service_unavailable");
-  const slot = slots.find((x) => x.time === p.time);
-  if (!slot) throw new BookingError("slot_taken");
+  const artist = options.find((a) => a.id === p.artistId);
+  const slot = artist?.slots.find((x) => x.time === p.time);
+  if (!artist || !slot) throw new BookingError("slot_taken");
   const client = await findOrCreateClient(ex, { fullName: p.fullName, phone: p.phone, email: p.email, instagram: p.instagram, source: "online", language: p.language });
-  const needsDeposit = service.depositType !== "none" && service.depositValue > 0;
+  const needsDeposit = artist.depositCents > 0;
   const appt = await createAppointment(ex, {
-    artistId: slot.artistIds[0], serviceId: service.id, clientId: client.id, startsAt: new Date(slot.start), source: "online",
+    artistId: artist.id, serviceId: service.id, priceCents: artist.priceCents, clientId: client.id, startsAt: new Date(slot.start), source: "online",
     status: needsDeposit ? "held" : "confirmed", holdExpiresAt: needsDeposit ? new Date(Date.now() + s["booking.hold_minutes"] * 60_000) : null, notes: p.notes || null,
   });
   if (needsDeposit) {
@@ -88,10 +138,11 @@ export async function rescheduleByToken(ex: Executor, token: string, date: strin
   const s = await getSettings(ex);
   const chk = canChange(row.a, s["booking.cancel_cutoff_hours"]);
   if (!chk.ok) throw new BookingError(chk.code, chk.vars);
-  const { slots } = await availableSlots(ex, { serviceId: row.a.serviceId, date, excludeAppointmentId: row.a.id });
-  const slot = slots.find((x) => x.time === time);
+  // same artist: the price (and any deposit paid) were for her
+  const { artists: options } = await availableSlots(ex, { serviceId: row.a.serviceId, date, artistId: row.a.artistId, excludeAppointmentId: row.a.id });
+  const slot = options[0]?.slots.find((x) => x.time === time);
   if (!slot) throw new BookingError("slot_taken");
-  const artistId = slot.artistIds.includes(row.a.artistId) ? row.a.artistId : slot.artistIds[0];
+  const artistId = row.a.artistId;
   const start = new Date(slot.start);
   const dur = +row.a.endsAt - +row.a.startsAt;
   const buf = +row.a.blockedUntil - +row.a.endsAt;

@@ -3,10 +3,14 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, gte } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
-import { artistCommissions, artists, timeOff, workingHours } from "@/db/schema";
+import { artistCommissions, artists, servicePrices, services, timeOff, workingHours } from "@/db/schema";
 import { PageHeader, Flash, Card, Badge, Field } from "@/components/ui";
 import { SubmitButton, CopyButton } from "@/components/client";
-import { saveHours, deleteTimeOff } from "../../actions";
+import { saveHours, deleteTimeOff, saveArtistPrices, saveArtistPhotoAction } from "../../actions";
+import { servicePrice } from "@/lib/pricing/service-price";
+import { artistPhotoUrl } from "@/lib/booking";
+import { money } from "@/lib/format";
+import { pick } from "@/lib/i18n";
 import { saveCommission } from "../../../payouts/actions";
 import { can } from "@/lib/auth/permissions";
 import { percentText } from "@/lib/payouts";
@@ -24,7 +28,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
   const { id } = await params;
   const sp = await searchParams;
   const staff = await requireStaff("settings");
-  const { tr, fdt } = await getStaffI18n();
+  const { tr, fdt, locale } = await getStaffI18n();
   const data = await asStaff(staff.id, async (tx) => {
     const [a] = await tx.select().from(artists).where(eq(artists.id, id));
     if (!a) return null;
@@ -32,17 +36,21 @@ export default async function ArtistSettings({ params, searchParams }: { params:
     const off = await tx.select().from(timeOff).where(and(eq(timeOff.artistId, id), gte(timeOff.endsAt, new Date()))).orderBy(asc(timeOff.startsAt));
     // commissions are owner only (RLS); other roles never load them
     const [rate] = can(staff.role, "payouts") ? await tx.select().from(artistCommissions).where(eq(artistCommissions.artistId, id)) : [];
-    return { a, hours, off, rate };
+    const svcs = (await tx.select().from(services).where(eq(services.active, true)).orderBy(asc(services.sort), asc(services.nameEs))).filter((x) => a.skills.includes(x.skillRequired));
+    const prices = await tx.select().from(servicePrices);
+    return { a, hours, off, rate, svcs, prices };
   });
   if (!data) notFound();
-  const { a, hours, off, rate } = data;
+  const { a, hours, off, rate, svcs, prices } = data;
+  const photo = artistPhotoUrl(a);
   const feed = appUrl(`/api/ical/${a.icalToken}.ics`);
   const ret = `/settings/artists/${id}`;
   return (
     <>
-      <PageHeader title={a.name} subtitle="Horario semanal, ausencias y calendario del teléfono" actions={<Link href={settingsHref("team")} className="btn"><T>← Ajustes</T></Link>} />
+      <PageHeader title={a.name} subtitle="Horario, precios, foto, ausencias y calendario del teléfono" actions={<Link href={settingsHref("team")} className="btn"><T>← Ajustes</T></Link>} />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
         <Card title="Horario semanal">
           <form action={saveHours} className="space-y-2">
             <input type="hidden" name="artistId" value={id} />
@@ -65,6 +73,25 @@ export default async function ArtistSettings({ params, searchParams }: { params:
             <SubmitButton className="btn-primary"><T>Guardar horario</T></SubmitButton>
           </form>
         </Card>
+        <Card title="Precios" id="precios">
+          <form action={saveArtistPrices} className="space-y-2">
+            <input type="hidden" name="artistId" value={id} />
+            <p className="text-xs text-muted"><T>Lo que cobra esta artista por cada servicio. Las clientas lo ven al elegirla en la página de reservas, y el anticipo se calcula con este precio. Vacío = precio general.</T></p>
+            {svcs.map((x) => {
+              const own = prices.find((p) => p.serviceId === x.id && p.artistId === id);
+              const general = servicePrice(x, { id: "", level: a.level }, prices);
+              return (
+                <div key={x.id} className="grid grid-cols-[1fr_140px] items-center gap-2">
+                  <span className="text-sm">{pick(locale, x.nameEs, x.nameEn)}<span className="block text-xs text-muted">{tr("General: {amount}", { amount: money(general, x.currency) })}</span></span>
+                  <input name={`price_${x.id}`} inputMode="decimal" defaultValue={own ? String(own.priceCents / 100) : ""} placeholder={String(general / 100)} className="input" aria-label={tr("Precio de {service}", { service: x.nameEs })} />
+                </div>
+              );
+            })}
+            {!svcs.length && <p className="text-sm text-muted"><T>No hay servicios activos para lo que hace esta artista.</T></p>}
+            {svcs.length > 0 && <SubmitButton className="btn-primary">Guardar precios</SubmitButton>}
+          </form>
+        </Card>
+        </div>
         <div className="space-y-4">
           <Card title="Ausencias y bloqueos">
             <TimeOffForm artistId={id} ret={ret} />
@@ -77,6 +104,28 @@ export default async function ArtistSettings({ params, searchParams }: { params:
               ))}
               {!off.length && <li className="py-2 text-sm text-muted"><T>Sin ausencias próximas.</T></li>}
             </ul>
+          </Card>
+          <Card title="Foto" id="foto">
+            <div className="flex items-center gap-4">
+              {photo
+                // eslint-disable-next-line @next/next/no-img-element -- our own route, already small
+                ? <img src={photo} alt="" className="h-20 w-20 rounded-full object-cover" />
+                : <span className="flex h-20 w-20 items-center justify-center rounded-full text-xl text-white" style={{ background: a.color }}>{a.name.slice(0, 1)}</span>}
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="text-xs text-muted"><T>Se muestra a las clientas al elegir artista en la página de reservas. JPG, PNG o WebP, hasta 4 MB; mejor cuadrada.</T></p>
+                <form action={saveArtistPhotoAction} className="flex flex-wrap items-center gap-2">
+                  <input type="hidden" name="artistId" value={id} />
+                  <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required className="text-sm" aria-label={tr("Foto")} />
+                  <SubmitButton className="btn-sm btn-primary">Subir foto</SubmitButton>
+                </form>
+                {photo && (
+                  <form action={saveArtistPhotoAction}>
+                    <input type="hidden" name="artistId" value={id} /><input type="hidden" name="remove" value="1" />
+                    <SubmitButton className="btn-sm btn-ghost" confirm="¿Quitar la foto?">Quitar foto</SubmitButton>
+                  </form>
+                )}
+              </div>
+            </div>
           </Card>
           {can(staff.role, "payouts") && (
             <Card title="Comisión" id="comision" actions={<Link href="/payouts" className="link text-xs"><T>Pagos a artistas →</T></Link>}>

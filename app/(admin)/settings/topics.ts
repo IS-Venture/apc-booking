@@ -105,7 +105,7 @@ export function settingsTopics(x: TopicInput): Topic[] {
       description: "El catálogo y las reglas de la página de reservas.",
       rows: [
         ...entity("services", { hint: "Duración, precio y anticipo", value: tr("{n} · {m} en línea", { n: services, m: online }) }),
-        ...entity("service_prices", { hint: "Opcional: precio distinto según la artista", value: n("service_prices") }),
+        ...entity("service_prices", { hint: "Precio distinto según la artista o su nivel", value: n("service_prices") }),
         ...(settingsOk ? [
           { label: "Reservas en línea", hint: "Intervalos, anticipación, apartado y política de cancelación", value: tr(s["booking.enabled"] ? "Activas" : "Pausadas"), href: rule("booking") },
           { label: "Cambios y cancelaciones", hint: "Límite antes de la cita", value: tr("{n} h antes", { n: s["booking.cancel_cutoff_hours"] }), href: rule("booking", "booking.cancel_cutoff_hours") },
