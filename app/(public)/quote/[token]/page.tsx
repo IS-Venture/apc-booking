@@ -4,6 +4,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { paymentInstallments, quotes } from "@/db/schema";
 import { loadQuote } from "@/lib/bridal/quotes";
+import { getStaff } from "@/lib/auth/session";
 import { getSettings } from "@/lib/settings";
 import { fmtFor } from "@/lib/format";
 import { t, withLang } from "@/lib/i18n";
@@ -21,7 +22,10 @@ export default async function PublicQuote({ params }: { params: Promise<{ token:
   const { token } = await params;
   if (!/^[a-f0-9]{32,}$/.test(token)) notFound();
   const d = await loadQuote(db, { token });
-  if (!d?.inq || d.q.status === "draft") notFound();
+  if (!d?.inq) notFound();
+  // a draft is never shown to the bride, but staff open it from the quote editor ("Vista de la novia") to preview it
+  const preview = d.q.status === "draft";
+  if (preview && !(await getStaff())) notFound();
   if (d.q.status === "superseded") {
     // an old link always opens the newest version the bride has been sent
     const [latest] = await db.select({ token: quotes.publicToken }).from(quotes)
@@ -42,6 +46,7 @@ export default async function PublicQuote({ params }: { params: Promise<{ token:
         <h1 className="text-4xl">{d.client?.fullName}</h1>
         <p className="mt-1 text-muted">{fmtFor(inq.weddingDate, "long", locale)} · {t("option", inq.option, locale)}{d.dest ? ` · ${d.dest.name}` : inq.destinationOther ? ` · ${inq.destinationOther}` : ""}</p>
       </div>
+      {preview && <p role="status" className="rounded-md border border-warn/30 bg-warn/10 px-4 py-3 text-center text-sm text-warn">{m.quote.draftPreview}</p>}
       <QuoteView locale={locale} t={m.quote}
         token={token} currency={q.currency} status={expired ? "expired" : q.status} notes={q.notesEs} terms={q.termsEs}
         validUntil={q.validUntil ? fmtFor(q.validUntil, "short", locale) : null}

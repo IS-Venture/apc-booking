@@ -19,6 +19,21 @@ test("editing a sent quote creates a new version; the old link follows it once s
   await page.goto("/brides");
   await page.getByText(name).first().click();
   await page.getByRole("link", { name: /v1/ }).first().click();
+
+  // a draft: staff preview it from the editor (page and PDF); without a session it does not exist
+  const draftLink = (await page.getByRole("link", { name: "Vista de la novia" }).getAttribute("href"))!;
+  const draftPdf = (await page.getByRole("link", { name: /^PDF/ }).getAttribute("href"))!;
+  const staffTab = await page.context().newPage();
+  await staffTab.goto(draftLink);
+  await expect(staffTab.getByText(/Vista previa del equipo/)).toBeVisible();
+  await expect(staffTab.getByRole("button", { name: /Acepto/ })).toHaveCount(0);
+  await staffTab.close();
+  expect((await page.request.get(draftPdf)).headers()["content-type"]).toBe("application/pdf");
+  const anon = await browser.newContext();
+  expect((await anon.request.get(draftLink)).status()).toBe(404);
+  expect((await anon.request.get(draftPdf)).status()).toBe(404);
+  await anon.close();
+
   await page.getByRole("button", { name: "Marcar como enviada" }).click();
   await expect(page.getByRole("button", { name: "Reenviar" })).toBeVisible();
   const v1Link = (await page.getByRole("link", { name: "Vista de la novia" }).getAttribute("href"))!;
