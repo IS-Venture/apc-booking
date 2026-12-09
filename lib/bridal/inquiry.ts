@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { Executor } from "../db";
 import { bridalInquiries } from "@/db/schema";
 import { findOrCreateClient } from "../clients/match";
-import { generateQuote, inquiryDay, loadBridalArtists, OPEN_STAGES, trimSocialArtists } from "./service";
+import { generateQuote, inquiryDay, loadBridalArtists, OPEN_STAGES, fitAssignment } from "./service";
 import { tierFor } from "../pricing/quote";
 import { getSettings } from "../settings";
 import { alertStaff } from "../notifications/email";
@@ -39,7 +39,8 @@ export async function submitInquiry(ex: Executor, f: InquiryForm) {
     ? await ex.update(bridalInquiries).set(values).where(eq(bridalInquiries.id, existing.id)).returning()
     : await ex.insert(bridalInquiries).values(values).returning();
   const s = await getSettings(ex);
-  if (existing) await trimSocialArtists(ex, inq.id, inq.extraSocials, s);
+  // an updated inquiry may need fewer artists; hair wanted → the first free hair artist, so the quote can name her
+  await fitAssignment(ex, inq, s);
   // the quote is drafted at once when her artist is chosen and free and nobody else needs picking;
   // otherwise staff assign the artists first (an "any artist" bride, additional socials)
   const ready = (await inquiryDay(ex, inq, s)).issues.length === 0;

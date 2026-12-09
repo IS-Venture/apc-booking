@@ -7,7 +7,7 @@ import { asStaff } from "@/lib/db";
 import { bridalInquiries, destinations, quoteLines, quotes, type LineKind, type Stage } from "@/db/schema";
 import { back, friendlyError, isRedirect, str, int, bool } from "@/lib/actions";
 import { parseMoneyToCents } from "@/lib/format";
-import { generateQuote, duplicateQuote, recomputeQuote, inquiryDay, issueText, setAssignment, trimSocialArtists, loadBridalArtists } from "@/lib/bridal/service";
+import { generateQuote, duplicateQuote, recomputeQuote, inquiryDay, issueText, setAssignment, fitAssignment, loadBridalArtists } from "@/lib/bridal/service";
 import { tierFor } from "@/lib/pricing/quote";
 import { sendQuote, loadQuote } from "@/lib/bridal/quotes";
 import { checkQuote } from "@/lib/ai/quote-check";
@@ -38,9 +38,9 @@ export async function updateInquiry(fd: FormData) {
         nextActionAt: str(fd, "nextActionAt") ? new Date(`${str(fd, "nextActionAt")}T15:00:00Z`) : null,
         assignedTo: str(fd, "assignedTo") || null,
       };
-      await tx.update(bridalInquiries).set(patch).where(eq(bridalInquiries.id, id));
-      // fewer socials → fewer additional artists
-      await trimSocialArtists(tx, id, patch.extraSocials, await getSettings(tx));
+      const [after] = await tx.update(bridalInquiries).set(patch).where(eq(bridalInquiries.id, id)).returning();
+      // fewer socials → fewer additional artists; no hair → no hair artist; hair wanted → a free one is picked
+      await fitAssignment(tx, after, await getSettings(tx));
       await audit(tx, staff.id, "inquiry.update", "bridal_inquiries", id, before, patch);
     });
   } catch (e) {
@@ -204,6 +204,7 @@ export async function checkQuoteAction(fd: FormData) {
         quote: { totalCents: d.q.totalCents, validUntil: d.q.validUntil, flags: d.q.flags }, lines: d.lines, today: todayLocal(),
         dateAvailable: d.inq.artistId ? !!day.day.status[d.inq.artistId]?.free : null,
         teamIssues: day.issues.filter((i) => i.code !== "not_free" || i.role !== "lead").map((i) => issueText(i, names)),
+        team: { socials: day.assignment.socialIds.map((x) => names[x] ?? ""), hair: day.assignment.hairId ? names[day.assignment.hairId] ?? null : null },
       }, s["ai.triage_model"]);
       await tx.update(quotes).set({ aiCheck: { issues: r.issues, checkedAt: new Date().toISOString() } }).where(eq(quotes.id, qid));
     });

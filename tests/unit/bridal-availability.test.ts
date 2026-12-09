@@ -128,6 +128,27 @@ describe("the team of one wedding", () => {
     expect(assignmentIssues({ leadId: "t1", socialIds: ["t1"], hairId: null }, day, 1)).toEqual([{ code: "duplicate", artistId: "t1" }]);
     expect(assignmentIssues({ leadId: "nobody", socialIds: [], hairId: null }, day, 0)).toEqual([{ code: "not_free", artistId: "nobody", role: "lead" }]);
   });
+  it("one artist does one thing per wedding: bride, additional socials or hair", () => {
+    const both = bridalDay({ ...base, artists: [...artists, { id: "mh", level: "team", skills: ["makeup", "hair"], active: true, offered: true }] });
+    expect(assignmentIssues({ leadId: "mh", socialIds: [], hairId: "mh" }, both, 0)).toEqual([{ code: "duplicate", artistId: "mh" }]);
+    expect(assignmentIssues({ leadId: "t1", socialIds: ["mh"], hairId: "mh" }, both, 1)).toEqual([{ code: "duplicate", artistId: "mh" }]);
+    // suggestions leave out whoever already has a role
+    expect(suggestSocialArtists(both, 3, ["t1", "mh"])).not.toContain("mh");
+    expect(pickHairArtist(both, ["mh"])).toBe("h1");
+  });
+  it("suggestions prefer artists without another bride's pending quote that day", () => {
+    const busyDay = bridalDay({ ...base, pending: [{ inquiryId: "i9", artistIds: ["h1", "t2"] }] });
+    expect(pickHairArtist(busyDay, [])).toBe("h2");
+    expect(suggestSocialArtists(busyDay, 2, ["t1"])).toEqual(["t3", "t2"]);
+    // only pending artists left: still suggested
+    expect(pickHairArtist(bridalDay({ ...base, pending: [{ inquiryId: "i9", artistIds: ["h1", "h2"] }] }), [])).toBe("h1");
+  });
+  it("hair wanted: the quote waits for the hair artist, so it can name her", () => {
+    expect(assignmentIssues({ leadId: "t1", socialIds: [], hairId: null }, day, 0, { hairWanted: true })).toEqual([{ code: "hair_missing" }]);
+    expect(assignmentIssues({ leadId: "t1", socialIds: [], hairId: "h1" }, day, 0, { hairWanted: true })).toEqual([]);
+    expect(assignmentIssues({ leadId: "t1", socialIds: [], hairId: null }, day, 0, { hairWanted: false })).toEqual([]);
+    expect(assignmentIssues({ leadId: "t1", socialIds: [], hairId: null }, day, 0)).toEqual([]);
+  });
   it("suggests free artists not already on the wedding", () => {
     expect(suggestSocialArtists(day, 2, ["t1"])).toEqual(["t2"]);
     expect(pickHairArtist(day, [])).toBe("h1");

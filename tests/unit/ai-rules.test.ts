@@ -103,6 +103,20 @@ describe("quote check (rules)", () => {
     i.inquiry.requestedArtistFree = false;
     expect(checkQuoteRules(i)[1].severity).toBe("info");
   });
+  it("flags a quote that names other artists than the ones now assigned for socials or hair", () => {
+    const i = base();
+    i.lines = [
+      { kind: "package", labelEs: "Maquillaje de novia con Carla", qty: 1, unitCents: 2_200_000, optional: false, selected: true },
+      { kind: "socials", labelEs: "Maquillaje social adicional con Daniela", qty: 5, unitCents: 200_000, optional: false, selected: true },
+      { kind: "hair", labelEs: "Peinado novia con Héctor", qty: 1, unitCents: 300_000, optional: false, selected: true },
+    ];
+    i.team = { socials: ["Daniela"], hair: "Héctor" };
+    expect(checkQuoteRules(i).filter((x) => /artistas asignadas/.test(x.message))).toEqual([]);
+    i.team = { socials: ["Fernanda"], hair: "Itzel" };
+    expect(checkQuoteRules(i).filter((x) => /artistas asignadas/.test(x.message))).toEqual([
+      { severity: "warning", message: "Las artistas asignadas cambiaron (Fernanda, Itzel): genera una nueva versión para que la cotización las nombre." },
+    ]);
+  });
   it("checkQuote works without AI", async () => {
     const r = await checkQuote(base(), "x");
     expect(r.ai).toBe(false);

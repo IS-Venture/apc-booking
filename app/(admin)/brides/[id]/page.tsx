@@ -9,7 +9,7 @@ import { PageHeader, Flash, Card, Badge, Dl } from "@/components/ui";
 import { SubmitButton, CopyButton } from "@/components/client";
 import { updateInquiry, setStage, createQuote, newVersion, assignArtists } from "../actions";
 import { inquiryDay, issueText, type ArtistRow } from "@/lib/bridal/service";
-import { isAnaPaula, suggestSocialArtists, type ArtistDayStatus } from "@/lib/availability/bridal";
+import { isAnaPaula, pickHairArtist, suggestSocialArtists, type ArtistDayStatus } from "@/lib/availability/bridal";
 import { installmentsFor, payUrl } from "@/lib/payments/service";
 import { quoteUrl } from "@/lib/bridal/quotes";
 import { RecordPaymentForm } from "../../payments/record-form";
@@ -71,20 +71,28 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
   const issues = day.issues.map((x) => tr(issueText(x, names)));
   // what staff see next to each artist in the pickers
   const REASON = { inactive: "inactiva", busy: "ocupada", booked: "en otra boda", daily_limit: "límite del día", yearly_limit: "límite del año" } as const;
-  const label = (a: ArtistRow) => {
+  // one artist does one thing per wedding: an option says when she already has another role here
+  const ROLE = { lead: "ya es la artista de la novia", social: "ya hace socials", hair: "ya hace peinado" } as const;
+  const label = (a: ArtistRow, self?: { role: keyof typeof ROLE; n?: number }) => {
     const x: ArtistDayStatus | undefined = st[a.id];
     const parts = [x?.free ? tr("libre") : tr(REASON[x?.reason ?? "busy"])];
     const pending = (x?.pending ?? []).map((p) => day.pendingNames[p]).filter(Boolean);
     if (pending.length) parts.push(tr("cotización pendiente: {names}", { names: pending.join(", ") }));
+    const other = self?.role !== "lead" && a.id === i.artistId ? "lead"
+      : socialPicks.some((v, n) => v === a.id && !(self?.role === "social" && self.n === n)) ? "social"
+      : self?.role !== "hair" && a.id === hairPick ? "hair" : null;
+    if (other) parts.push(tr(ROLE[other]));
     return `${a.name} · ${parts.join(" · ")}`;
   };
   const active = day.artists.filter((a) => a.active || [i.artistId, ...day.assignment.socialIds, day.assignment.hairId].includes(a.id));
   const leadOpts = active.filter((a) => a.skills.includes("makeup"));
   const socialOpts = active.filter((a) => a.skills.includes("makeup") && !isAnaPaula(a));
   const hairOpts = active.filter((a) => a.skills.includes("hair"));
-  const suggested = suggestSocialArtists(day.day, day.socialArtists, [i.artistId ?? "", ...day.assignment.socialIds]);
+  const suggested = suggestSocialArtists(day.day, day.socialArtists, [i.artistId ?? "", ...day.assignment.socialIds, day.assignment.hairId ?? ""]);
   const socialPicks = Array.from({ length: Math.max(day.socialArtists, day.assignment.socialIds.length) }, (_, n) => day.assignment.socialIds[n] ?? suggested.shift() ?? "");
-  const unsavedSuggestion = socialPicks.some((x, n) => x && x !== day.assignment.socialIds[n]);
+  // hair: the saved artist, else a free one with no other role here (staff confirm)
+  const hairPick = i.hairInterest === "no" ? "" : day.assignment.hairId ?? pickHairArtist(day.day, [i.artistId ?? "", ...socialPicks]) ?? "";
+  const unsavedSuggestion = socialPicks.some((x, n) => x && x !== day.assignment.socialIds[n]) || (!!hairPick && hairPick !== day.assignment.hairId);
   const helpersOf = (iid: string) => d.sameDayHelpers.filter((h) => h.inquiryId === iid).map((h) => h.name);
   const tplBody = (x?: { bodyEs: string; bodyEn: string | null }) => (x ? pick(lang, x.bodyEs, x.bodyEn) : "");
   const waText = i.stage === "date_taken" && d.tpl ? renderTemplate(tplBody(d.tpl), vars) : d.current?.status === "sent" && d.followTpl ? renderTemplate(tplBody(d.followTpl), vars) : "";
@@ -103,22 +111,22 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
               <label className="sm:col-span-2"><span className="label"><T>Artista de la novia</T></span>
                 <select name="leadId" defaultValue={i.artistId ?? ""} className="input">
                   <option value="">{tr("— Elegir artista —")}</option>
-                  {leadOpts.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
+                  {leadOpts.map((a) => <option key={a.id} value={a.id}>{label(a, { role: "lead" })}</option>)}
                 </select>
               </label>
               {socialPicks.map((v, n) => (
                 <label key={n}><span className="label">{tr("Artista para socials {n}", { n: n + 1 })}</span>
                   <select name="socialId" defaultValue={v} className="input">
                     <option value="">{tr("— Elegir artista —")}</option>
-                    {socialOpts.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
+                    {socialOpts.map((a) => <option key={a.id} value={a.id}>{label(a, { role: "social", n })}</option>)}
                   </select>
                 </label>
               ))}
               {i.hairInterest !== "no" && (
                 <label><span className="label"><T>Peinado</T></span>
-                  <select name="hairId" defaultValue={day.assignment.hairId ?? ""} className="input">
-                    <option value="">{tr("Al pagar el anticipo (primera libre)")}</option>
-                    {hairOpts.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
+                  <select name="hairId" defaultValue={hairPick} className="input">
+                    <option value="">{tr("— Elegir artista —")}</option>
+                    {hairOpts.map((a) => <option key={a.id} value={a.id}>{label(a, { role: "hair" })}</option>)}
                   </select>
                 </label>
               )}
@@ -127,6 +135,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
                   ? tr("{n} socials adicionales: se necesitan {k} artistas además de la de la novia (de {min} a {max} socials cada una).", { n: i.extraSocials, k: day.socialArtists, min: d.settings["bridal.social_artist_min"], max: d.settings["bridal.social_artist_max"] })
                   : tr("Sin socials adicionales: solo la artista de la novia.")}</p>
                 {unsavedSuggestion && <p className="text-warn"><T>Sugerencia con artistas libres: revisa y guarda.</T></p>}
+                <p><T>Cada artista hace una sola cosa en la boda (novia, socials o peinado). La cotización nombra a quien hace los socials y el peinado.</T></p>
                 <p><T>Su calendario se bloquea al pagar el anticipo. Antes, otras cotizaciones de ese día con las mismas artistas se muestran como “cotización pendiente”.</T></p>
               </div>
               <div className="sm:col-span-2"><SubmitButton className="btn-primary"><T>Guardar artistas</T></SubmitButton></div>

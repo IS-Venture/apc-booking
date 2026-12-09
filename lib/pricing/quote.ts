@@ -99,6 +99,11 @@ export function bridalPrices(pkg: PricingPackage, artist: PricingArtist | null):
   };
 }
 
+/** "Daniela y Fernanda" / "Daniela, Fernanda, and Gabriela" */
+export function listNames(names: string[], loc: Locale): string {
+  return new Intl.ListFormat(loc === "en" ? "en" : "es", { style: "long", type: "conjunction" }).format(names);
+}
+
 /**
  * What the bride's service includes, in the quote's language: the artist's own text when she has one
  * (her Spanish text wins over the package's English, which may describe a different service), else the package's.
@@ -115,6 +120,8 @@ export function buildQuoteDraft(p: {
   pkg: PricingPackage | null;
   /** the bride's artist; null = not assigned (package prices) */
   artist?: PricingArtist | null;
+  /** names of the artists for the additional socials and for hair, shown on their lines */
+  team?: { socials: string[]; hair: string | null };
   destination: PricingDestination | null;
   seasons: PricingSeason[];
   travelRates: PricingTravelRate[];
@@ -141,15 +148,18 @@ export function buildQuoteDraft(p: {
     if (artist) label = fmt(L.withArtist, { package: label, artist: artist.name });
     if (price.includedSocials > 0) label = `${label} ${fmt(price.includedSocials === 1 ? L.includesSocial : L.includesSocials, { n: price.includedSocials })}`;
     add({ kind: "package", labelEs: label, description: bridalIncludes(pkg, artist, loc), qty: 1, unitCents: price.basePriceCents, sourceRuleId: src });
+    // the artists doing the socials and hair are named on their lines (once staff picked them)
+    const named = (label: string, names: string[]) => (names.length ? fmt(L.withArtist, { package: label, artist: listNames(names, loc) }) : label);
+    const hairBy = p.team?.hair ? [p.team.hair] : [];
     if (q.extraSocials > 0) {
-      add({ kind: "socials", labelEs: L.socials, qty: q.extraSocials, unitCents: price.extraSocialPriceCents, sourceRuleId: `${src}:socials` });
+      add({ kind: "socials", labelEs: named(L.socials, p.team?.socials ?? []), qty: q.extraSocials, unitCents: price.extraSocialPriceCents, sourceRuleId: `${src}:socials` });
     }
     if (q.hairInterest !== "no") {
       const optional = q.hairInterest === "unsure";
-      add({ kind: "hair", labelEs: L.hairBride, qty: 1, unitCents: pkg.hairBridePriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_bride` });
+      add({ kind: "hair", labelEs: named(L.hairBride, hairBy), qty: 1, unitCents: pkg.hairBridePriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_bride` });
       const socials = price.includedSocials + q.extraSocials;
       if (p.settings.hairIncludesSocials && socials > 0) {
-        add({ kind: "hair", labelEs: L.hairSocial, qty: socials, unitCents: pkg.hairSocialPriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_social` });
+        add({ kind: "hair", labelEs: named(L.hairSocial, hairBy), qty: socials, unitCents: pkg.hairSocialPriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_social` });
       }
     }
   }

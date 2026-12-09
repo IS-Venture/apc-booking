@@ -102,7 +102,7 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   await page.getByRole("button", { name: "Guardar artistas" }).click(); // the suggested social artist is prefilled
   await expect(page.getByRole("button", { name: "Generar cotización" })).toBeEnabled();
   await page.getByRole("button", { name: "Generar cotización" }).click(); // opens the new quote
-  await expect(page.locator("input[value='Additional guest makeup']")).toHaveCount(1);
+  await expect(page.locator("input[value^='Additional guest makeup with ']")).toHaveCount(1);
   await page.getByRole("button", { name: "Marcar como enviada" }).click();
   await expect(page.getByRole("button", { name: "Reenviar" })).toBeVisible();
   // staff preview opens in the quote's language

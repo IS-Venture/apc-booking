@@ -77,7 +77,7 @@ describe("English-speaking clients", () => {
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));
     const labels = lines.map((l) => l.labelEs);
     expect(labels).toContain("Bridal makeup with Carla (includes 2 guest makeups)");
-    expect(labels).toContain("Bridal hair");
+    expect(labels.some((l) => /^Bridal hair with \w+/.test(l))).toBe(true); // names the hair artist
 
     await db.transaction((tx) => sendQuote(tx, q.id, null));
     const mail2 = await lastEmail(email);

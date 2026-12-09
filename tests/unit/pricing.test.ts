@@ -88,6 +88,20 @@ describe("price per artist", () => {
     expect(build(own).lines[1].description ?? null).toBeNull(); // only the package line
     expect(bridalIncludes(pkg, own, "es")).toBe(own.includesEs);
   });
+  it("the socials and hair lines name the artists who do them", () => {
+    const team = { socials: ["Daniela", "Fernanda"], hair: "Héctor" };
+    const d = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes", extraSocials: 10 }), pkg: pkgTeam, artist: carla, team, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { hairIncludesSocials: true } });
+    expect(d.lines.map((l) => l.labelEs)).toEqual([
+      "Paquete Equipo con Carla (incluye 2 socials)",
+      "Maquillaje social adicional con Daniela y Fernanda",
+      "Peinado novia con Héctor",
+      "Peinado social con Héctor",
+    ]);
+    const en = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "unsure", extraSocials: 15 }), pkg: pkgTeam, artist: carla, team: { socials: ["Daniela", "Fernanda", "Gabriela"], hair: "Itzel" }, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings, locale: "en" });
+    expect(en.lines.map((l) => l.labelEs)).toEqual(["Paquete Equipo with Carla (includes 2 guest makeups)", "Additional guest makeup with Daniela, Fernanda, and Gabriela", "Bridal hair with Itzel"]);
+    // nobody picked yet: the plain labels
+    expect(buildWith(carla, { extraSocials: 5 }).lines[1].labelEs).toBe("Maquillaje social adicional");
+  });
   it("Ana Paula's level is its own price tier; everyone else is the team tier", () => {
     expect([tierFor("ana_paula"), tierFor("senior"), tierFor("team"), tierFor(null)]).toEqual(["ana_paula", "team", "team", "team"]);
   });

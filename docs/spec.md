@@ -220,7 +220,7 @@ When a bride pays, her artists' calendars are blocked (bride's artist, social ar
 
 1. Each artist is available on a date when she is active, has no confirmed bridal booking or appointment in the bridal window and no time off. Ana Paula also follows her daily and yearly bridal limits (settings).
 2. "Any artist" is available when at least one offered team artist (not Ana Paula) is free.
-3. Extra socials need one free social-only artist per `bridal.social_artist_max` socials; the bride's artist also does the socials her package includes.
+3. Extra socials need one free social-only artist per `bridal.social_artist_max` socials; the bride's artist also does the socials her package includes. One artist does one thing per wedding (bride, additional socials or hair); the quote lines for additional socials and hair name the artists who do them, so the hair artist is picked before the quote when the bride wants hair.
 4. Hair is offered only when a hair artist is free for that window.
 5. The bridal window = ready-by time minus service duration, minus travel time, plus travel back; for destinations with a flight it blocks the whole day, and the night before or after when the hotel rule applies.
 6. The inquiry page shows interest without holding: "available", "few spots left" (optional), or greyed out.

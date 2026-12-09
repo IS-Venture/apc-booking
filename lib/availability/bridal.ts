@@ -172,15 +172,21 @@ export type AssignmentIssue =
   | { code: "no_lead" }
   | { code: "socials_missing"; needed: number; have: number }
   | { code: "too_many_socials"; needed: number; have: number }
+  | { code: "hair_missing" }
   | { code: "duplicate"; artistId: string }
   | { code: "not_free"; artistId: string; role: "lead" | "makeup" | "hair" };
 
-/** What stops this team from being quoted or booked. A pending quote elsewhere is not an issue (only a warning). */
-export function assignmentIssues(a: BridalAssignment, day: BridalDay, socialArtists: number): AssignmentIssue[] {
+/**
+ * What stops this team from being quoted or booked. A pending quote elsewhere is not an issue (only a warning).
+ * One artist does one thing per wedding (bride, additional socials or hair). When the bride wants hair
+ * (yes or not sure), the hair artist is picked before the quote so the quote can name her.
+ */
+export function assignmentIssues(a: BridalAssignment, day: BridalDay, socialArtists: number, opts: { hairWanted?: boolean } = {}): AssignmentIssue[] {
   const issues: AssignmentIssue[] = [];
   if (!a.leadId) issues.push({ code: "no_lead" });
   if (a.socialIds.length < socialArtists) issues.push({ code: "socials_missing", needed: socialArtists, have: a.socialIds.length });
   if (a.socialIds.length > socialArtists) issues.push({ code: "too_many_socials", needed: socialArtists, have: a.socialIds.length });
+  if (opts.hairWanted && !a.hairId) issues.push({ code: "hair_missing" });
   const all = [a.leadId, ...a.socialIds, a.hairId].filter((x): x is string => !!x);
   for (const id of new Set(all.filter((x, n) => all.indexOf(x) !== n))) issues.push({ code: "duplicate", artistId: id });
   const check = (id: string | null, role: "lead" | "makeup" | "hair") => {
@@ -193,14 +199,21 @@ export function assignmentIssues(a: BridalAssignment, day: BridalDay, socialArti
   return issues;
 }
 
-/** First free hair artist who is not already on this wedding. */
+/** Free artists with no role on this wedding; those without another bride's pending quote that day first. */
+function rankFree(day: BridalDay, ids: string[], taken: string[]): string[] {
+  const open = ids.filter((id) => !taken.includes(id));
+  const pending = (id: string) => (day.status[id]?.pending.length ?? 0) > 0;
+  return [...open.filter((id) => !pending(id)), ...open.filter(pending)];
+}
+
+/** First free hair artist who has no other role on this wedding. */
 export function pickHairArtist(day: BridalDay, taken: string[]): string | null {
-  return day.hair.freeArtistIds.find((id) => !taken.includes(id)) ?? null;
+  return rankFree(day, day.hair.freeArtistIds, taken)[0] ?? null;
 }
 
 /** Suggested free artists for the additional socials (staff confirm or change them). */
 export function suggestSocialArtists(day: BridalDay, count: number, taken: string[]): string[] {
-  return day.social.freeArtistIds.filter((id) => !taken.includes(id)).slice(0, count);
+  return rankFree(day, day.social.freeArtistIds, taken).slice(0, count);
 }
 
 export function readyTimeBefore(ready: string | null, threshold: string | null): boolean {

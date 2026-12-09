@@ -17,6 +17,8 @@ export type QuoteCheckInput = {
   dateAvailable: boolean | null;
   /** what is still missing in her team (texts from lib/bridal/service issueText) */
   teamIssues?: string[];
+  /** names of the artists assigned now for the additional socials and hair (the quote's lines name them) */
+  team?: { socials: string[]; hair: string | null };
 };
 
 /** Rule checks that always run (no AI needed). */
@@ -33,6 +35,11 @@ export function checkQuoteRules(i: QuoteCheckInput): QuoteIssue[] {
     out.push({ severity: i.inquiry.requestedArtistFree ? "warning" : "info", message: i.inquiry.requestedArtistFree
       ? `La novia pidió a ${i.inquiry.requestedArtist}, que está libre, y la cotización es con ${i.inquiry.artist}.`
       : `La novia pidió a ${i.inquiry.requestedArtist} (no está libre) y la cotización es con ${i.inquiry.artist}.` });
+  }
+  if (i.team) {
+    const named = (kind: string, name: string) => i.lines.filter((l) => l.kind === kind).every((l) => l.labelEs.includes(name));
+    const changed = [...i.team.socials.filter((n) => !named("socials", n)), ...(i.team.hair && !named("hair", i.team.hair) ? [i.team.hair] : [])];
+    if (changed.length) out.push({ severity: "warning", message: `Las artistas asignadas cambiaron (${changed.join(", ")}): genera una nueva versión para que la cotización las nombre.` });
   }
   const socials = i.lines.filter((l) => l.kind === "socials").reduce((s, l) => s + l.qty, 0);
   if (i.inquiry.extraSocials > 0 && socials !== i.inquiry.extraSocials) out.push({ severity: "warning", message: `La novia pidió ${i.inquiry.extraSocials} socials y la cotización tiene ${socials}.` });

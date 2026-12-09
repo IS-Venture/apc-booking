@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { appointments, bridalBookingArtists, bridalBookings, bridalInquiries, paymentInstallments, quoteLines, quotes, tasks, destinations } from "@/db/schema";
 import { submitInquiry, type InquiryForm } from "@/lib/bridal/inquiry";
 import { sendQuote, acceptQuote, QuoteNotAcceptable } from "@/lib/bridal/quotes";
-import { bridalDayFor, generateQuote, QuoteNotReady, setAssignment, AssignmentError } from "@/lib/bridal/service";
+import { assignmentOf, bridalDayFor, generateQuote, QuoteNotReady, setAssignment, AssignmentError } from "@/lib/bridal/service";
 import { recordPayment } from "@/lib/payments/service";
 import { quoteSections } from "@/lib/pricing/sections";
 import { artistId, daysAhead } from "./helpers";
@@ -37,10 +37,13 @@ async function payDeposit(token: string, pi: string) {
   await db.transaction((tx) => recordPayment(tx, { installmentId: inst.id, method: "card", amountCents: inst.amountCents, stripePaymentIntentId: pi }));
 }
 
-const assign = async (inquiryId: string, lead: string | null, socials: string[] = [], hair: string | null = null) =>
-  db.transaction(async (tx) => setAssignment(tx, inquiryId, {
-    leadId: lead ? await artistId(lead) : null, socialIds: await Promise.all(socials.map(artistId)), hairId: hair ? await artistId(hair) : null,
-  }));
+/** hair left out = keep the hair artist already picked (the bride page keeps it prefilled) */
+const assign = async (inquiryId: string, lead: string | null, socials: string[] = [], hair?: string | null) =>
+  db.transaction(async (tx) => {
+    const [inq] = await tx.select().from(bridalInquiries).where(eq(bridalInquiries.id, inquiryId));
+    const hairId = hair === undefined ? (await assignmentOf(tx, inq)).hairId : hair ? await artistId(hair) : null;
+    return setAssignment(tx, inquiryId, { leadId: lead ? await artistId(lead) : null, socialIds: await Promise.all(socials.map(artistId)), hairId });
+  });
 
 describe("bridal flow with a specific artist", () => {
   it("the bride chooses an artist: a draft quote at her own price, named after her", async () => {
@@ -126,7 +129,7 @@ describe("any artist and additional socials: staff pick the artists before the q
     const { inquiry } = await submit(date, "Novia Otra", null, { extraSocials: 12 });
     await expect(assign(inquiry.id, "Daniela")).rejects.toBeInstanceOf(AssignmentError);
     await expect(assign(inquiry.id, "Carla", [], "Itzel")).resolves.toBeTruthy();
-    await expect(assign(inquiry.id, "Carla", ["Fernanda", "Fernanda"])).rejects.toThrow(/Fernanda está asignada dos veces/);
+    await expect(assign(inquiry.id, "Carla", ["Fernanda", "Fernanda"])).rejects.toThrow(/Fernanda ya tiene otra función en esta boda/);
     await expect(assign(inquiry.id, "Carla", ["Fernanda", "Gabriela", "Daniela"])).rejects.toThrow(/Sobran artistas/);
     await expect(assign(inquiry.id, "Héctor")).rejects.toThrow(/maquillaje/);
   });
@@ -142,6 +145,46 @@ describe("any artist and additional socials: staff pick the artists before the q
     const other = await submit(date, "Novia Segunda", null);
     const { clashes } = await assign(other.inquiry.id, "Carla");
     expect(clashes).toEqual([{ artist: "Carla", bride: "Novia Pendiente" }]);
+  });
+});
+
+describe("the quote names the artists; one artist does one thing", () => {
+  it("hair wanted: a free hair artist is picked when the bride sends the form, and the lines name the artists", async () => {
+    const { inquiry } = await submit(daysAhead(232), "Novia Nombres", "Carla", { extraSocials: 5, hairInterest: "yes" });
+    const a = await assignmentOf(db, inquiry);
+    expect(a.hairId).toBe(await artistId("Héctor"));
+    // the quote waits for the social artist; then it names her and the hair artist
+    await assign(inquiry.id, "Carla", ["Daniela"]);
+    const q = await db.transaction((tx) => generateQuote(tx, inquiry.id, null));
+    const labels = (await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id))).map((l) => l.labelEs);
+    expect(labels).toContain("Maquillaje social adicional con Daniela");
+    expect(labels).toContain("Peinado novia con Héctor");
+  });
+
+  it("without a hair artist the quote waits; hair 'no' needs nobody", async () => {
+    const { inquiry } = await submit(daysAhead(233), "Novia Sin Estilista", "Daniela", { hairInterest: "yes" });
+    await assign(inquiry.id, "Daniela", [], null);
+    await expect(db.transaction((tx) => generateQuote(tx, inquiry.id, null))).rejects.toThrow(/peinado/);
+    const { inquiry: no } = await submit(daysAhead(233), "Novia Sin Peinado", "Fernanda", { hairInterest: "no" });
+    expect((await assignmentOf(db, no)).hairId).toBeNull();
+    expect(await quoteOf(no.id)).toBeTruthy();
+  });
+
+  it("the same artist cannot be the bride's artist and do socials", async () => {
+    const { inquiry } = await submit(daysAhead(234), "Novia Doble", "Carla", { extraSocials: 5 });
+    await expect(assign(inquiry.id, "Carla", ["Carla"])).rejects.toThrow(/Carla ya tiene otra función en esta boda/);
+  });
+
+  it("hair was optional and the bride left it out: the hair artist is not booked", async () => {
+    const { inquiry } = await submit(daysAhead(235), "Novia Quizas", "Daniela", { hairInterest: "unsure" });
+    expect((await assignmentOf(db, inquiry)).hairId).toBeTruthy();
+    const q = await quoteOf(inquiry.id);
+    await db.transaction((tx) => sendQuote(tx, q.id, null, { email: false }));
+    const acc = await db.transaction((tx) => acceptQuote(tx, q.publicToken, [])); // no optional lines ticked
+    await payDeposit(acc.depositToken!, `pi_test_${inquiry.id.slice(0, 8)}`);
+    const [b] = await db.select().from(bridalBookings).where(eq(bridalBookings.inquiryId, inquiry.id));
+    const team = await db.select().from(bridalBookingArtists).where(eq(bridalBookingArtists.bridalBookingId, b.id));
+    expect(team.map((t) => t.role)).toEqual(["lead"]);
   });
 });
 

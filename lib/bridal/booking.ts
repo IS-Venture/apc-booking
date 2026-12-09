@@ -54,6 +54,11 @@ export async function confirmBridalDeposit(ex: Executor, quoteId: string): Promi
     return { status: "date_taken" };
   }
 
+  // she did not take hair (it was optional on the quote): the hair artist is not booked
+  if (!wantsHair && a.hairId) {
+    await ex.delete(bridalInquiryArtists).where(and(eq(bridalInquiryArtists.inquiryId, inq.id), eq(bridalInquiryArtists.role, "hair")));
+    a.hairId = null;
+  }
   // artists for socials or hair who are no longer free stay off the wedding; staff pick someone else
   const lost = [...a.socialIds, ...(a.hairId ? [a.hairId] : [])].filter((id) => !day.status[id]?.free);
   if (lost.length) {
