@@ -95,7 +95,8 @@ export function settingsTopics(x: TopicInput): Topic[] {
       description: "Quién atiende y cuándo.",
       rows: [
         ...entity("artists", { hint: "Nivel, habilidades y color en el calendario", value: String(activeArtists.length) }),
-        ...(settingsOk ? activeArtists.map((a) => ({ label: a.name, hint: "Horario semanal y ausencias", swatches: [a.color], href: `/settings/artists/${a.id}` })) : []),
+        ...(settingsOk ? activeArtists.map((a) => ({ label: a.name, hint: can(role, "payouts") ? "Horario semanal, ausencias y comisión" : "Horario semanal y ausencias", swatches: [a.color], href: `/settings/artists/${a.id}` })) : []),
+        ...(can(role, "payouts") ? [{ label: "Pagos a artistas", hint: "Lo que gana cada artista por semana; marcar como pagado", href: "/payouts" }] : []),
         ...(settingsOk ? [{ label: "Calendario", hint: "Horas visibles y minutos por fila", value: `${hm(s["calendar.day_start"])}–${hm(s["calendar.day_end"])}`, href: rule("calendar") }] : []),
       ],
     },

@@ -16,6 +16,7 @@ const NAV: { href: string; label: string; perm: Permission | Permission[] }[] = 
   { href: "/calendar", label: "Calendario", perm: ["calendar.view", "calendar.own"] },
   { href: "/clients", label: "Clientes", perm: "clients" },
   { href: "/payments", label: "Pagos", perm: "payments.view" },
+  { href: "/payouts", label: "Pagos a artistas", perm: "payouts" },
   { href: "/reports", label: "Reportes", perm: "reports" },
   { href: "/calendar/time-off", label: "Mis bloqueos", perm: "timeoff.own" },
   { href: "/settings", label: "Ajustes", perm: ["settings", "pricing", "users", "inbox.reply"] },

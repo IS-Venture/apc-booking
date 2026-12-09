@@ -268,14 +268,26 @@ Everything a client sees works in Spanish and English, and so does the staff app
 - FAQ answers. The AI translates them in its draft; the rule-based draft (AI off) quotes them in Spanish.
 - Prices are always pesos in Mexican format ($1,800); English pages add "Prices in Mexican pesos (MXN)".
 
+### 14. Artist commissions and weekly payouts ✅ (added after the spec)
+
+The spec listed artist commissions as out of scope for v1; they were added on request. **Owner only**: no other role sees the menu item, the page or the commission field, and RLS hides both tables from them (`db/migrations/0007_artist_payouts.sql`).
+
+**Built**
+- **Commission per artist** (Ajustes → Equipo y horarios → the artist → "Comisión"): a percentage of the price of each appointment she does, and a fixed amount per wedding. Wedding appointments carry no price (the wedding is billed as a whole), so they earn the fixed fee.
+- **Pagos a artistas** (`/payouts`): one week at a time, Monday to Sunday in studio time. Per artist: appointments, weddings, sales, amount to pay and status; "Ver citas" lists each appointment and what it earns. Confirmed and completed appointments count; cancelled, no-show and held do not.
+- **Mark paid** per artist or for the whole week; "Deshacer" undoes it. The amount is recomputed on the server and saved as it was at that moment. If an appointment or the commission changes afterwards, the row shows "Pagado, cambió" with the difference, and "Actualizar pago" records the new amount.
+- **Earlier unpaid weeks** (last 8) are listed under the table.
+
+**Test:** As Ines: Ajustes → Equipo y horarios → Carla → Comisión 40 %, $1,500 per wedding → Guardar. Open **Pagos a artistas**: Carla's week shows 40 % of her appointment prices. Press "Marcar pagado", then change her commission: the row shows "Pagado, cambió". Log in as asistente@example.com: no "Pagos a artistas" in the menu, and `/payouts` shows the 403 page.
+
 ---
 
 ## 3. Automated tests
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 120 passed |
-| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking) | `pnpm test:integration` | 46 passed |
+| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 129 passed |
+| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS) | `pnpm test:integration` | 49 passed |
 | End to end (browser: online booking with pay → reschedule → cancel; bride form → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back; studio without email: bride form, quote notice on Hoy, sent from WhatsApp) | `pnpm e2e` | 8 passed |
 | Typecheck, lint, production build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean |
 

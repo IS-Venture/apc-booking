@@ -494,3 +494,32 @@ export const auditLog = pgTable("audit_log", {
   after: jsonb("after"),
   ...stamps,
 });
+
+/** Commission per artist (0007_artist_payouts.sql). Owner only. */
+export const artistCommissions = pgTable("artist_commissions", {
+  artistId: uuid("artist_id").primaryKey(),
+  /** commission on the price of her appointments, in basis points (4000 = 40%) */
+  percentBp: integer("percent_bp").notNull().default(0),
+  /** fixed amount per wedding she works */
+  weddingFeeCents: integer("wedding_fee_cents").notNull().default(0),
+  currency: text("currency").notNull().default("MXN"),
+  ...stamps,
+});
+
+/** A week (Monday, studio time) paid to an artist, with the amounts as they were when paid. Owner only. */
+export const artistPayouts = pgTable("artist_payouts", {
+  id: id(),
+  artistId: uuid("artist_id").notNull(),
+  weekStart: date("week_start").notNull(),
+  appointments: integer("appointments").notNull().default(0),
+  weddings: integer("weddings").notNull().default(0),
+  salesCents: integer("sales_cents").notNull().default(0),
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency").notNull().default("MXN"),
+  percentBp: integer("percent_bp").notNull().default(0),
+  weddingFeeCents: integer("wedding_fee_cents").notNull().default(0),
+  paidAt: ts("paid_at").notNull().defaultNow(),
+  paidBy: uuid("paid_by"),
+  note: text("note"),
+  ...stamps,
+});
