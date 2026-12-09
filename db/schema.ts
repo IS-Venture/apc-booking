@@ -88,6 +88,8 @@ export const services = pgTable("services", {
   depositType: text("deposit_type").$type<"none" | "fixed" | "percent">().notNull().default("none"),
   depositValue: integer("deposit_value").notNull().default(0),
   bookableOnline: boolean("bookable_online").notNull().default(false),
+  /** months ahead the service can be booked online; null = setting booking.max_days_ahead */
+  maxMonthsAhead: integer("max_months_ahead"),
   active: boolean("active").notNull().default(true),
   sort: integer("sort").notNull().default(0),
   ...stamps,

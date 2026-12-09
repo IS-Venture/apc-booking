@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { appointments, paymentInstallments } from "@/db/schema";
+import { appointments, paymentInstallments, services } from "@/db/schema";
 import { availableSlots, bookOnline, cancelByToken, rescheduleByToken, canChange, BookingError } from "@/lib/booking";
 import { artistId, serviceId, nextWeekday, uniq } from "./helpers";
 
@@ -114,5 +114,21 @@ describe("online booking", () => {
     expect(canChange({ startsAt: new Date("2026-03-05T12:00:00Z"), status: "confirmed", bridalBookingId: null }, 48, now).ok).toBe(true);
     expect(canChange({ startsAt: new Date("2026-03-05T12:00:00Z"), status: "confirmed", bridalBookingId: "x" }, 48, now).ok).toBe(false);
     expect(canChange({ startsAt: new Date("2026-03-05T12:00:00Z"), status: "cancelled", bridalBookingId: null }, 48, now).ok).toBe(false);
+  });
+});
+
+describe("how far ahead a service can be booked", () => {
+  it("a service's own months replace the general 90 days", async () => {
+    const svc = await serviceId("Peinado");
+    const in4Months = nextWeekday(4, 125); // past the general 90 days
+    const in8Months = nextWeekday(4, 245);
+    try {
+      expect((await availableSlots(db, { serviceId: svc, date: in4Months })).slots).toHaveLength(0);
+      await db.update(services).set({ maxMonthsAhead: 6 }).where(eq(services.id, svc));
+      expect((await availableSlots(db, { serviceId: svc, date: in4Months })).slots.length).toBeGreaterThan(0);
+      expect((await availableSlots(db, { serviceId: svc, date: in8Months })).slots).toHaveLength(0);
+    } finally {
+      await db.update(services).set({ maxMonthsAhead: null }).where(eq(services.id, svc));
+    }
   });
 });

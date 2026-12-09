@@ -108,6 +108,7 @@ export function settingsTopics(x: TopicInput): Topic[] {
         ...entity("service_prices", { hint: "Precio distinto según la artista o su nivel", value: n("service_prices") }),
         ...(settingsOk ? [
           { label: "Reservas en línea", hint: "Intervalos, anticipación, apartado y política de cancelación", value: tr(s["booking.enabled"] ? "Activas" : "Pausadas"), href: rule("booking") },
+          { label: "Agenda abierta", hint: "Cada servicio puede tener sus propios meses (Servicios); los demás usan estos días", value: tr("{n} días", { n: s["booking.max_days_ahead"] }), href: rule("booking", "booking.max_days_ahead") },
           { label: "Cambios y cancelaciones", hint: "Límite antes de la cita", value: tr("{n} h antes", { n: s["booking.cancel_cutoff_hours"] }), href: rule("booking", "booking.cancel_cutoff_hours") },
           { label: "Recordatorio de cita", hint: s["notifications.email_enabled"] ? "Se envía por correo" : "Se envía por WhatsApp o Instagram", value: tr("{n} h antes", { n: s["booking.reminder_hours_before"] }), href: rule("booking", "booking.reminder_hours_before") },
         ] : []),
@@ -127,6 +128,7 @@ export function settingsTopics(x: TopicInput): Topic[] {
         ...(pricingOk ? [
           { label: "Socials adicionales", hint: "Socials por cada artista adicional (mínimo y máximo)", value: tr("{min}–{max} por artista", { min: s["bridal.social_artist_min"], max: s["bridal.social_artist_max"] }), href: rule("bridal", "bridal.social_artist_min") },
           { label: "Cualquier artista del equipo", hint: "Opción en el formulario de novias; asignas a la artista antes de cotizar", value: tr(s["bridal.offer_any_artist"] ? "Activa" : "Apagada"), href: rule("bridal", "bridal.offer_any_artist") },
+          { label: "Agenda de bodas abierta", hint: "Hasta qué fecha se reciben solicitudes de novia", value: s["bridal.max_months_ahead"] > 0 ? tr("{n} meses", { n: s["bridal.max_months_ahead"] }) : tr("Sin límite"), href: rule("bridal", "bridal.max_months_ahead") },
           { label: "Disponibilidad", hint: "Límites de Ana Paula, ventana nupcial y formulario de novias", value: tr("Ana Paula: {n} por día", { n: s["bridal.ana_paula_daily_limit"] }), href: rule("bridal") },
           { label: "Vigencia y seguimiento", hint: "Días de vigencia, seguimiento y términos", value: tr("{n} días", { n: s["quotes.validity_days"] }), href: rule("quotes") },
         ] : []),

@@ -5,17 +5,20 @@ import { bookAction } from "./actions";
 import { fmt, type PublicDict } from "@/messages/public";
 import { clock } from "@/lib/clock";
 
-type Svc = { id: string; name: string; description: string | null; durationMin: number; fromCents: number; toCents: number; deposit: { fixedCents: number } | { percent: number } | null };
+/** maxDate: last day this service can be booked (its calendar opens that far ahead) */
+type Svc = { id: string; name: string; description: string | null; durationMin: number; fromCents: number; toCents: number; deposit: { fixedCents: number } | { percent: number } | null; maxDate: string; maxDateLabel: string };
 type ArtistOpt = { id: string; name: string; color: string; photoUrl: string | null; priceCents: number; depositCents: number; slots: string[] };
 const mxn = (c: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(c / 100);
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
-export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; services: Svc[]; minDate: string; maxDate: string; policy: string; holdMinutes: number; emailRequired: boolean }) {
+export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; services: Svc[]; minDate: string; policy: string; holdMinutes: number; emailRequired: boolean }) {
   const L = p.t;
   const [serviceId, setServiceId] = useState("");
   const [date, setDate] = useState("");
   // results and choices are keyed by the query, so changing service or date clears the artist and time without extra renders
-  const key = serviceId && date ? `${serviceId}|${date}` : "";
+  const svc = p.services.find((x) => x.id === serviceId);
+  const tooFar = !!svc && !!date && date > svc.maxDate;
+  const key = serviceId && date && !tooFar ? `${serviceId}|${date}` : "";
   const [result, setResult] = useState<{ key: string; artists: ArtistOpt[] } | null>(null);
   const [chosen, setChosen] = useState<{ key: string; artistId: string } | null>(null);
   const [picked, setPicked] = useState<{ key: string; time: string } | null>(null);
@@ -25,7 +28,6 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; ser
   const timeKey = `${key}|${artistId}`;
   const time = artist && picked?.key === timeKey ? picked.time : "";
   const [state, action, pending] = useActionState(bookAction, {});
-  const svc = p.services.find((x) => x.id === serviceId);
 
   useEffect(() => {
     if (!key) return;
@@ -61,10 +63,11 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; ser
       {svc && (
         <section className="card space-y-3 p-5">
           <h2 className="text-xl">{L.when}</h2>
-          <input type="date" name="date" min={p.minDate} max={p.maxDate} value={date} onChange={(e) => setDate(e.target.value)} required className="input w-auto" aria-label={L.dateLabel} />
+          <input type="date" name="date" min={p.minDate} max={svc.maxDate} value={date} onChange={(e) => setDate(e.target.value)} required className="input w-auto" aria-label={L.dateLabel} />
+          {tooFar ? <p role="alert" className="text-sm text-bad">{fmt(L.notOpenYet, { date: svc.maxDateLabel })}</p> : <p className="text-xs text-muted">{fmt(L.openUntil, { date: svc.maxDateLabel })}</p>}
         </section>
       )}
-      {svc && date && (
+      {svc && date && !tooFar && (
         <section className="card space-y-3 p-5">
           <div>
             <h2 className="text-xl">{L.chooseArtist}</h2>

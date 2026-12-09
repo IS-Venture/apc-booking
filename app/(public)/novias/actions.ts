@@ -6,9 +6,11 @@ import { extraSocialsAllowed } from "@/lib/availability/bridal";
 import { socialRule } from "@/lib/bridal/service";
 import { normalizeEmail, normalizePhone } from "@/lib/clients/normalize";
 import { todayLocal } from "@/lib/time";
+import { bridalMaxDate } from "@/lib/booking/window";
+import { fmtFor } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { asLocale } from "@/lib/i18n";
-import { messages } from "@/messages/public";
+import { fmt, messages } from "@/messages/public";
 
 export type FormState = { error?: string };
 
@@ -23,6 +25,8 @@ export async function submitBridalForm(_prev: FormState, fd: FormData): Promise<
   const s = await getSettings(db);
   const date = g("weddingDate");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date <= todayLocal()) return { error: e.futureDate };
+  const maxDate = bridalMaxDate(todayLocal(), s["bridal.max_months_ahead"]);
+  if (maxDate && date > maxDate) return { error: fmt(e.bridalNotOpen, { date: fmtFor(maxDate, "long", language) }) };
   if (!g("fullName")) return { error: e.name };
   if (!normalizePhone(g("phone"))) return { error: e.phone };
   if (g("email") ? !normalizeEmail(g("email")) : s["notifications.email_enabled"]) return { error: e.emailQuote };

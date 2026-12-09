@@ -1113,4 +1113,16 @@ export const STAFF_EN: Record<string, string> = {
   "Abrir el chat en el Inbox": "Open the chat in the Inbox",
   "Abrir en WhatsApp": "Open in WhatsApp",
   "Abrir en Instagram": "Open in Instagram",
+  // how far ahead the calendar is open
+  "Agenda abierta": "Calendar open",
+  "Agenda abierta (meses hacia adelante)": "Calendar open (months ahead)",
+  "Agenda de bodas abierta": "Wedding calendar open",
+  "Agenda de bodas abierta (meses hacia adelante)": "Wedding calendar open (months ahead)",
+  "Cada servicio puede tener sus propios meses (Servicios); los demás usan estos días": "Each service can have its own months (Services); the others use these days",
+  "El formulario de novias acepta bodas hasta esta cantidad de meses desde hoy, p. ej. 12. 0 = sin límite.": "The bride form takes weddings up to this many months from today, e.g. 12. 0 = no limit.",
+  "Hasta cuántos meses hacia adelante se puede reservar en línea, p. ej. 6. Vacío = los \"Días máximos de anticipación\" de Reservas en línea.": "How many months ahead it can be booked online, e.g. 6. Empty = the \"Maximum days ahead\" of Online booking.",
+  "Hasta qué fecha se reciben solicitudes de novia": "Up to which date bride requests are accepted",
+  "Para los servicios sin \"Agenda abierta (meses)\" propia (Ajustes → Servicios).": "For services without their own \"Calendar open (months)\" (Settings → Services).",
+  "Sin límite": "No limit",
+  "{n} meses": "{n} months",
 };

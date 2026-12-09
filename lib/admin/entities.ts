@@ -47,6 +47,7 @@ export const ENTITIES = {
       { key: "depositType", label: "Anticipo", type: "select", options: [{ value: "none", label: "Sin anticipo" }, { value: "fixed", label: "Monto fijo" }, { value: "percent", label: "Porcentaje" }], list: true },
       { key: "depositValue", label: "Valor del anticipo (pesos o %)", type: "int", help: "Monto fijo en pesos, o porcentaje" },
       { key: "bookableOnline", label: "Reservable en línea", type: "bool", list: true },
+      { key: "maxMonthsAhead", label: "Agenda abierta (meses hacia adelante)", type: "int", nullable: true, list: true, help: "Hasta cuántos meses hacia adelante se puede reservar en línea, p. ej. 6. Vacío = los \"Días máximos de anticipación\" de Reservas en línea." },
       { key: "descriptionEs", label: "Descripción", type: "textarea", nullable: true },
       { key: "nameEn", label: "Nombre (inglés)", type: "text", nullable: true, help: "Para la página de reservas en inglés. Vacío = se usa el texto en español." },
       { key: "descriptionEn", label: "Descripción (inglés)", type: "textarea", nullable: true },

@@ -156,6 +156,7 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 
 - Service catalog (social makeup, hair, brows) with prices and durations, styled like anapaulacelis.com.
 - Choose service, artist or "any artist", date and time slot from live availability.
+- Each service opens its calendar a set number of months ahead (e.g. guest makeup 6 months); services without one use the general maximum days ahead. Bride requests have their own limit (e.g. 1 year).
 - Client details and deposit payment; the slot is held while the client pays and released if payment does not complete.
 - Confirmation by email and WhatsApp; reminder before the appointment.
 - Manage link: reschedule or cancel within the studio's policy.

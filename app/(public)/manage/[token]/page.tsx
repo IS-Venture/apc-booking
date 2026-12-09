@@ -5,7 +5,8 @@ import { loadByManageToken, canChange } from "@/lib/booking";
 import { getSettings } from "@/lib/settings";
 import { installmentsFor } from "@/lib/payments/service";
 import { fmtFor, money } from "@/lib/format";
-import { todayLocal, addDays, localDate } from "@/lib/time";
+import { todayLocal, localDate } from "@/lib/time";
+import { bookingMaxDate } from "@/lib/booking/window";
 import { pick, t, withLang } from "@/lib/i18n";
 import { getMessages } from "@/lib/locale";
 import { errorText } from "@/lib/errors";
@@ -47,7 +48,7 @@ export default async function ManagePage({ params, searchParams }: { params: Pro
       {dep && <p className="text-center text-sm">{fmt(L.deposit, { paid: money(dep.paidCents), total: money(dep.amountCents) })} {dep.status === "paid" ? "✓" : <a className="link" href={withLang(`/pay/${dep.publicToken}`, locale)}>{L.pay}</a>}</p>}
       {chk.ok ? (
         <>
-          {a.serviceId && <Reschedule token={token} serviceId={a.serviceId} currentDate={localDate(a.startsAt)} minDate={todayLocal()} maxDate={addDays(todayLocal(), s["booking.max_days_ahead"])} action={rescheduleAction} locale={locale} t={L} />}
+          {a.serviceId && <Reschedule token={token} serviceId={a.serviceId} currentDate={localDate(a.startsAt)} minDate={todayLocal()} maxDate={bookingMaxDate(todayLocal(), row.s?.maxMonthsAhead, s["booking.max_days_ahead"])} action={rescheduleAction} locale={locale} t={L} />}
           <form action={cancelAction} className="text-center">
             <input type="hidden" name="token" value={token} />
             <input type="hidden" name="lang" value={locale} />

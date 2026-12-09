@@ -9,7 +9,8 @@ import { busyByArtist, createAppointment, releaseExpiredHolds } from "../calenda
 import { bookingUrl, requestAppointmentDeposit, sendAppointmentConfirmation } from "../payments/service";
 import { findOrCreateClient } from "../clients/match";
 import { getSettings } from "../settings";
-import { addDays, localDate, localTime, todayLocal } from "../time";
+import { localDate, localTime, todayLocal } from "../time";
+import { bookingMaxDate } from "./window";
 import { alertStaff } from "../notifications/email";
 import { notifyClient } from "../notifications/notify";
 import { fmtDate, fmtDateTime, fmtFor } from "../format";
@@ -63,9 +64,9 @@ export async function availableSlots(ex: Executor, p: { serviceId: string; date:
   const s = await getSettings(ex);
   const today = todayLocal();
   const none = { service: null, slots: [] as { time: string; start: string; artistIds: string[] }[], artists: [] as ArtistOption[] };
-  if (p.date < today || p.date > addDays(today, s["booking.max_days_ahead"])) return none;
   const [svc] = await ex.select().from(services).where(eq(services.id, p.serviceId));
   if (!svc || !svc.active) return none;
+  if (p.date < today || p.date > bookingMaxDate(today, svc.maxMonthsAhead, s["booking.max_days_ahead"])) return none;
   const pool = (await onlinePool(ex, svc.skillRequired)).filter((a) => !p.artistId || a.id === p.artistId);
   const ids = pool.map((a) => a.id);
   const hours = ids.length ? await ex.select().from(workingHours).where(inArray(workingHours.artistId, ids)) : [];

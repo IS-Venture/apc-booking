@@ -17,7 +17,9 @@ const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").s
 export function BridalForm(p: {
   locale: "es" | "en"; t: PublicDict["bridal"];
   destinations: { id: string; name: string }[]; artists: ArtistCard[]; any: Card | null; rule: SocialArtistRule;
-  howFound: Opt[]; hair: Opt[]; maxSocials: number; minDate: string; initialDate: string; privacyUrl: string; emailRequired: boolean;
+  howFound: Opt[]; hair: Opt[]; maxSocials: number; minDate: string;
+  /** last wedding date taken (the bridal calendar opens that far ahead); null = no limit */
+  maxDate: string | null; maxDateLabel: string; initialDate: string; privacyUrl: string; emailRequired: boolean;
 }) {
   const t = p.t;
   const [date, setDate] = useState(p.initialDate);
@@ -30,7 +32,8 @@ export function BridalForm(p: {
   const origin = useSyncExternalStore(() => () => {}, () => window.location.origin, () => "");
   const [state, action, pending] = useActionState<FormState, FormData>(submitBridalForm, {});
 
-  const checkable = !!date && date >= p.minDate;
+  const tooFar = !!date && !!p.maxDate && date > p.maxDate;
+  const checkable = !!date && date >= p.minDate && !tooFar;
   const avail = checkable && result?.date === date ? result.avail : null;
   const loading = checkable && result?.date !== date;
   useEffect(() => {
@@ -58,8 +61,9 @@ export function BridalForm(p: {
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
       <section className="card p-5">
         <h2 className="mb-3 text-xl">{t.step1}</h2>
-        <input type="date" name="weddingDate" min={p.minDate} value={date} onChange={(e) => setDate(e.target.value)} required className="input max-w-xs text-base" aria-label={t.dateLabel} />
+        <input type="date" name="weddingDate" min={p.minDate} max={p.maxDate ?? undefined} value={date} onChange={(e) => setDate(e.target.value)} required className="input max-w-xs text-base" aria-label={t.dateLabel} />
         {loading && <p className="mt-2 text-sm text-muted">{t.checking}</p>}
+        {tooFar && <p role="alert" className="mt-2 text-sm text-bad">{fmt(t.notOpenYet, { date: p.maxDateLabel })}</p>}
         {shareUrl && <p className="mt-2 text-xs text-muted">{t.share} <button type="button" className="link" onClick={() => navigator.clipboard?.writeText(shareUrl)}>{t.copyLink}</button></p>}
       </section>
 

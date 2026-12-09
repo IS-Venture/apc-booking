@@ -5,12 +5,13 @@ import { destinations, packages } from "@/db/schema";
 import { loadBridalArtists, socialRule } from "@/lib/bridal/service";
 import { bridalIncludes, bridalPrices, tierFor, type PricingPackage } from "@/lib/pricing/quote";
 import { artistPhotoUrl } from "@/lib/booking";
-import { money } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { getMessages } from "@/lib/locale";
 import { pick, t } from "@/lib/i18n";
 import { BridalForm } from "./form";
 import { addDays, todayLocal } from "@/lib/time";
+import { bridalMaxDate } from "@/lib/booking/window";
+import { fmtFor, money } from "@/lib/format";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getMessages();
@@ -43,6 +44,7 @@ export default async function NoviasPage({ searchParams }: { searchParams: Promi
   const howFound = esFound.map((v, i) => ({ value: v, label: locale === "en" && enFound[i] ? enFound[i] : v }));
   const hair = (["yes", "unsure", "no"] as const).map((v) => ({ value: v, label: t("hair", v, locale) }));
   const pre = sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) ? sp.fecha : "";
+  const maxDate = bridalMaxDate(todayLocal(), s["bridal.max_months_ahead"]);
   return (
     <div className="space-y-6">
       <div className="text-center">
@@ -50,7 +52,7 @@ export default async function NoviasPage({ searchParams }: { searchParams: Promi
         <p className="mx-auto mt-2 max-w-xl text-muted">{pick(locale, s["bridal.inquiry_intro_es"], s["bridal.inquiry_intro_en"])}</p>
       </div>
       <BridalForm locale={locale} t={m.bridal} destinations={dests} artists={artistCards} any={anyCard} rule={socialRule(s)} howFound={howFound} hair={hair}
-        maxSocials={s["bridal.max_extra_socials"]} minDate={addDays(todayLocal(), 1)} initialDate={pre} privacyUrl={s["studio.privacy_url"]} emailRequired={email} />
+        maxSocials={s["bridal.max_extra_socials"]} minDate={addDays(todayLocal(), 1)} maxDate={maxDate} maxDateLabel={maxDate ? fmtFor(maxDate, "long", locale) : ""} initialDate={pre} privacyUrl={s["studio.privacy_url"]} emailRequired={email} />
     </div>
   );
 }

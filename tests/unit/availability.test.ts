@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { bookingMaxDate, bridalMaxDate } from "@/lib/booking/window";
 import { freeSlots, isSlotFree, slotsForAnyArtist, workingIntervals, type WorkingHour } from "@/lib/availability/slots";
 import { zonedDateTime } from "@/lib/time";
 
@@ -106,5 +107,19 @@ describe("any artist", () => {
       [at(wed, "12:00").toISOString(), ["b"]],
       [at(wed, "13:00").toISOString(), ["a", "b"]],
     ]);
+  });
+});
+
+describe("how far ahead the calendar is open", () => {
+  it("a service's own months, else the general days", () => {
+    expect(bookingMaxDate("2026-12-09", 6, 90)).toBe("2027-06-09");
+    expect(bookingMaxDate("2026-12-09", 12, 90)).toBe("2027-12-09");
+    expect(bookingMaxDate("2026-08-31", 6, 90)).toBe("2027-02-28"); // end of a shorter month
+    expect(bookingMaxDate("2026-12-09", null, 90)).toBe("2027-03-09");
+    expect(bookingMaxDate("2026-12-09", 0, 90)).toBe("2027-03-09");
+  });
+  it("brides: months ahead, 0 = no limit", () => {
+    expect(bridalMaxDate("2026-12-09", 12)).toBe("2027-12-09");
+    expect(bridalMaxDate("2026-12-09", 0)).toBeNull();
   });
 });

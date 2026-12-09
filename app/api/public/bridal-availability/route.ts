@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { bridalDayFor } from "@/lib/bridal/service";
 import { getSettings } from "@/lib/settings";
 import { todayLocal } from "@/lib/time";
+import { bridalMaxDate } from "@/lib/booking/window";
 
 // Public: yes/no per artist offered to brides and for "any artist", and the free artists for additional
 // socials (ids only: the page already shows these artists). No other brides' data, no pending quotes.
@@ -11,6 +12,8 @@ export async function GET(req: Request) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date <= todayLocal()) return Response.json({ error: "Fecha inválida" }, { status: 400 });
   const dest = u.searchParams.get("destination");
   const s = await getSettings(db);
+  const max = bridalMaxDate(todayLocal(), s["bridal.max_months_ahead"]);
+  if (max && date > max) return Response.json({ error: "notOpenYet", maxDate: max }, { status: 400 });
   const { day, artists } = await bridalDayFor(db, { date, destinationId: dest && /^[0-9a-f-]{36}$/.test(dest) ? dest : null, settings: s });
   const few = s["bridal.show_few_spots"];
   const offered = artists.filter((a) => a.active && a.bridal?.offered && a.skills.includes("makeup"));
