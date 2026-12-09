@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { submitInquiry } from "@/lib/bridal/inquiry";
-import { normalizePhone } from "@/lib/clients/normalize";
+import { normalizeEmail, normalizePhone } from "@/lib/clients/normalize";
 import { todayLocal } from "@/lib/time";
 import { getSettings } from "@/lib/settings";
 import { asLocale } from "@/lib/i18n";
@@ -23,7 +23,7 @@ export async function submitBridalForm(_prev: FormState, fd: FormData): Promise<
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date <= todayLocal()) return { error: e.futureDate };
   if (!g("fullName")) return { error: e.name };
   if (!normalizePhone(g("phone"))) return { error: e.phone };
-  if (!g("email").includes("@")) return { error: e.emailQuote };
+  if (g("email") ? !normalizeEmail(g("email")) : s["notifications.email_enabled"]) return { error: e.emailQuote };
   if (g("privacy") !== "on") return { error: e.privacy };
   const option = g("option") === "ana_paula" ? "ana_paula" : "team";
   const socials = Math.min(s["bridal.max_extra_socials"], Math.max(0, Math.round(Number(g("extraSocials")) || 0)));

@@ -12,7 +12,8 @@ import { artists, packages, services, staffUsers } from "@/db/schema";
 import { appUrl } from "@/lib/actions";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
-import { settingsTopics, searchRows, type SettingRow } from "./topics";
+import { settingsTopics, searchRows, settingsHref, type SettingRow } from "./topics";
+import { toggleSetting } from "./actions";
 
 export async function generateMetadata() {
   return { title: (await getStaffI18n()).tr("Ajustes") };
@@ -80,14 +81,14 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
               <>
                 <h2 id="settings-topic" className="text-3xl font-semibold leading-tight"><T>{current.title}</T></h2>
                 <p className="mt-1 mb-4 text-sm text-muted"><T>{current.description}</T></p>
-                <ul>{current.rows.map((r) => <Row key={r.label + (r.href ?? r.copy)} row={r} tr={tr} />)}</ul>
+                <ul>{current.rows.map((r) => <Row key={r.label + (r.href ?? r.copy)} row={r} tr={tr} ret={settingsHref(current.id)} />)}</ul>
               </>
             ) : (
               <>
                 <h2 id="settings-topic" className="text-3xl font-semibold leading-tight">{tr("Resultados para “{q}”", { q })}</h2>
                 <p className="mt-1 mb-4 text-sm"><Link className="link" href="/settings"><T>Ver todos los temas</T></Link></p>
                 {results.length
-                  ? <ul>{results.map((r) => <Row key={r.topic + r.label + (r.href ?? r.copy)} row={{ ...r, hint: [tr(r.topic), r.hint && tr(r.hint)].filter(Boolean).join(" · ") }} tr={tr} />)}</ul>
+                  ? <ul>{results.map((r) => <Row key={r.topic + r.label + (r.href ?? r.copy)} row={{ ...r, hint: [tr(r.topic), r.hint && tr(r.hint)].filter(Boolean).join(" · ") }} tr={tr} ret={`/settings?q=${encodeURIComponent(q)}`} />)}</ul>
                   : <div className="mb-4"><Empty>Nada coincide. Prueba con otra palabra, como “precio” o “correo”.</Empty></div>}
               </>
             )}
@@ -98,7 +99,7 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
   );
 }
 
-function Row({ row: r, tr }: { row: SettingRow; tr: (t: string) => string }) {
+function Row({ row: r, tr, ret }: { row: SettingRow; tr: (t: string) => string; ret: string }) {
   const body = (
     <>
       <span className="min-w-0 flex-1">
@@ -113,6 +114,23 @@ function Row({ row: r, tr }: { row: SettingRow; tr: (t: string) => string }) {
       {r.value && <span className="max-w-[45%] text-right text-sm">{r.value}</span>}
     </>
   );
+  if (r.toggle)
+    return (
+      <li className="flex min-h-14 items-center gap-4 border-t border-sand py-2">
+        <Link href={r.href!} className="min-w-0 flex-1 hover:underline">{body}</Link>
+        <form action={toggleSetting}>
+          <input type="hidden" name="key" value={r.toggle.key} />
+          <input type="hidden" name="value" value={r.toggle.on ? "off" : "on"} />
+          <input type="hidden" name="ret" value={ret} />
+          <button type="submit" role="switch" aria-checked={r.toggle.on} aria-label={tr(r.label)} className="flex items-center gap-2 rounded-full py-1 text-sm">
+            <span className={`relative h-6 w-11 rounded-full transition-colors ${r.toggle.on ? "bg-ink" : "bg-line"}`}>
+              <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${r.toggle.on ? "left-[1.375rem]" : "left-0.5"}`} />
+            </span>
+            <span className="w-16 text-left">{r.toggle.on ? <T>Activado</T> : <T>Apagado</T>}</span>
+          </button>
+        </form>
+      </li>
+    );
   if (r.copy)
     return (
       <li className="flex min-h-14 items-center gap-4 border-t border-sand py-2">

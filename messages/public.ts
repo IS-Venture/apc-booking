@@ -415,8 +415,58 @@ const en: PublicDict = {
 
 const DICTS = { es, en } as const;
 
-export function messages(locale: "es" | "en"): PublicDict {
-  return DICTS[locale];
+/**
+ * Texts that change when the studio does not send emails (Ajustes → "Avisos por correo" off):
+ * the email field is optional and confirmations are promised by WhatsApp.
+ */
+type NoEmailDict = {
+  bridal: Pick<PublicDict["bridal"], "email" | "privacyAfter" | "thanksText">;
+  book: Pick<PublicDict["book"], "email">;
+  manage: Pick<PublicDict["manage"], "moved">;
+  quote: Pick<PublicDict["quote"], "booked">;
+  pay: Pick<PublicDict["pay"], "successPending" | "paid">;
+};
+export const NO_EMAIL: Record<"es" | "en", NoEmailDict> = {
+  es: {
+    bridal: {
+      email: "Correo (opcional)",
+      privacyAfter: "y que me contacten por WhatsApp sobre mi cotización.",
+      thanksText: "Recibimos tu solicitud. Te enviaremos tu cotización personalizada por WhatsApp muy pronto.",
+    },
+    book: { email: "Correo (opcional)" },
+    manage: { moved: "Cambiamos tu cita. Te enviamos la confirmación por WhatsApp." },
+    quote: { booked: "¡Tu fecha está apartada! 💐 Te enviamos los detalles por WhatsApp." },
+    pay: {
+      successPending: "¡Gracias! Si pagaste con transferencia SPEI, el pago se confirma en cuanto llegue (te avisamos por WhatsApp).",
+      paid: "Pagado ✓ ¡Gracias! Te enviamos la confirmación por WhatsApp.",
+    },
+  },
+  en: {
+    bridal: {
+      email: "Email (optional)",
+      privacyAfter: "and agree to be contacted by WhatsApp about my quote.",
+      thanksText: "We received your request. We will send your personalized quote by WhatsApp very soon.",
+    },
+    book: { email: "Email (optional)" },
+    manage: { moved: "We changed your appointment. We sent you the confirmation by WhatsApp." },
+    quote: { booked: "Your date is reserved! 💐 We sent you the details by WhatsApp." },
+    pay: {
+      successPending: "Thank you! If you paid by SPEI bank transfer, the payment is confirmed as soon as it arrives (we will let you know by WhatsApp).",
+      paid: "Paid ✓ Thank you! We sent you the confirmation by WhatsApp.",
+    },
+  },
+};
+
+/** Public texts in a language; `email: false` swaps in the WhatsApp wording above. */
+export function messages(locale: "es" | "en", opts: { email?: boolean } = {}): PublicDict {
+  const d = DICTS[locale];
+  if (opts.email !== false) return d;
+  const o = NO_EMAIL[locale];
+  return {
+    ...d,
+    bridal: { ...d.bridal, ...o.bridal }, book: { ...d.book, ...o.book }, manage: { ...d.manage, ...o.manage },
+    quote: { ...d.quote, ...o.quote }, pay: { ...d.pay, ...o.pay },
+  };
 }
 
 /** Fills {placeholders}. */

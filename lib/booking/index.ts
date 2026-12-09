@@ -8,7 +8,8 @@ import { bookingUrl, requestAppointmentDeposit, sendAppointmentConfirmation } fr
 import { findOrCreateClient } from "../clients/match";
 import { getSettings } from "../settings";
 import { addDays, localDate, localTime, todayLocal } from "../time";
-import { alertStaff, sendTemplateEmail } from "../notifications/email";
+import { alertStaff } from "../notifications/email";
+import { notifyClient } from "../notifications/notify";
 import { fmtDate, fmtDateTime, fmtFor } from "../format";
 import { CodedError } from "../errors";
 import { asLocale, pick, type Locale } from "../i18n";
@@ -109,7 +110,7 @@ export async function cancelByToken(ex: Executor, token: string) {
   await ex.update(appointments).set({ status: "cancelled", cancelledReason: "client_online", holdExpiresAt: null }).where(eq(appointments.id, row.a.id));
   const [c] = row.a.clientId ? await ex.select().from(clients).where(eq(clients.id, row.a.clientId)) : [];
   const lang = asLocale(c?.language);
-  await sendTemplateEmail("appointment_cancelled", c?.email, { name: c?.fullName, service: row.s ? pick(lang, row.s.nameEs, row.s.nameEn) : messages(lang).pay.appointment, date: fmtFor(row.a.startsAt, "dayMonth", lang), time: fmtFor(row.a.startsAt, "time", lang), booking_url: bookingUrl(lang) }, lang);
+  await notifyClient(ex, "appointment_cancelled", c, { name: c?.fullName, service: row.s ? pick(lang, row.s.nameEs, row.s.nameEn) : messages(lang).pay.appointment, date: fmtFor(row.a.startsAt, "dayMonth", lang), time: fmtFor(row.a.startsAt, "time", lang), booking_url: bookingUrl(lang) }, lang);
   await alertStaff("Cita cancelada por la clienta", `${row.s?.nameEs ?? "Cita"} del ${fmtDateTime(row.a.startsAt)} con ${row.artist}. Revisa si hay anticipo que aplicar o devolver.`);
   return { date: localDate(row.a.startsAt) };
 }

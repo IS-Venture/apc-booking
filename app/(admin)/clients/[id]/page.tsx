@@ -62,7 +62,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               {can(staff.role, "calendar.edit") && <Link className="btn btn-sm" href={`/calendar/new?client=${c.id}`}><T>Nueva cita</T></Link>}
             </div>
           </Card>
-          <Card title="Unir duplicado">
+          <Card title="Unir duplicado" className="scroll-mt-6" id="unir">
             <p className="mb-2 text-xs text-muted"><T>Si la misma persona tiene dos fichas (p. ej. una de Instagram y otra de WhatsApp), búscala y únela a esta. Todo su historial pasa aquí.</T></p>
             <form className="flex gap-2"><input name="dup" defaultValue={sp.dup} placeholder={tr("Nombre, teléfono o @")} className="input" /><button className="btn"><T>Buscar</T></button></form>
             <ul className="mt-2 divide-y divide-line">

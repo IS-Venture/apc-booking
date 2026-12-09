@@ -4,7 +4,8 @@ import type { Executor } from "../db";
 import { bridalInquiries, packages, type Option } from "@/db/schema";
 import { findOrCreateClient } from "../clients/match";
 import { generateQuote, OPEN_STAGES } from "./service";
-import { sendTemplateEmail, alertStaff } from "../notifications/email";
+import { alertStaff } from "../notifications/email";
+import { notifyClient } from "../notifications/notify";
 import { addTask } from "../tasks";
 import { fmtDate, fmtFor } from "../format";
 import { asLocale, type Locale } from "../i18n";
@@ -32,7 +33,7 @@ export async function submitInquiry(ex: Executor, f: InquiryForm) {
   if (pkg) await generateQuote(ex, inq.id, null);
   const lang = asLocale(client.language);
   await addTask(ex, { kind: "new_inquiry", title: `Nueva novia: ${client.fullName} (${fmtDate(f.weddingDate)}). Revisa y envía la cotización.`, link: `/brides/${inq.id}`, ownerType: "inquiry", ownerId: inq.id, dedupeKey: `new_inquiry:${inq.id}:${inq.updatedAt.getTime()}` });
-  await sendTemplateEmail("inquiry_received", client.email, { name: client.fullName.split(" ")[0], wedding_date: fmtFor(f.weddingDate, "short", lang) }, lang);
+  await notifyClient(ex, "inquiry_received", client, { name: client.fullName.split(" ")[0], wedding_date: fmtFor(f.weddingDate, "short", lang) }, lang);
   await alertStaff("Nueva solicitud de novia", `${client.fullName} · ${fmtDate(f.weddingDate)} · ${f.option === "ana_paula" ? "Ana Paula" : "Equipo"} · ${f.extraSocials} socials.`);
   return { inquiry: inq, client, updated: !!existing };
 }

@@ -19,9 +19,9 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export function Card({ title, actions, children, className }: { title?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Card({ title, actions, children, className, id }: { title?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {
   return (
-    <section className={clsx("card", className)}>
+    <section id={id} className={clsx("card", className)}>
       {(title || actions) && (
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
           <h2 className="font-sans text-sm font-semibold">{tx(title)}</h2>

@@ -6,7 +6,7 @@ import { getSettings } from "../settings";
 import { bridalSchedule } from "../payments/schedule";
 import { createInstallments, payUrl } from "../payments/service";
 import { recomputeQuote, bridalAvailabilityFor } from "./service";
-import { sendTemplateEmail } from "../notifications/email";
+import { notifyClient } from "../notifications/notify";
 import { appUrl } from "../actions-shared";
 import { fmtFor } from "../format";
 import { todayLocal } from "../time";
@@ -39,9 +39,9 @@ export async function sendQuote(ex: Executor, quoteId: string, staffId: string |
   if (["new_inquiry", "quote_drafted"].includes(d.inq.stage)) await ex.update(bridalInquiries).set({ stage: "quote_sent" }).where(eq(bridalInquiries.id, d.inq.id));
   await ex.update(bridalInquiries).set({ nextAction: "Seguimiento a la cotización", nextActionAt: new Date(Date.now() + (s["quotes.followup_days"][0] ?? 3) * 86_400_000) }).where(eq(bridalInquiries.id, d.inq.id));
   const lang = asLocale(q.language);
-  if (opts.email) await sendTemplateEmail("quote_sent", d.client?.email, { name: d.client?.fullName, wedding_date: fmtFor(d.inq.weddingDate, "short", lang), quote_url: quoteUrl(q.publicToken, lang), valid_until: q.validUntil ? fmtFor(q.validUntil, "short", lang) : "" }, lang);
+  const notice = opts.email ? await notifyClient(ex, "quote_sent", d.client, { name: d.client?.fullName, wedding_date: fmtFor(d.inq.weddingDate, "short", lang), quote_url: quoteUrl(q.publicToken, lang), valid_until: q.validUntil ? fmtFor(q.validUntil, "short", lang) : "" }, lang) : null;
   await audit(ex, staffId, "quote.send", "quotes", quoteId, null, { version: q.version });
-  return q;
+  return Object.assign(q, { notice });
 }
 
 function todayAfter(days: number) {

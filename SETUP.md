@@ -171,6 +171,8 @@ Log in at `/login` with the `OWNER_EMAIL`. Then fill **Ajustes** (Settings). Eve
 
 **Check:** log out and request a login link; it arrives by email. Resend → Logs shows it.
 
+**Not sending emails to clients?** Ajustes → Mensajes e IA → **Avisos por correo** → *Apagado*. Quotes, payment links, receipts and reminders then go by WhatsApp or Instagram (see step 7). Resend is still needed for the staff login link.
+
 ---
 
 ## 6. Stripe Mexico (payments)
@@ -208,6 +210,8 @@ Going live: switch the Dashboard to live, repeat steps 1–3 with live keys (the
    - Use Zernio's *Test* button: the app answers 2xx.
 
 **Check:** send a WhatsApp and an Instagram DM to the studio from a personal phone. Within seconds they appear in **Bandeja** as "Necesita respuesta" with a client record and an AI draft. Reply from the app: it arrives on the phone. Reply from the WhatsApp Business app on the studio phone: it shows in the thread as sent from the app.
+
+**Instagram → WhatsApp:** Ajustes → Reglas → Estudio → *WhatsApp del estudio* must be the studio's real number: the "Pasar a WhatsApp" link opens a chat with it. Check: in an Instagram chat, tap **Poner enlace de WhatsApp en la respuesta**, send it, open the link on a phone and send the text. The WhatsApp chat appears under the same client ("Sus otros chats").
 
 Costs to know: Meta bills WhatsApp messages sent through the API (replies inside 24 h are normally free service messages; check Meta's current pricing). Messages typed in the phone app are free.
 

@@ -74,6 +74,11 @@ export const SETTING_DEFS = {
   // Inbox
   "inbox.reply_threshold_min": { label: "Minutos sin respuesta para marcar atrasado", type: "number", default: 60 },
   "inbox.tags": { label: "Etiquetas de conversación", type: "list", default: ["novia", "social", "pregunta de precio", "otro"] },
+  // Client notices (email or chat)
+  "notifications.email_enabled": { label: "Enviar avisos a clientas por correo", help: "Apagado: la cotización, los enlaces de pago, los recibos y los recordatorios se envían por WhatsApp o Instagram. El enlace de acceso del equipo sigue llegando por correo.", type: "boolean", default: true },
+  "notifications.chat_auto_send": { label: "Enviar los avisos por chat automáticamente cuando se pueda", help: "WhatsApp e Instagram solo permiten enviar desde la app hasta 24 horas después del último mensaje de la clienta. Fuera de ese plazo, o con esto apagado, el aviso queda en Hoy para enviarlo desde el teléfono.", type: "boolean", default: true },
+  "notifications.handoff_text_es": { label: "Mensaje para pasar de Instagram a WhatsApp", help: "{{link}} es el enlace a WhatsApp con su código; al tocarlo, su chat de WhatsApp queda unido a su ficha.", type: "text", default: "¡Gracias! Para seguir por WhatsApp toca aquí y envía el mensaje que aparece: {{link}}" },
+  "notifications.handoff_text_en": { label: "Mensaje para pasar a WhatsApp (inglés)", type: "text", default: "Thank you! To continue on WhatsApp, tap here and send the message that appears: {{link}}" },
   // AI
   "ai.enabled": { label: "Borradores con IA activos", type: "boolean", default: true },
   "ai.triage_model": { label: "Modelo para clasificar mensajes", type: "string", default: "claude-haiku-5-5" },
@@ -101,7 +106,7 @@ export const SETTING_GROUPS: { prefix: string; title: string }[] = [
   { prefix: "payments", title: "Pagos" },
   { prefix: "inbox", title: "Inbox" },
   { prefix: "ai", title: "Asistente de IA" },
-  { prefix: "notifications", title: "WhatsApp automático" },
+  { prefix: "notifications", title: "Avisos a clientas" },
 ];
 
 export function defaults(): Settings {

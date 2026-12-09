@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function NoviasPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  const { locale, m } = await getMessages();
+  const { locale, m, email } = await getMessages();
   const s = await getSettings(db);
   const dests = await db.select({ id: destinations.id, name: destinations.name }).from(destinations).where(eq(destinations.active, true)).orderBy(asc(destinations.sort));
   const pkgs = (await db.select().from(packages).where(eq(packages.active, true)))
@@ -33,7 +33,7 @@ export default async function NoviasPage({ searchParams }: { searchParams: Promi
         <p className="mx-auto mt-2 max-w-xl text-muted">{pick(locale, s["bridal.inquiry_intro_es"], s["bridal.inquiry_intro_en"])}</p>
       </div>
       <BridalForm locale={locale} t={m.bridal} destinations={dests} packages={pkgs} howFound={howFound} hair={hair}
-        maxSocials={s["bridal.max_extra_socials"]} minDate={addDays(todayLocal(), 1)} initialDate={pre} privacyUrl={s["studio.privacy_url"]} />
+        maxSocials={s["bridal.max_extra_socials"]} minDate={addDays(todayLocal(), 1)} initialDate={pre} privacyUrl={s["studio.privacy_url"]} emailRequired={email} />
     </div>
   );
 }

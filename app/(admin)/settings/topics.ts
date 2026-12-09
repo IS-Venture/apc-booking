@@ -6,7 +6,7 @@
 import { can } from "@/lib/auth/permissions";
 import type { Role } from "@/db/schema";
 import { ENTITIES, type EntityKey } from "@/lib/admin/entities";
-import type { DepositSetting, Settings } from "@/lib/settings";
+import type { DepositSetting, SettingKey, Settings } from "@/lib/settings";
 import { money } from "@/lib/format";
 import { clock } from "@/lib/clock";
 import type { Locale } from "@/lib/i18n";
@@ -23,6 +23,8 @@ export type SettingRow = {
   copy?: string;
   /** small color dots (brand colors, an artist's calendar color) */
   swatches?: string[];
+  /** an on/off setting changed right here with a switch (href still opens its rules group) */
+  toggle?: { key: SettingKey; on: boolean };
 };
 
 export type Topic = { id: TopicId; title: string; summary: string; description: string; rows: SettingRow[] };
@@ -46,7 +48,7 @@ export type TopicInput = {
 /** Which topic a rules group or entity editor belongs to, for the "← Ajustes" links. */
 export const TOPIC_OF_GROUP: Record<string, TopicId> = {
   studio: "studio", brand: "studio", calendar: "team", booking: "booking",
-  bridal: "bridal", quotes: "bridal", payments: "payments", inbox: "messages", ai: "messages",
+  bridal: "bridal", quotes: "bridal", payments: "payments", inbox: "messages", ai: "messages", notifications: "messages",
 };
 export const TOPIC_OF_ENTITY: Record<EntityKey, TopicId> = {
   artists: "team", staff_users: "studio", services: "booking", service_prices: "booking",
@@ -106,7 +108,7 @@ export function settingsTopics(x: TopicInput): Topic[] {
         ...(settingsOk ? [
           { label: "Reservas en línea", hint: "Intervalos, anticipación, apartado y política de cancelación", value: tr(s["booking.enabled"] ? "Activas" : "Pausadas"), href: rule("booking") },
           { label: "Cambios y cancelaciones", hint: "Límite antes de la cita", value: tr("{n} h antes", { n: s["booking.cancel_cutoff_hours"] }), href: rule("booking", "booking.cancel_cutoff_hours") },
-          { label: "Recordatorio de cita", hint: "Se envía por correo", value: tr("{n} h antes", { n: s["booking.reminder_hours_before"] }), href: rule("booking", "booking.reminder_hours_before") },
+          { label: "Recordatorio de cita", hint: s["notifications.email_enabled"] ? "Se envía por correo" : "Se envía por WhatsApp o Instagram", value: tr("{n} h antes", { n: s["booking.reminder_hours_before"] }), href: rule("booking", "booking.reminder_hours_before") },
         ] : []),
       ],
     },
@@ -147,6 +149,17 @@ export function settingsTopics(x: TopicInput): Topic[] {
         : tr("{n} respuestas rápidas", { n: n("quick_replies") }),
       description: "Correos, WhatsApp y los borradores del inbox.",
       rows: [
+        ...(settingsOk ? [
+          {
+            label: "Avisos por correo",
+            hint: s["notifications.email_enabled"] ? "Cotizaciones, pagos y recordatorios llegan por correo" : "Apagados: los avisos van por WhatsApp o Instagram",
+            toggle: { key: "notifications.email_enabled" as const, on: s["notifications.email_enabled"] }, href: rule("notifications"),
+          },
+          {
+            label: "Avisos por chat", hint: "Envío automático, pasar de Instagram a WhatsApp", href: rule("notifications"),
+            value: tr(s["notifications.chat_auto_send"] ? "Automático" : "Desde el teléfono"),
+          },
+        ] : []),
         ...entity("message_templates", { hint: "Correos y textos de WhatsApp", value: n("message_templates") }),
         ...entity("quick_replies", { hint: "Textos guardados para el inbox", value: n("quick_replies") }),
         ...entity("faq_entries", { label: "Preguntas frecuentes", hint: "La IA las usa para redactar", value: n("faq_entries") }),

@@ -1,6 +1,6 @@
 import { eq, or, sql } from "drizzle-orm";
 import type { Executor } from "../db";
-import { appointments, bridalBookings, bridalInquiries, clients, conversations, paymentInstallments, payments } from "@/db/schema";
+import { appointments, bridalBookings, bridalInquiries, chatNotices, clients, conversations, paymentInstallments, payments } from "@/db/schema";
 import { normalizeEmail, normalizeHandle, normalizePhone } from "./normalize";
 
 export type ClientInput = { fullName?: string | null; phone?: string | null; instagram?: string | null; email?: string | null; whatsappBsuid?: string | null; source?: string | null; language?: "es" | "en" | null };
@@ -69,12 +69,16 @@ export async function mergeClients(ex: Executor, intoId: string, fromId: string)
   await ex.update(conversations).set({ clientId: intoId }).where(eq(conversations.clientId, fromId));
   await ex.update(paymentInstallments).set({ clientId: intoId }).where(eq(paymentInstallments.clientId, fromId));
   await ex.update(payments).set({ clientId: intoId }).where(eq(payments.clientId, fromId));
+  await ex.update(chatNotices).set({ clientId: intoId }).where(eq(chatNotices.clientId, fromId));
   await ex.delete(clients).where(eq(clients.id, fromId));
+  const placeholder = (n: string) => n.startsWith("@") || n.startsWith("+") || n === "Sin nombre";
   await ex.update(clients).set({
+    fullName: placeholder(into.fullName) && !placeholder(from.fullName) ? from.fullName : into.fullName,
     phoneE164: into.phoneE164 ?? from.phoneE164,
     instagramHandle: into.instagramHandle ?? from.instagramHandle,
     whatsappBsuid: into.whatsappBsuid ?? from.whatsappBsuid,
     email: into.email ?? from.email,
+    handoffCode: into.handoffCode ?? from.handoffCode,
     notes: [into.notes, from.notes].filter(Boolean).join("\n---\n") || null,
     tags: [...new Set([...into.tags, ...from.tags])],
     stripeCustomerId: into.stripeCustomerId ?? from.stripeCustomerId,

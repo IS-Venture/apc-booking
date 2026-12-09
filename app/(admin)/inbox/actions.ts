@@ -8,7 +8,9 @@ import { conversations, bridalInquiries } from "@/db/schema";
 import { back, friendlyError, isRedirect, str } from "@/lib/actions";
 import { addNote, markRepliedExternally, prepareDraft, sendReply } from "@/lib/inbox/service";
 import { claimWebhookEvent, ingestMessageEvent } from "@/lib/inbox/ingest";
-import { findOrCreateClient } from "@/lib/clients/match";
+import { findOrCreateClient, mergeClients } from "@/lib/clients/match";
+import { prepareHandoff } from "@/lib/clients/link";
+import { audit } from "@/lib/audit";
 
 const ret = (id: string) => `/inbox/${id}`;
 
@@ -129,4 +131,38 @@ export async function simulateInbound(fd: FormData) {
   convId = r?.conversationId ?? "";
   if (convId) await prepareDraft(db, convId);
   back(convId ? `/inbox/${convId}` : "/inbox", { ok: "Mensaje simulado recibido" });
+}
+
+/** "Pasar a WhatsApp": fills the reply box with her personal WhatsApp link (Instagram chats). */
+export async function handoffToWhatsapp(fd: FormData) {
+  const staff = await requireStaff("inbox.reply");
+  const id = str(fd, "id");
+  try {
+    await asStaff(staff.id, (tx) => prepareHandoff(tx, id));
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret(id), { error: friendlyError(e) });
+  }
+  back(ret(id), { ok: "Mensaje listo en la respuesta: envíalo. Cuando escriba por WhatsApp, ese chat quedará en su ficha." });
+}
+
+/** Joins another record of the same person (e.g. her WhatsApp record) into this chat's client. */
+export async function joinClient(fd: FormData) {
+  const staff = await requireStaff("clients");
+  const id = str(fd, "id");
+  // merging moves appointments and payments, which only owner/admin may write
+  if (!["owner", "admin"].includes(staff.role)) back(ret(id), { error: "Solo dueña o administración pueden unir fichas." });
+  try {
+    await asStaff(staff.id, async (tx) => {
+      const [c] = await tx.select().from(conversations).where(eq(conversations.id, id));
+      if (!c?.clientId) throw new Error("Esta conversación no tiene clienta");
+      await mergeClients(tx, c.clientId, str(fd, "from"));
+      await audit(tx, staff.id, "client.merge", "clients", c.clientId, { from: str(fd, "from") }, { into: c.clientId });
+    });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret(id), { error: friendlyError(e) });
+  }
+  revalidatePath("/inbox");
+  back(ret(id), { ok: "Fichas unidas: sus chats de Instagram y WhatsApp quedaron en una sola ficha" });
 }

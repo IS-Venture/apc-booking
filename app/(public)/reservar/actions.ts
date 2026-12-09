@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { bookOnline, BookingError } from "@/lib/booking";
 import { isOverlapViolation } from "@/lib/db";
-import { normalizePhone } from "@/lib/clients/normalize";
+import { normalizeEmail, normalizePhone } from "@/lib/clients/normalize";
+import { emailEnabled } from "@/lib/locale";
 import { asLocale, withLang } from "@/lib/i18n";
 import { messages } from "@/messages/public";
 
@@ -14,7 +15,7 @@ export async function bookAction(_prev: { error?: string }, fd: FormData): Promi
   if (g("website")) redirect("/reservar");
   if (!g("fullName")) return { error: m.name };
   if (!normalizePhone(g("phone"))) return { error: m.phone };
-  if (!g("email").includes("@")) return { error: m.emailBooking };
+  if (g("email") ? !normalizeEmail(g("email")) : await emailEnabled()) return { error: m.emailBooking };
   if (g("policy") !== "on") return { error: m.policy };
   let dest = "";
   try {

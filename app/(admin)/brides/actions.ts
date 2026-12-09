@@ -144,14 +144,20 @@ export async function sendQuoteAction(fd: FormData) {
   const inq = str(fd, "inquiryId");
   const qid = str(fd, "quoteId");
   const staff = await requireStaff("quotes");
+  let via: string | null = null;
   try {
-    await asStaff(staff.id, (tx) => sendQuote(tx, qid, staff.id, { email: bool(fd, "email") }));
+    via = (await asStaff(staff.id, (tx) => sendQuote(tx, qid, staff.id, { email: bool(fd, "email") }))).notice?.via ?? null;
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(qPath(inq, qid), { error: friendlyError(e) });
   }
   revalidatePath("/brides");
-  back(qPath(inq, qid), { ok: bool(fd, "email") ? "Cotización enviada por correo. Comparte también el enlace por WhatsApp." : "Cotización marcada como enviada. Comparte el enlace." });
+  back(qPath(inq, qid), {
+    ok: via === "email" ? "Cotización enviada por correo. Comparte también el enlace por WhatsApp."
+      : via === "chat_api" ? "Cotización enviada por WhatsApp/Instagram."
+      : via === "pending" ? "Cotización lista. El mensaje para la clienta quedó en Hoy → Avisos por enviar (envíalo desde el teléfono)."
+      : "Cotización marcada como enviada. Comparte el enlace.",
+  });
 }
 
 export async function checkQuoteAction(fd: FormData) {

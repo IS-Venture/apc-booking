@@ -2,6 +2,8 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { asLocale, isLocale, type Locale } from "./i18n";
 import { messages } from "@/messages/public";
+import { db } from "./db";
+import { getSettings } from "./settings";
 
 /**
  * Language of the current public page: ?lang= on this request (set by proxy.ts), then the
@@ -26,7 +28,13 @@ export function preferredFromHeader(header: string | null): Locale | null {
   return (langs[0]?.lang as Locale) ?? null;
 }
 
+/** Public texts for this request; when the studio sends no emails, pages promise WhatsApp instead. */
 export async function getMessages() {
   const locale = await getLocale();
-  return { locale, m: messages(locale) };
+  const email = await emailEnabled();
+  return { locale, email, m: messages(locale, { email }) };
+}
+
+export async function emailEnabled(): Promise<boolean> {
+  return (await getSettings(db))["notifications.email_enabled"];
 }

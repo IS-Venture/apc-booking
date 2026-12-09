@@ -91,6 +91,27 @@ export async function saveSettings(fd: FormData) {
   back(ret, { ok: "Reglas guardadas" });
 }
 
+/** The on/off switches on the Ajustes index (e.g. "Avisos por correo"). Owner only, boolean settings only. */
+export async function toggleSetting(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const key = str(fd, "key") as SettingKey;
+  const ret = str(fd, "ret").startsWith("/settings") ? str(fd, "ret") : "/settings";
+  if (!(key in SETTING_DEFS) || SETTING_DEFS[key].type !== "boolean") back(ret, { error: "Ajuste desconocido" });
+  const value = str(fd, "value") === "on";
+  try {
+    await asStaff(staff.id, async (tx) => {
+      await tx.execute(sql`insert into settings (key, value, category) values (${key}, ${JSON.stringify(value)}::jsonb, ${settingCategory(key)})
+        on conflict (key) do update set value = excluded.value`);
+      await audit(tx, staff.id, "update", "settings", key, null, { [key]: value });
+    });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+  revalidatePath("/settings");
+  back(ret, { ok: value ? "Activado" : "Apagado" });
+}
+
 export async function saveHours(fd: FormData) {
   const staff = await requireStaff("settings");
   const artistId = str(fd, "artistId");

@@ -112,6 +112,8 @@ export const clients = pgTable("clients", {
   stripeCustomerId: text("stripe_customer_id"),
   /** language for emails, quotes and links to this client: "es" or "en" */
   language: text("language").$type<"es" | "en">().notNull().default("es"),
+  /** code in the "Pasar a WhatsApp" link; links the WhatsApp chat she opens to this client */
+  handoffCode: text("handoff_code"),
   ...stamps,
 });
 
@@ -451,6 +453,22 @@ export const quickReplies = pgTable("quick_replies", {
   bodyEs: text("body_es").notNull(),
   tags: text("tags").array().$type<string[]>().notNull().default([]),
   sort: integer("sort").notNull().default(0),
+  ...stamps,
+});
+
+/** A client notice sent (or waiting to be sent) by WhatsApp/Instagram instead of email. */
+export const chatNotices = pgTable("chat_notices", {
+  id: id(),
+  clientId: uuid("client_id").notNull(),
+  conversationId: uuid("conversation_id"),
+  channel: text("channel").$type<"whatsapp" | "instagram" | null>(),
+  templateKey: text("template_key").notNull(),
+  body: text("body").notNull(),
+  status: text("status").$type<"pending" | "sent" | "dismissed">().notNull().default("pending"),
+  sentVia: text("sent_via").$type<"api" | "phone" | null>(),
+  error: text("error"),
+  sentAt: ts("sent_at"),
+  sentBy: uuid("sent_by"),
   ...stamps,
 });
 

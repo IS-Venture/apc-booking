@@ -4,9 +4,11 @@ import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
 import { appointments, artists, bridalInquiries, clients, conversations, paymentInstallments, payments, quotes, services, tasks } from "@/db/schema";
-import { PageHeader, Card, Badge, Empty, Stat } from "@/components/ui";
+import { PageHeader, Card, Badge, Empty, Stat, Flash } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { doneTask } from "./actions";
+import { NoticeList } from "./notices";
+import { pendingNotices } from "@/lib/notifications/notices";
 import { paymentBadges } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
 import { dayBounds, todayLocal, addDays } from "@/lib/time";
@@ -20,7 +22,8 @@ export async function generateMetadata() {
   return { title: (await getStaffI18n()).tr("Hoy") };
 }
 
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const sp = await searchParams;
   const staff = await requireStaff("today");
   const { tr, te, fd, fdt, dur, locale } = await getStaffI18n();
   const today = todayLocal();
@@ -49,6 +52,7 @@ export default async function TodayPage() {
       tasks: await tx.select().from(tasks).where(and(isNull(tasks.doneAt), lte(tasks.dueAt, end), or(isNull(tasks.assigneeId), eq(tasks.assigneeId, staff.id)))).orderBy(asc(tasks.dueAt)).limit(30),
       brides: can(staff.role, "brides") ? await tx.select({ i: bridalInquiries, name: clients.fullName }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
         .where(or(eq(bridalInquiries.stage, "new_inquiry"), and(lte(bridalInquiries.nextActionAt, end), inArray(bridalInquiries.stage, ["quote_drafted", "quote_sent", "accepted", "deposit_paid", "balance_due", "date_taken"])))).orderBy(asc(bridalInquiries.nextActionAt)).limit(12) : [],
+      notices: can(staff.role, "inbox") ? await pendingNotices(tx) : [],
       due: can(staff.role, "payments.view") ? await tx.select({ i: paymentInstallments, name: clients.fullName }).from(paymentInstallments).leftJoin(clients, eq(clients.id, paymentInstallments.clientId))
         .where(and(inArray(paymentInstallments.status, ["open", "partially_paid", "overdue"]), lte(paymentInstallments.dueDate, addDays(today, 7)), eq(paymentInstallments.ownerType, "bridal_booking"))).orderBy(asc(paymentInstallments.dueDate)).limit(10) : [],
     };
@@ -58,6 +62,7 @@ export default async function TodayPage() {
   return (
     <>
       <PageHeader title={tr("Hola, {name}", { name: staff.name.split(" ")[0] })} subtitle={fd(today, "EEEE d 'de' MMMM yyyy")} />
+      <Flash sp={sp} />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Stat label="Citas hoy" value={d.todays.length} />
         {can(staff.role, "inbox") && <Stat label="Por responder" value={d.inbox.length} hint={late ? tr("{n} atrasadas", { n: late }) : undefined} tone={late ? "bad" : undefined} />}
@@ -95,6 +100,12 @@ export default async function TodayPage() {
                 </Link></li>;
               })}</ul>
             ) : <Empty><T>Todo respondido.</T></Empty>}
+          </Card>
+        )}
+        {d.notices.length > 0 && (
+          <Card title="Avisos por enviar" className="lg:col-span-2">
+            <p className="mb-1 text-xs text-muted"><T>WhatsApp e Instagram no dejan enviar desde la app si la clienta no escribió en las últimas 24 horas. Ábrelos en el teléfono con el texto listo y márcalos como enviados.</T></p>
+            <NoticeList items={d.notices} canSend={can(staff.role, "inbox.reply")} ret="/today" fdt={(x) => fdt(x)} tr={tr} />
           </Card>
         )}
         <Card title="Pendientes">

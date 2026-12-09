@@ -59,8 +59,13 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 - A timeline of appointments, conversations, bridal inquiries, quotes and payments.
 - Automatic matching by phone or Instagram handle from chats, the bridal form and online bookings.
 - Merge duplicates (owner/admin only).
+- **One record for Instagram and WhatsApp.** The usual path is that a client writes on Instagram first and then moves to WhatsApp. Three things keep her on one record:
+  - **"Pasar a WhatsApp"** (Instagram chats in the inbox). It puts a message in the reply box with a link to the studio's WhatsApp. The link opens WhatsApp with a ready text that carries her code ("¡Hola! Vengo de Instagram (@sofi.hdz). Ref K7Q2MX"). When she sends it, the new WhatsApp chat is joined to her Instagram record automatically, and a note in the chat says so.
+  - **A phone number she types on Instagram** ("mi cel es 33 1234 5678") is saved as her WhatsApp, so her WhatsApp chat lands on the same record. If that number already belongs to another record, the conversation shows "Unir en esta ficha" instead of changing anything.
+  - **By hand:** "¿Escribió también por otro canal? Unir fichas" on every conversation opens the merge search on her record.
+  - The conversation page lists her other chats, so staff see both channels side by side.
 
-**Test:** Clientes → open María López and check her timeline. Create a duplicate with the same phone; the form and the inbox match it to the existing client. Merge two records.
+**Test:** Clientes → open María López and check her timeline. Create a duplicate with the same phone; the form and the inbox match it to the existing client. Merge two records. Inbox → Sofía Hernández (Instagram) → **Poner enlace de WhatsApp en la respuesta**: the reply box holds the WhatsApp link. With Zernio connected, send it, tap it on a phone and send the WhatsApp text: the WhatsApp chat appears under Sofía's record ("Sus otros chats").
 
 ### 3. Unified inbox ✅ (⚠️ real Zernio not yet connected)
 
@@ -169,9 +174,16 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 
 **Test:** `/reservar` → Diseño de cejas → date → time → details → Apartar y pagar → Simular tarjeta → "Ver, cambiar o cancelar mi cita" → change the time → cancel.
 
-### 11. Notifications ✅ email / ❌ automated WhatsApp
+### 11. Notifications ✅ email or WhatsApp/Instagram / ❌ approved WhatsApp templates
 
 **Built**
+- **Ajustes → Mensajes e IA → Avisos por correo** (an on/off switch). Off: every client notice below goes by WhatsApp or Instagram instead of email. A client without an email gets them by chat even when the switch is on.
+  - **Inside the 24-hour window** (she wrote in the last 24 hours), the app sends the notice in that chat through Zernio, and it shows in the conversation. Turn this off with *Avisos por chat → Enviar los avisos por chat automáticamente*.
+  - **Outside the window** (Meta does not allow it) the notice waits on **Hoy → Avisos por enviar**, and on her conversation. Staff open WhatsApp with the text already filled in (or copy it into Instagram), send it from the phone, and tap **Ya lo envié**. **Enviar ahora** appears once she writes again.
+  - The chat text is the WhatsApp version of the template when there is one (`wa_balance_reminder`, `wa_appointment_reminder`), otherwise the email text.
+  - With the switch off, the email field of the bride form and the booking form is optional. The pages say "te enviamos … por WhatsApp" instead of "por correo".
+  - On the quote page the checkbox is now "Avisar a la clienta" and says how the notice will go.
+  - The staff login link and staff alerts stay on email.
 - Emails:
   - inquiry received;
   - quote sent;
@@ -184,7 +196,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 - WhatsApp: staff open pre-filled templates (wa.me) from the bride page and the inbox.
 - When an email cannot be sent (no client email), the reminder becomes a "send by WhatsApp" task.
 
-**Test:** Ajustes → Correos enviados shows every email the app sent or would send (mock mode).
+**Test:** Ajustes → Correos enviados shows every email the app sent or would send (mock mode). Then turn **Avisos por correo** off. Send a bride form without an email, then send her quote: Hoy → *Avisos por enviar* shows "Cotización enviada" with **Abrir WhatsApp con el texto** (the link includes the quote link). Turn the switch back on.
 
 ### 12. Settings and reports ✅
 
@@ -262,9 +274,9 @@ Everything a client sees works in Spanish and English, and so does the staff app
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role) | `pnpm test` | 110 passed |
-| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language) | `pnpm test:integration` | 39 passed |
-| End to end (browser: online booking with pay → reschedule → cancel; bride form → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back) | `pnpm e2e` | 7 passed |
+| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 120 passed |
+| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking) | `pnpm test:integration` | 46 passed |
+| End to end (browser: online booking with pay → reschedule → cancel; bride form → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back; studio without email: bride form, quote notice on Hoy, sent from WhatsApp) | `pnpm e2e` | 8 passed |
 | Typecheck, lint, production build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean |
 
 Problems the tests found and that were fixed along the way:
@@ -301,7 +313,7 @@ Problems the tests found and that were fixed along the way:
 - **English texts**: the demo English versions are a starting point. Have someone fluent review them, then write the English fields for your real services, packages, policies and bank details (Ajustes; see SETUP step 4.8). An empty English field shows the Spanish text to English visitors. The staff app's English (`messages/staff-en.ts`) is worth the same review if English-speaking staff will use it.
 
 ### Not built yet
-- **Automated WhatsApp messages** (approved Meta templates for reminders and booking confirmations). Today WhatsApp is staff-sent via wa.me links; reminders are by email, and a task is created when there is no email. Building it needs approved templates in Meta and Zernio's template-send endpoint.
+- **Approved WhatsApp templates** (Meta) for notices outside the 24-hour window. Today, without email, those notices wait on Hoy and staff send them from the phone (free). Sending them automatically needs templates approved in Meta and Zernio's template-send endpoint; Meta charges for each one.
 - **AI-written follow-ups** for brides who went quiet: the app creates follow-up tasks on day 3 and 7 and offers an editable WhatsApp template, but the text is not AI-generated per bride.
 - **Sentry / uptime monitoring**: not installed. Recommended before launch.
 - **Rate limiting** on public endpoints (`/api/public/*`, the forms): only a honeypot and time check exist. Turn on Vercel Firewall rate limiting for `/novias`, `/reservar` and `/api/public/*`.
@@ -314,6 +326,8 @@ Problems the tests found and that were fixed along the way:
 - **Holds and Stripe**: Checkout pages stay open for at least 30 minutes (Stripe's minimum), even if the hold is shorter. If a client pays after her hold ended, the payment is recorded and staff get an alert to rebook or refund.
 - **Receipts**: without Supabase Storage they are saved to the server's disk, which Vercel wipes. Set the Supabase variables in production.
 - **Login**: staff log in with an email link (no passwords). Until Resend works in production nobody can log in except through the dev shortcut, which is disabled in production.
+- **Instagram → WhatsApp linking needs the code**: if the client deletes the "Ref …" text before sending, or writes from another number, the WhatsApp chat starts as a new record. Join them with "Unir fichas" on the conversation or the client page.
+- **Chat notices sent automatically** (switch "Avisos por chat", on by default) are the same fixed texts the emails had; AI drafts are still never sent on their own.
 - **Emails are sent inside database transactions** in a few jobs. A rare failure after sending could send a reminder twice; it never loses one.
 
 ---

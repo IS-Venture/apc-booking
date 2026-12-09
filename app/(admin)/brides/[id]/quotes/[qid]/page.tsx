@@ -11,6 +11,7 @@ import { quoteTotals } from "@/lib/pricing/quote";
 import { centsToInput, money } from "@/lib/format";
 import { withLang } from "@/lib/i18n";
 import { aiConfigured } from "@/lib/ai/client";
+import { getSettings } from "@/lib/settings";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
 
@@ -21,7 +22,7 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const staff = await requireStaff("brides");
   const { tr, te, fd, fdt } = await getStaffI18n();
-  const d = await asStaff(staff.id, (tx) => loadQuote(tx, { id: qid }));
+  const [d, emailOn] = await asStaff(staff.id, async (tx) => [await loadQuote(tx, { id: qid }), (await getSettings(tx))["notifications.email_enabled"]] as const);
   if (!d?.inq || d.inq.id !== id) notFound();
   const { q, lines, inq, client } = d;
   const editable = can(staff.role, "quotes") && ["draft", "sent"].includes(q.status);
@@ -88,7 +89,7 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
             <Card title="Enviar">
               <form action={sendQuoteAction} className="space-y-2">
                 <input type="hidden" name="inquiryId" value={id} /><input type="hidden" name="quoteId" value={q.id} />
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="email" defaultChecked={!!client?.email} disabled={!client?.email} /> <T>Enviar por correo</T> {client?.email ? tr("a {email}", { email: client.email }) : <T>(sin correo)</T>}</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="email" defaultChecked /> <T>Avisar a la clienta</T> {emailOn && client?.email ? tr("por correo a {email}", { email: client.email }) : <T>por WhatsApp o Instagram</T>}</label>
                 <SubmitButton className="btn-primary" confirm={q.aiCheck?.issues.some((x) => x.severity === "error") ? "La revisión encontró errores. ¿Enviar de todos modos?" : undefined}>{q.status === "sent" ? <T>Reenviar</T> : <T>Marcar como enviada</T>}</SubmitButton>
               </form>
               <div className="mt-3 flex gap-2"><CopyButton text={url} label="Copiar enlace para WhatsApp" className="btn-sm" /></div>

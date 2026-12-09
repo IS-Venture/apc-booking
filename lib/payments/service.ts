@@ -6,7 +6,8 @@ import { installmentStatus, serviceDeposit, type PlannedInstallment } from "./sc
 import { todayLocal } from "../time";
 import { appUrl } from "../actions-shared";
 import { money, fmtFor } from "../format";
-import { sendTemplateEmail, alertStaff } from "../notifications/email";
+import { alertStaff } from "../notifications/email";
+import { notifyClient } from "../notifications/notify";
 import { getSettings } from "../settings";
 import { asLocale, pick, withLang, type Locale } from "../i18n";
 import { installmentLabel } from "./labels";
@@ -35,7 +36,7 @@ export async function sendPaymentLink(ex: Executor, installmentId: string) {
   if (!i?.clientId) return;
   const [c] = await ex.select().from(clients).where(eq(clients.id, i.clientId));
   const lang = asLocale(c?.language);
-  await sendTemplateEmail("payment_link", c?.email, {
+  await notifyClient(ex, "payment_link", c, {
     name: c?.fullName, label: installmentLabel(i, lang), amount: money(i.amountCents - i.paidCents, i.currency), pay_url: payUrl(i.publicToken, lang), due_date: fmtFor(i.dueDate, "short", lang),
   }, lang);
 }
@@ -127,7 +128,7 @@ async function afterInstallmentChange(ex: Executor, installmentId: string, lastA
   if (after.ownerType === "bridal_booking") await refreshBookingPaymentState(ex, after.ownerId);
 
   if (after.paidCents > before.paidCents) {
-    await sendTemplateEmail("payment_received", c?.email, { name: c?.fullName, amount: money(after.paidCents - before.paidCents, after.currency), label: installmentLabel(after, lang), extra }, lang);
+    await notifyClient(ex, "payment_received", c, { name: c?.fullName, amount: money(after.paidCents - before.paidCents, after.currency), label: installmentLabel(after, lang), extra }, lang);
     await alertStaff("Pago recibido", `${c?.fullName ?? "Clienta"}: ${money(after.paidCents - before.paidCents, after.currency)} (${after.labelEs ?? after.kind}).`);
   }
 }
@@ -153,7 +154,7 @@ export async function sendAppointmentConfirmation(ex: Executor, appointmentId: s
   if (!row) return;
   const s = await getSettings(ex);
   const lang = asLocale(row.c?.language);
-  await sendTemplateEmail(template, row.c?.email, {
+  await notifyClient(ex, template, row.c, {
     name: row.c?.fullName, service: row.s ? pick(lang, row.s.nameEs, row.s.nameEn) : messages(lang).pay.appointment, artist: row.artist,
     date: fmtFor(row.a.startsAt, "dayMonth", lang), time: fmtFor(row.a.startsAt, "time", lang),
     address: row.a.address ?? s["studio.address"], manage_url: manageUrl(row.a.manageToken, lang),

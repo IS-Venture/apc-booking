@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import type { Executor } from "../db";
 import { conversations, messages, webhookEvents } from "@/db/schema";
 import { findOrCreateClient } from "../clients/match";
+import { linkFromMessage } from "../clients/link";
 import { statusAfterMessage } from "../messaging/rules";
 import type { ZernioMessageEvent } from "./zernio";
 
@@ -60,5 +61,7 @@ export async function ingestMessageEvent(ex: Executor, e: ZernioMessageEvent): P
     status: statusAfterMessage(conv.status, inbound ? "in" : "out"),
     ...(inbound ? { lastInboundAt: at, draftBody: null, draftGeneratedAt: null } : { lastOutboundAt: at }),
   }).where(eq(conversations.id, conv.id));
+  // one record per person: a handoff code on WhatsApp, or a phone number typed on Instagram
+  await linkFromMessage(ex, { conversationId: conv.id, clientId: conv.clientId, channel, text: m.text, inbound });
   return { conversationId: conv.id, messageId: msg.id, inbound, created: true };
 }

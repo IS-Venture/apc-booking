@@ -8,7 +8,7 @@ import { clock } from "@/lib/clock";
 type Svc = { id: string; name: string; description: string | null; durationMin: number; priceCents: number; deposit: number; skill: string };
 const mxn = (c: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(c / 100);
 
-export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; services: Svc[]; artists: { id: string; name: string; skills: string[] }[]; minDate: string; maxDate: string; policy: string; holdMinutes: number }) {
+export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; services: Svc[]; artists: { id: string; name: string; skills: string[] }[]; minDate: string; maxDate: string; policy: string; holdMinutes: number; emailRequired: boolean }) {
   const L = p.t;
   const [serviceId, setServiceId] = useState("");
   const [artistId, setArtistId] = useState("");
@@ -75,7 +75,7 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; ser
           <div className="grid gap-3 sm:grid-cols-2">
             <label><span className="label">{L.name}</span><input name="fullName" required className="input" autoComplete="name" /></label>
             <label><span className="label">{L.whatsapp}</span><input name="phone" required inputMode="tel" className="input" autoComplete="tel" /></label>
-            <label><span className="label">{L.email}</span><input name="email" type="email" required className="input" autoComplete="email" /></label>
+            <label><span className="label">{L.email}</span><input name="email" type="email" required={p.emailRequired} className="input" autoComplete="email" /></label>
             <label><span className="label">{L.instagram}</span><input name="instagram" className="input" /></label>
             <label className="sm:col-span-2"><span className="label">{L.notes}</span><textarea name="notes" rows={2} className="input" /></label>
           </div>

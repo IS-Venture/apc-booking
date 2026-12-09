@@ -9,7 +9,8 @@ import { asLocale, pick } from "../i18n";
 import { messages } from "@/messages/public";
 import { dueReminders } from "../payments/schedule";
 import { getSettings } from "../settings";
-import { sendTemplateEmail, alertStaff } from "../notifications/email";
+import { alertStaff } from "../notifications/email";
+import { notifyClient } from "../notifications/notify";
 import { addTask } from "../tasks";
 import { diffDays, todayLocal } from "../time";
 import { fmtDate, fmtFor, money } from "../format";
@@ -39,7 +40,7 @@ export async function jobPayments(ex: Executor, today = todayLocal()) {
     if (!due.length || !i.clientId) continue;
     const [c] = await ex.select().from(clients).where(eq(clients.id, i.clientId));
     const lang = asLocale(c?.language);
-    const res = await sendTemplateEmail("balance_reminder", c?.email, {
+    const res = await notifyClient(ex, "balance_reminder", c, {
       name: c?.fullName?.split(" ")[0], label: installmentLabel(i, lang), amount: money(i.amountCents - i.paidCents, i.currency), due_date: fmtFor(i.dueDate, "dayMonth", lang),
       remaining: money(i.amountCents - i.paidCents, i.currency), pay_url: payUrl(i.publicToken, lang),
     }, lang);
@@ -83,7 +84,7 @@ export async function jobAppointmentReminders(ex: Executor, now = new Date()) {
     .where(and(eq(appointments.status, "confirmed"), isNull(appointments.reminderSentAt), isNull(appointments.bridalBookingId), gte(appointments.startsAt, now), lte(appointments.startsAt, until)));
   for (const { a, c, s: svc, sEn, artist } of rows) {
     const lang = asLocale(c.language);
-    await sendTemplateEmail("appointment_reminder", c.email, { name: c.fullName.split(" ")[0], service: pick(lang, svc, sEn) ?? messages(lang).pay.appointment, artist, date: fmtFor(a.startsAt, "dayMonth", lang), time: fmtFor(a.startsAt, "time", lang), manage_url: manageUrl(a.manageToken, lang) }, lang);
+    await notifyClient(ex, "appointment_reminder", c, { name: c.fullName.split(" ")[0], service: pick(lang, svc, sEn) ?? messages(lang).pay.appointment, artist, date: fmtFor(a.startsAt, "dayMonth", lang), time: fmtFor(a.startsAt, "time", lang), manage_url: manageUrl(a.manageToken, lang) }, lang);
     await ex.update(appointments).set({ reminderSentAt: now }).where(eq(appointments.id, a.id));
   }
   return { reminders: rows.length };

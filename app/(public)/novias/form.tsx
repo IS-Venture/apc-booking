@@ -11,7 +11,7 @@ type Opt = { value: string; label: string };
 export function BridalForm(p: {
   locale: "es" | "en"; t: PublicDict["bridal"];
   destinations: { id: string; name: string }[]; packages: { option: string; name: string; includes: string | null }[];
-  howFound: Opt[]; hair: Opt[]; maxSocials: number; minDate: string; initialDate: string; privacyUrl: string;
+  howFound: Opt[]; hair: Opt[]; maxSocials: number; minDate: string; initialDate: string; privacyUrl: string; emailRequired: boolean;
 }) {
   const t = p.t;
   const [date, setDate] = useState(p.initialDate);
@@ -82,7 +82,7 @@ export function BridalForm(p: {
           <div className="grid gap-3 sm:grid-cols-2">
             <label><span className="label">{t.name}</span><input name="fullName" required className="input" autoComplete="name" /></label>
             <label><span className="label">{t.whatsapp}</span><input name="phone" required inputMode="tel" className="input" placeholder={t.phonePlaceholder} autoComplete="tel" /></label>
-            <label><span className="label">{t.email}</span><input name="email" type="email" required className="input" autoComplete="email" /></label>
+            <label><span className="label">{t.email}</span><input name="email" type="email" required={p.emailRequired} className="input" autoComplete="email" /></label>
             <label><span className="label">{t.instagram}</span><input name="instagram" className="input" placeholder={t.instagramPlaceholder} /></label>
             <label><span className="label">{t.where}</span>
               <select name="destinationId" value={dest} onChange={(e) => setDest(e.target.value)} className="input"><option value="">{t.choose}</option>{p.destinations.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}<option value="other">{t.otherPlace}</option></select>
