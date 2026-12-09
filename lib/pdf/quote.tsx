@@ -1,57 +1,188 @@
 import "server-only";
-import { Document, Page, Text, View, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
+import path from "node:path";
+import { Document, Page, Text, View, Image, StyleSheet, Font, renderToBuffer } from "@react-pdf/renderer";
 import { lineCounts, quoteTotals } from "../pricing/quote";
-import { fmtFor, money } from "../format";
+import { depositAmount, type DepositRule } from "../payments/schedule";
+import { fmtFor } from "../format";
 import { messages, fmt } from "@/messages/public";
 import type { Locale } from "../i18n";
-
 import type { LineKind } from "@/db/schema";
+
 type Line = { kind: LineKind; labelEs: string; qty: number; unitCents: number; optional: boolean; selected: boolean };
 export type QuotePdfData = {
-  studio: string; legal: string; address: string; whatsapp: string; primary: string;
-  client: string; weddingDate: string; option: string; destination: string | null; version: number; currency: string;
-  validUntil: string | null; notes: string | null; terms: string | null; lines: Line[]; statusLabel: string;
+  studio: string; whatsapp: string; instagram: string;
+  reference: string; quoteDate: Date | string; version: number; statusLabel: string | null;
+  client: string; phone: string | null; venue: string | null; city: string | null; weddingDate: string; artists: string;
+  currency: string; lines: Line[]; deposit: DepositRule; balanceMonths: number;
+  validUntil: string | null; notes: string | null; terms: string | null;
   locale: Locale;
 };
 
+// Layout from the studio's quote design (816×1056 px letter page = 612×792 pt, so px × 0.75).
+const C = { ink: "#211d1d", rose: "#996962", brown: "#64513d", rule: "#eae8e2", underline: "#c5bfaf" };
+const ASSETS = path.join(process.cwd(), "lib/pdf/assets");
+const asset = (f: string) => path.join(ASSETS, f);
+
+Font.register({
+  family: "Poppins",
+  fonts: [
+    { src: asset("Poppins-Light.ttf"), fontWeight: 300 },
+    { src: asset("Poppins-Regular.ttf"), fontWeight: 400 },
+    { src: asset("Poppins-Medium.ttf"), fontWeight: 500 },
+  ],
+});
+Font.register({
+  family: "Cormorant Garamond",
+  fonts: [
+    { src: asset("CormorantGaramond-Light.ttf"), fontWeight: 300 },
+    { src: asset("CormorantGaramond-Regular.ttf"), fontWeight: 400 },
+  ],
+});
+// names, places and amounts must never be split with a hyphen
+Font.registerHyphenationCallback((word) => [word]);
+
 const s = StyleSheet.create({
-  page: { padding: 48, fontSize: 10, fontFamily: "Helvetica", color: "#1f1a17" },
-  brand: { fontSize: 20, fontFamily: "Times-Roman", letterSpacing: 2, marginBottom: 4 },
-  muted: { color: "#7a6f66" },
-  h1: { fontSize: 16, fontFamily: "Times-Roman", marginTop: 18, marginBottom: 2 },
-  row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, borderBottomWidth: 0.5, borderBottomColor: "#e3dbcf" },
-  section: { marginTop: 10, fontSize: 9, color: "#7a6f66", textTransform: "uppercase", letterSpacing: 1 },
-  total: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 10, fontSize: 13, fontFamily: "Helvetica-Bold" },
-  small: { fontSize: 8.5, color: "#7a6f66", marginTop: 6, lineHeight: 1.4 },
+  page: { paddingTop: 48, paddingHorizontal: 60, paddingBottom: 60, fontFamily: "Poppins", fontWeight: 300, fontSize: 9, lineHeight: 1.6, color: C.ink },
+  logoRow: { alignItems: "center" },
+  logo: { width: 112.5, height: 50.25 },
+  head: { marginTop: 36, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingBottom: 10.5, borderBottomWidth: 0.75, borderBottomColor: C.rose },
+  title: { fontFamily: "Cormorant Garamond", fontWeight: 300, fontSize: 30, lineHeight: 1, color: C.rose },
+  ref: { fontSize: 8.25, color: C.brown, textAlign: "right" },
+  info: { marginTop: 21, flexDirection: "row", gap: 36 },
+  infoCol: { flex: 1, gap: 4.5 },
+  infoRow: { flexDirection: "row" },
+  infoLabel: { width: 51, color: C.brown },
+  infoValue: { flex: 1 },
+  servicesHead: { marginTop: 36, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  h2: { fontFamily: "Cormorant Garamond", fontWeight: 400, fontSize: 18, lineHeight: 1.1 },
+  artists: { flexDirection: "row", color: C.brown },
+  artistsValue: { minWidth: 150, borderBottomWidth: 0.75, borderBottomColor: C.underline, color: C.ink, paddingLeft: 2 },
+  lines: { marginTop: 15 },
+  line: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 18, paddingBottom: 10.5, marginBottom: 12, borderBottomWidth: 0.75, borderBottomColor: C.rule },
+  lineLast: { borderBottomWidth: 0, marginBottom: 0, paddingBottom: 0 },
+  lineName: { fontWeight: 500 },
+  muted: { color: C.brown },
+  struck: { color: C.underline },
+  amount: { textAlign: "right" },
+  optionalHead: { marginTop: 18, marginBottom: 9, fontSize: 7.5, fontWeight: 500, letterSpacing: 1.5, color: C.brown },
+  totals: { marginTop: 21, paddingTop: 12, borderTopWidth: 0.75, borderTopColor: C.rose, alignItems: "flex-end", gap: 4.5 },
+  totalRow: { flexDirection: "row", alignItems: "flex-end", gap: 24 },
+  totalLabel: { fontSize: 7.5, fontWeight: 500, letterSpacing: 1.5, color: C.brown, paddingBottom: 1 },
+  totalValue: { fontFamily: "Cormorant Garamond", fontWeight: 400, fontSize: 22.5, lineHeight: 1, color: C.rose },
+  schedule: { flexDirection: "row", gap: 24, fontSize: 8.25, color: C.brown },
+  notes: { marginTop: 21 },
+  spacer: { flexGrow: 1, minHeight: 21 },
+  terms: { gap: 4.5, fontSize: 7.5, lineHeight: 1.55, color: C.brown },
+  footer: { position: "absolute", bottom: 30, left: 60, right: 60, textAlign: "center", fontSize: 6.75, fontWeight: 500, letterSpacing: 0.95, color: C.rose },
 });
 
+/** Always two decimals, and a real minus sign for discounts: −$1,500.00 */
+function amount(cents: number, currency: string) {
+  const v = new Intl.NumberFormat("es-MX", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(cents) / 100);
+  return cents < 0 ? `−${v}` : v;
+}
+
+function phone(e164: string | null) {
+  if (!e164) return null;
+  const m = /^\+52(\d{2})(\d{4})(\d{4})$/.exec(e164);
+  return m ? `+52 ${m[1]} ${m[2]} ${m[3]}` : e164;
+}
+
 function QuoteDoc({ d }: { d: QuotePdfData }) {
+  const m = messages(d.locale).pdf;
   const t = quoteTotals(d.lines);
+  const deposit = depositAmount(t.totalCents, d.deposit);
+  const pct = (cents: number) => (d.deposit.type === "percent" && t.totalCents > 0 ? ` ${Math.round((cents * 100) / t.totalCents)}%` : "");
   const required = d.lines.filter((l) => !l.optional);
   const optional = d.lines.filter((l) => l.optional);
-  const m = messages(d.locale).pdf;
-  const amount = (l: Line) => `${l.kind === "discount" ? "−" : ""}${money(Math.abs(l.qty * l.unitCents), d.currency)}`;
+  const lineAmount = (l: Line) => {
+    const cents = l.qty * l.unitCents;
+    return amount(l.kind === "discount" ? -Math.abs(cents) : cents, d.currency);
+  };
+  const detail = (l: Line) => (l.qty > 1 ? `${l.qty} × ${amount(Math.abs(l.unitCents), d.currency)}` : null);
+  const info = (label: string, value: string | null) => (
+    <View style={s.infoRow}><Text style={s.infoLabel}>{label}</Text><Text style={s.infoValue}>{value || m.tbd}</Text></View>
+  );
+  const ref = [d.reference, `v${d.version}`, fmtFor(d.quoteDate, "short", d.locale), d.statusLabel].filter(Boolean).join(" · ");
+  const ig = d.instagram.replace(/^@/, "");
   return (
     <Document title={fmt(m.docTitle, { client: d.client })} author={d.studio} language={d.locale}>
       <Page size="LETTER" style={s.page}>
-        <Text style={[s.brand, { color: d.primary }]}>{d.studio}</Text>
-        <Text style={s.muted}>{d.address} · WhatsApp {d.whatsapp}</Text>
-        <Text style={s.h1}>{fmt(m.for, { client: d.client })}</Text>
-        <Text>{fmtFor(d.weddingDate, "long", d.locale)} · {d.option}{d.destination ? ` · ${d.destination}` : ""}</Text>
-        <Text style={s.muted}>{fmt(m.version, { n: d.version })} · {d.statusLabel}{d.validUntil ? ` · ${fmt(m.validUntil, { date: fmtFor(d.validUntil, "short", d.locale) })}` : ""}</Text>
-        <View style={{ marginTop: 16 }}>
-          {required.map((l, i) => (
-            <View key={i} style={s.row}><Text>{l.labelEs}{l.qty > 1 ? ` × ${l.qty}` : ""}</Text><Text>{amount(l)}</Text></View>
-          ))}
-          {optional.length > 0 && <Text style={s.section}>{m.optional}</Text>}
-          {optional.map((l, i) => (
-            <View key={`o${i}`} style={s.row}><Text>{lineCounts(l) ? "✓ " : "○ "}{l.labelEs}{l.qty > 1 ? ` × ${l.qty}` : ""}</Text><Text style={lineCounts(l) ? {} : s.muted}>{amount(l)}</Text></View>
-          ))}
-          <View style={s.total}><Text>{m.total}</Text><Text>{money(t.totalCents, d.currency)}</Text></View>
+        {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf's Image has no alt; the document title names the studio */}
+        <View style={s.logoRow}><Image src={asset("logo.png")} style={s.logo} /></View>
+
+        <View style={s.head}>
+          <Text style={s.title}>{m.title}</Text>
+          <Text style={s.ref}>{ref}</Text>
         </View>
-        {d.notes ? <Text style={{ marginTop: 8, lineHeight: 1.4 }}>{d.notes}</Text> : null}
-        {d.terms ? <Text style={s.small}>{d.terms}</Text> : null}
-        <Text style={[s.small, { marginTop: 24 }]}>{d.legal || d.studio}</Text>
+
+        <View style={s.info}>
+          <View style={s.infoCol}>
+            {info(m.bride, d.client)}
+            {d.phone && info(m.phone, phone(d.phone))}
+          </View>
+          <View style={s.infoCol}>
+            {info(m.venue, d.venue)}
+            {info(m.city, d.city)}
+            {info(m.date, fmtFor(d.weddingDate, "short", d.locale))}
+          </View>
+        </View>
+
+        <View style={s.servicesHead}>
+          <Text style={s.h2}>{m.services}</Text>
+          <View style={s.artists}><Text>{m.artists}: </Text><Text style={s.artistsValue}>{d.artists}</Text></View>
+        </View>
+
+        <View style={s.lines}>
+          {required.map((l, i) => (
+            <View key={i} style={[s.line, i === required.length - 1 ? s.lineLast : {}]} wrap={false}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.lineName}>{l.labelEs}</Text>
+                {detail(l) && <Text style={s.muted}>{detail(l)}</Text>}
+              </View>
+              <Text style={s.amount}>{lineAmount(l)}</Text>
+            </View>
+          ))}
+        </View>
+
+        {optional.length > 0 && (
+          <View>
+            <Text style={s.optionalHead}>{m.optional.toUpperCase()}</Text>
+            {optional.map((l, i) => (
+              <View key={i} style={[s.line, i === optional.length - 1 ? s.lineLast : {}]} wrap={false}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.lineName}>{l.labelEs}</Text>
+                  <Text style={s.muted}>{[detail(l), lineCounts(l) ? m.included : m.notIncluded].filter(Boolean).join(" · ")}</Text>
+                </View>
+                <Text style={[s.amount, lineCounts(l) ? {} : s.struck]}>{lineAmount(l)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        <View style={s.totals} wrap={false}>
+          <View style={s.totalRow}>
+            <Text style={s.totalLabel}>{m.total}</Text>
+            <Text style={s.totalValue}>{amount(t.totalCents, d.currency)}</Text>
+          </View>
+          {deposit > 0 && (
+            <View style={s.schedule}>
+              <Text>{m.deposit}{pct(deposit)} · {amount(deposit, d.currency)}</Text>
+              {t.totalCents - deposit > 0 && <Text>{m.balance}{pct(t.totalCents - deposit)} · {amount(t.totalCents - deposit, d.currency)}</Text>}
+            </View>
+          )}
+        </View>
+
+        {d.notes ? <Text style={s.notes}>{d.notes}</Text> : null}
+
+        <View style={s.spacer} />
+
+        <View style={s.terms} wrap={false}>
+          <Text>{[d.validUntil ? fmt(m.validUntil, { date: fmtFor(d.validUntil, "short", d.locale) }) : null, fmt(m.balanceDue, { months: d.balanceMonths })].filter(Boolean).join(" ")}</Text>
+          {d.terms ? <Text>{d.terms}</Text> : null}
+        </View>
+
+        <Text style={s.footer} fixed>{[phone(d.whatsapp), ig ? `@${ig.toUpperCase()}` : null, m.tagline].filter(Boolean).join(" · ")}</Text>
       </Page>
     </Document>
   );

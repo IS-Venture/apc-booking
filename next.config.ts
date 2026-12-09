@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   // default. Vercel itself refuses request bodies over about 4.5 MB, so stay below that.
   experimental: { serverActions: { bodySizeLimit: "4.5mb" } },
   serverExternalPackages: ["@react-pdf/renderer", "postgres"],
+  // fonts and logo the quote PDF reads from disk at runtime (not imported, so not traced on their own)
+  outputFileTracingIncludes: { "/quote/*/pdf": ["./lib/pdf/assets/**/*"] },
   turbopack: {
     rules: {
       "*.css": {

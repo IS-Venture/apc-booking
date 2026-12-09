@@ -20,15 +20,24 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   let pdf: Buffer;
   try {
     pdf = await renderQuotePdf({
-      studio: s["studio.name"], legal: s["studio.legal_name"], address: s["studio.address"], whatsapp: s["studio.whatsapp_e164"], primary: s["brand.primary_color"],
-      client: d.client?.fullName ?? "", weddingDate: d.inq.weddingDate, option: t("option", d.inq.option, lang), destination: d.dest?.name ?? d.inq.destinationOther,
-      version: d.q.version, currency: d.q.currency, validUntil: d.q.validUntil, notes: d.q.notesEs, terms: d.q.termsEs, statusLabel: t("quoteStatus", d.q.status, lang),
-      lines: d.lines, locale: lang,
+      studio: s["studio.name"], whatsapp: s["studio.whatsapp_e164"], instagram: s["studio.instagram"],
+      // the same reference on every version of one bride's quote; not a URL token
+      reference: `APC-${d.inq.weddingDate.slice(0, 4)}-${d.inq.id.slice(0, 4).toUpperCase()}`,
+      quoteDate: d.q.sentAt ?? d.q.createdAt, version: d.q.version, statusLabel: d.q.status === "sent" ? null : t("quoteStatus", d.q.status, lang),
+      client: d.client?.fullName ?? "", phone: d.client?.phoneE164 ?? null, venue: d.inq.venue, city: d.dest?.name ?? d.inq.destinationOther,
+      weddingDate: d.inq.weddingDate, artists: t("option", d.inq.option, lang),
+      currency: d.q.currency, lines: d.lines,
+      deposit: d.inq.option === "ana_paula" ? s["payments.deposit_ana_paula"] : s["payments.deposit_team"], balanceMonths: s["payments.balance_months_before"],
+      validUntil: d.q.validUntil, notes: d.q.notesEs, terms: d.q.termsEs, locale: lang,
     });
   } catch (e) {
     // without this the tab opens blank (an empty 500), which looks like the button did nothing
     console.error("quote pdf failed", d.q.id, (e as Error).message);
     return new Response(messages(lang).errors.pdfFailed, { status: 500, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
-  return new Response(new Uint8Array(pdf), { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${messages(lang).pdf.file}-v${d.q.version}.pdf"`, "cache-control": "private, no-store" } });
+  // Sent as a download: opening it in a new tab did nothing in Safari; a download works in every browser.
+  const file = `${messages(lang).pdf.file}-v${d.q.version}.pdf`;
+  return new Response(new Uint8Array(pdf), {
+    headers: { "content-type": "application/pdf", "content-length": String(pdf.length), "content-disposition": `attachment; filename="${file}"`, "cache-control": "private, no-store" },
+  });
 }

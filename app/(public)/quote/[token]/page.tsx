@@ -55,7 +55,7 @@ export default async function PublicQuote({ params }: { params: Promise<{ token:
         payUrl={dep && dep.status !== "paid" ? withLang(`/pay/${dep.publicToken}`, locale) : null} depositPaid={dep?.status === "paid"}
       />
       <p className="text-center text-xs text-muted">{fmt(m.quote.version, { n: q.version })} · {s["studio.legal_name"] || s["studio.name"]}</p>
-      <div className="text-center"><a className="link text-sm" href={`/quote/${token}/pdf?lang=${locale}`} target="_blank">{m.quote.pdf}</a></div>
+      <div className="text-center"><a className="link text-sm" href={`/quote/${token}/pdf?lang=${locale}`} download>{m.quote.pdf}</a></div>
     </div>
   );
 }

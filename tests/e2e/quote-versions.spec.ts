@@ -20,15 +20,30 @@ test("editing a sent quote creates a new version; the old link follows it once s
   await page.getByText(name).first().click();
   await page.getByRole("link", { name: /v1/ }).first().click();
 
+  // a discount is typed as a plain amount and always stored and shown as negative
+  await page.selectOption("select[name=new_kind]", "discount");
+  await page.fill("input[name=new_label]", "Descuento prueba");
+  await page.fill("input[name=new_unit]", "1500");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.locator("tr", { hasText: "-$1,500" }).locator("input[name^=unit_]")).toHaveValue("-1500");
+
   // a draft: staff preview it from the editor (page and PDF); without a session it does not exist
   const draftLink = (await page.getByRole("link", { name: "Vista de la novia" }).getAttribute("href"))!;
-  const draftPdf = (await page.getByRole("link", { name: /^PDF/ }).getAttribute("href"))!;
+  const pdfButton = page.getByRole("link", { name: /^PDF/ });
+  const draftPdf = (await pdfButton.getAttribute("href"))!;
   const staffTab = await page.context().newPage();
   await staffTab.goto(draftLink);
   await expect(staffTab.getByText(/Vista previa del equipo/)).toBeVisible();
+  await expect(staffTab.getByText("−$1,500")).toBeVisible();
   await expect(staffTab.getByRole("button", { name: /Acepto/ })).toHaveCount(0);
   await staffTab.close();
-  expect((await page.request.get(draftPdf)).headers()["content-type"]).toBe("application/pdf");
+  // the PDF is a download (opening it in a new tab did nothing in Safari)
+  const download = page.waitForEvent("download");
+  await pdfButton.click();
+  expect((await download).suggestedFilename()).toBe("cotizacion-v1.pdf");
+  const pdf = await page.request.get(draftPdf);
+  expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  expect(pdf.headers()["content-disposition"]).toContain("attachment");
   const anon = await browser.newContext();
   expect((await anon.request.get(draftLink)).status()).toBe(404);
   expect((await anon.request.get(draftPdf)).status()).toBe(404);

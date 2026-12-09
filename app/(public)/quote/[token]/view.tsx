@@ -6,6 +6,8 @@ import { fmt as fill, type PublicDict } from "@/messages/public";
 
 type Line = { id: string; kind: string; label: string; qty: number; unitCents: number; optional: boolean; selected: boolean };
 const fmt = (c: number, cur: string) => new Intl.NumberFormat("es-MX", { style: "currency", currency: cur, maximumFractionDigits: c % 100 === 0 ? 0 : 2 }).format(c / 100);
+/** a line's amount; a discount always shows with a minus sign */
+const lineAmount = (l: Line, cur: string) => (l.kind === "discount" || l.unitCents < 0 ? "−" : "") + fmt(Math.abs(l.qty * l.unitCents), cur);
 
 export function QuoteView(p: {
   locale: "es" | "en"; t: PublicDict["quote"];
@@ -29,7 +31,7 @@ export function QuoteView(p: {
         {required.map((l) => (
           <div key={l.id} className="flex items-baseline justify-between gap-4 px-5 py-3">
             <div>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>}</div>
-            <div className="whitespace-nowrap">{l.kind === "discount" ? "−" : ""}{fmt(Math.abs(l.qty * l.unitCents), p.currency)}</div>
+            <div className="whitespace-nowrap">{lineAmount(l, p.currency)}</div>
           </div>
         ))}
         {optional.length > 0 && <div className="bg-sand/40 px-5 py-2 text-xs font-medium uppercase tracking-wide text-muted">{L.optionalHeader}</div>}
@@ -39,7 +41,7 @@ export function QuoteView(p: {
               <input type="checkbox" name="optional" value={l.id} checked={!!sel[l.id]} disabled={!canAccept} onChange={(e) => setSel((s) => ({ ...s, [l.id]: e.target.checked }))} />
               {l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>}
             </span>
-            <span className={sel[l.id] ? "" : "text-muted line-through"}>{fmt(l.qty * l.unitCents, p.currency)}</span>
+            <span className={sel[l.id] ? "" : "text-muted line-through"}>{lineAmount(l, p.currency)}</span>
           </label>
         ))}
         <div className="flex items-baseline justify-between px-5 py-4 text-lg font-semibold"><span>{L.total}</span><span>{fmt(total, p.currency)}</span></div>

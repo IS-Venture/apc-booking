@@ -33,7 +33,7 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
     <>
       <PageHeader title={tr("Cotización v{n} · {name}", { n: q.version, name: client?.fullName ?? "" })}
         subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={q.status === "accepted" ? "ok" : q.status === "sent" ? "accent" : "neutral"}>{te("quoteStatus", q.status)}</Badge>{fd(inq.weddingDate, "d MMM yyyy")} · {te("option", inq.option)} · {inq.extraSocials} <T>socials · peinado:</T> {te("hair", inq.hairInterest)} · {d.dest?.name ?? inq.destinationOther ?? <T>destino por definir</T>}{inq.readyByTime ? ` · ${tr("lista {time}", { time: inq.readyByTime.slice(0, 5) })}` : ""}</span>}
-        actions={<><Link className="btn" href={`/brides/${id}`}><T>← Novia</T></Link><a className="btn" href={withLang(`/quote/${q.publicToken}`, q.language)} target="_blank"><T>Vista de la novia</T></a><a className="btn" href={withLang(`/quote/${q.publicToken}/pdf`, q.language)} target="_blank">PDF{q.language === "en" ? <T> (inglés)</T> : ""}</a></>} />
+        actions={<><Link className="btn" href={`/brides/${id}`}><T>← Novia</T></Link><a className="btn" href={withLang(`/quote/${q.publicToken}`, q.language)} target="_blank"><T>Vista de la novia</T></a><a className="btn" href={withLang(`/quote/${q.publicToken}/pdf`, q.language)} download>PDF{q.language === "en" ? <T> (inglés)</T> : ""}</a></>} />
       <Flash sp={sp} />
       {q.flags.length > 0 && <div className="mb-4 space-y-1">{q.flags.map((f) => <div key={f} className="rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">⚠ {te("flag", f)}</div>)}</div>}
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -49,7 +49,7 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
                       <select name={`kind_${l.id}`} defaultValue={l.kind} disabled={!editable} className="input px-1">{KINDS.map((k) => <option key={k} value={k}>{te("lineKind", k)}</option>)}</select></td>
                     <td><input name={`label_${l.id}`} defaultValue={l.labelEs} disabled={!editable} className="input" /></td>
                     <td><input name={`qty_${l.id}`} type="number" min={0} defaultValue={l.qty} disabled={!editable} className="input px-1" /></td>
-                    <td><input name={`unit_${l.id}`} defaultValue={centsToInput(Math.abs(l.unitCents))} disabled={!editable} className="input px-1" inputMode="decimal" /></td>
+                    <td><input name={`unit_${l.id}`} defaultValue={centsToInput(l.unitCents)} disabled={!editable} className="input px-1" inputMode="decimal" /></td>
                     <td className="text-right">{money(l.qty * l.unitCents, q.currency)}</td>
                     <td className="text-center"><input type="checkbox" name={`opt_${l.id}`} defaultChecked={l.optional} disabled={!editable} /></td>
                     <td className="text-center"><input type="checkbox" name={`sel_${l.id}`} defaultChecked={l.selected} disabled={!editable} /></td>
