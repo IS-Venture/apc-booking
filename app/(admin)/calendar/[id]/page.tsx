@@ -1,0 +1,112 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { asc, eq } from "drizzle-orm";
+import { requireStaff } from "@/lib/auth/session";
+import { can } from "@/lib/auth/permissions";
+import { asStaff } from "@/lib/db";
+import { appointments, artists, clients, services } from "@/db/schema";
+import { PageHeader, Flash, Card, Badge, Dl } from "@/components/ui";
+import { SubmitButton, CopyButton } from "@/components/client";
+import { ApptFields } from "../appt-form";
+import { updateAppt, setApptStatus, requestDeposit } from "../actions";
+import { installmentsFor, payUrl } from "@/lib/payments/service";
+import { money, fmtDateTime, centsToInput } from "@/lib/format";
+import { localDate, localTime } from "@/lib/time";
+import { t } from "@/lib/i18n";
+import { appUrl } from "@/lib/actions";
+import { waLink } from "@/lib/messaging/rules";
+import { RecordPaymentForm } from "../../payments/record-form";
+
+export default async function ApptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const staff = await requireStaff();
+  const data = await asStaff(staff.id, async (tx) => {
+    const [row] = await tx.select({ a: appointments, c: clients, s: services, artist: artists }).from(appointments)
+      .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
+      .where(eq(appointments.id, id));
+    if (!row) return null;
+    return {
+      row,
+      inst: can(staff.role, "payments.view") ? await installmentsFor(tx, "appointment", id) : [],
+      artists: await tx.select().from(artists).orderBy(asc(artists.sort)),
+      services: await tx.select().from(services).orderBy(asc(services.sort)),
+    };
+  });
+  if (!data) notFound();
+  const { row, inst } = data;
+  const { a, c } = row;
+  const canEdit = can(staff.role, "calendar.edit");
+  const statusTone = { held: "warn", confirmed: "ok", completed: "neutral", no_show: "bad", cancelled: "bad" } as const;
+  const manage = appUrl(`/manage/${a.manageToken}`);
+  return (
+    <>
+      <PageHeader
+        title={`${row.s?.nameEs ?? (a.bridalBookingId ? "Boda" : "Cita")} · ${c?.fullName ?? "sin cliente"}`}
+        subtitle={<span className="flex items-center gap-2">{fmtDateTime(a.startsAt, "EEEE d MMM yyyy, HH:mm")} – {fmtDateTime(a.endsAt, "HH:mm")} con {row.artist?.name} <Badge tone={statusTone[a.status]}>{t("appointmentStatus", a.status)}</Badge></span>}
+        actions={<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn">← Calendario</Link>}
+      />
+      <Flash sp={sp} />
+      <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-4">
+          {canEdit ? (
+            <Card title="Editar">
+              <form action={updateAppt} className="space-y-3">
+                <input type="hidden" name="id" value={a.id} />
+                <input type="hidden" name="clientId" value={a.clientId ?? ""} />
+                <ApptFields showClient={false} artists={data.artists} services={data.services.map((x) => ({ id: x.id, name: x.nameEs, durationMin: x.durationMin }))}
+                  values={{ artistId: a.artistId, serviceId: a.serviceId ?? "", date: localDate(a.startsAt), time: localTime(a.startsAt), durationMin: Math.round((+a.endsAt - +a.startsAt) / 60000), location: a.location, address: a.address ?? "", notes: a.notes ?? "", price: centsToInput(a.priceCents) }} />
+                <SubmitButton className="btn-primary">Guardar</SubmitButton>
+              </form>
+            </Card>
+          ) : (
+            <Card title="Detalle"><Dl items={[["Notas", a.notes], ["Lugar", t("location", a.location)], ["Dirección", a.address]]} /></Card>
+          )}
+          {canEdit && (
+            <Card title="Estado">
+              <div className="flex flex-wrap gap-2">
+                {(["confirmed", "completed", "no_show", "cancelled"] as const).filter((s) => s !== a.status).map((s) => (
+                  <form key={s} action={setApptStatus}>
+                    <input type="hidden" name="id" value={a.id} /><input type="hidden" name="status" value={s} />
+                    <SubmitButton className={s === "cancelled" ? "btn-danger" : ""} confirm={s === "cancelled" ? "¿Cancelar la cita?" : undefined}>{t("appointmentStatus", s)}</SubmitButton>
+                  </form>
+                ))}
+              </div>
+              {a.status === "held" && a.holdExpiresAt && <p className="mt-2 text-xs text-muted">Apartada hasta {fmtDateTime(a.holdExpiresAt)} esperando el anticipo.</p>}
+            </Card>
+          )}
+        </div>
+        <div className="space-y-4">
+          <Card title="Clienta" actions={c && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${c.id}`}>Ficha</Link>}>
+            {c ? <Dl items={[["Nombre", c.fullName], ["WhatsApp", c.phoneE164 && <a className="link" href={waLink(c.phoneE164)} target="_blank">{c.phoneE164}</a>], ["Instagram", c.instagramHandle && `@${c.instagramHandle}`], ["Correo", c.email]]} /> : <p className="text-sm text-muted">Sin clienta vinculada.</p>}
+            <div className="mt-3 flex gap-2"><CopyButton text={manage} label="Copiar enlace para cambiar/cancelar" className="btn-sm" /></div>
+          </Card>
+          {can(staff.role, "payments.view") && (
+            <Card title="Pagos">
+              <Dl items={[["Precio", money(a.priceCents)]]} />
+              <ul className="mt-3 space-y-2">
+                {inst.map((i) => (
+                  <li key={i.id} className="rounded-md border border-line p-2 text-sm">
+                    <div className="flex justify-between"><span>{i.labelEs}</span><Badge tone={i.status === "paid" ? "ok" : i.status === "overdue" ? "bad" : "warn"}>{t("installmentStatus", i.status)}</Badge></div>
+                    <div className="text-muted">{money(i.paidCents)} de {money(i.amountCents)}</div>
+                    {i.status !== "paid" && <div className="mt-1"><CopyButton text={payUrl(i.publicToken)} label="Copiar enlace de pago" className="btn-sm" /></div>}
+                  </li>
+                ))}
+              </ul>
+              {canEdit && !inst.some((i) => i.kind === "deposit") && (
+                <form action={requestDeposit} className="mt-3 flex gap-2">
+                  <input type="hidden" name="id" value={a.id} />
+                  <input name="amount" placeholder="Monto (opcional)" className="input" />
+                  <SubmitButton>Pedir anticipo</SubmitButton>
+                </form>
+              )}
+              {can(staff.role, "payments.record") && inst.length > 0 && (
+                <div className="mt-4"><RecordPaymentForm installments={inst.filter((i) => i.status !== "paid").map((i) => ({ id: i.id, label: `${i.labelEs} (${money(i.amountCents - i.paidCents)})` }))} ret={`/calendar/${a.id}`} /></div>
+              )}
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,153 @@
+"use server";
+import { and, eq, ne } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireStaff } from "@/lib/auth/session";
+import { asStaff } from "@/lib/db";
+import { appointments } from "@/db/schema";
+import { createAppointment, moveAppointment } from "@/lib/calendar";
+import { findOrCreateClient } from "@/lib/clients/match";
+import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
+import { zonedDateTime } from "@/lib/time";
+import { requestAppointmentDeposit } from "@/lib/payments/service";
+
+/** Called from the calendar's drag and drop; date/time are local studio time. */
+export async function moveAppt(id: string, artistId: string, date: string, time: string): Promise<{ ok: boolean; error?: string }> {
+  const staff = await requireStaff("calendar.edit");
+  try {
+    await asStaff(staff.id, (tx) => moveAppointment(tx, id, artistId, zonedDateTime(date, time)));
+    revalidatePath("/calendar");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+async function clientFromForm(tx: Parameters<Parameters<typeof asStaff>[1]>[0], fd: FormData) {
+  const existing = str(fd, "clientId");
+  if (existing) return existing;
+  const name = str(fd, "clientName");
+  const phone = str(fd, "clientPhone");
+  const ig = str(fd, "clientInstagram");
+  if (!name && !phone && !ig) return null;
+  const c = await findOrCreateClient(tx, { fullName: name, phone, instagram: ig, email: str(fd, "clientEmail"), source: "staff" });
+  return c.id;
+}
+
+export async function createAppt(fd: FormData) {
+  const staff = await requireStaff("calendar.edit");
+  const ret = `/calendar/new?${new URLSearchParams({ artist: str(fd, "artistId"), date: str(fd, "date"), time: str(fd, "time") })}`;
+  let id = "";
+  try {
+    const row = await asStaff(staff.id, async (tx) => {
+      const clientId = await clientFromForm(tx, fd);
+      const appt = await createAppointment(tx, {
+        artistId: str(fd, "artistId"),
+        serviceId: strOrNull(fd, "serviceId"),
+        clientId,
+        startsAt: zonedDateTime(str(fd, "date"), str(fd, "time")),
+        durationMin: int(fd, "durationMin", 0) || undefined,
+        status: (str(fd, "status") || "confirmed") as "confirmed" | "held",
+        location: (str(fd, "location") || "studio") as "studio" | "on_site",
+        address: strOrNull(fd, "address"),
+        notes: strOrNull(fd, "notes"),
+        source: str(fd, "source") || "staff",
+        createdBy: staff.id,
+        priceCents: str(fd, "price") ? Math.round(Number(str(fd, "price")) * 100) : null,
+      });
+      if (bool(fd, "requestDeposit")) await requestAppointmentDeposit(tx, appt.id, { send: true });
+      return appt;
+    });
+    id = row.id;
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+  redirect(`/calendar/${id}?ok=Cita%20creada`);
+}
+
+export async function updateAppt(fd: FormData) {
+  const staff = await requireStaff("calendar.edit");
+  const id = str(fd, "id");
+  const ret = `/calendar/${id}`;
+  try {
+    await asStaff(staff.id, async (tx) => {
+      const [a] = await tx.select().from(appointments).where(eq(appointments.id, id));
+      if (!a) throw new Error("Cita no encontrada");
+      const startsAt = zonedDateTime(str(fd, "date"), str(fd, "time"));
+      const duration = int(fd, "durationMin", Math.round((+a.endsAt - +a.startsAt) / 60_000));
+      const buffer = +a.blockedUntil - +a.endsAt;
+      const endsAt = new Date(+startsAt + duration * 60_000);
+      const clientId = (await clientFromForm(tx, fd)) ?? a.clientId;
+      await tx.update(appointments).set({
+        artistId: str(fd, "artistId"), serviceId: strOrNull(fd, "serviceId"), clientId, startsAt, endsAt,
+        blockedUntil: new Date(+endsAt + buffer), location: (str(fd, "location") || "studio") as "studio" | "on_site",
+        address: strOrNull(fd, "address"), notes: strOrNull(fd, "notes"),
+        priceCents: str(fd, "price") ? Math.round(Number(str(fd, "price")) * 100) : a.priceCents,
+      }).where(eq(appointments.id, id));
+    });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+  back(ret, { ok: "Cita actualizada" });
+}
+
+export async function setApptStatus(fd: FormData) {
+  const staff = await requireStaff("calendar.edit");
+  const id = str(fd, "id");
+  const status = str(fd, "status") as "confirmed" | "completed" | "no_show" | "cancelled";
+  try {
+    await asStaff(staff.id, (tx) => tx.update(appointments).set({ status, holdExpiresAt: null, cancelledReason: status === "cancelled" ? str(fd, "reason") || "staff" : null }).where(eq(appointments.id, id)));
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(`/calendar/${id}`, { error: friendlyError(e) });
+  }
+  back(`/calendar/${id}`, { ok: "Estado actualizado" });
+}
+
+export async function requestDeposit(fd: FormData) {
+  const staff = await requireStaff("calendar.edit");
+  const id = str(fd, "id");
+  try {
+    await asStaff(staff.id, (tx) => requestAppointmentDeposit(tx, id, { send: true, amountCents: str(fd, "amount") ? Math.round(Number(str(fd, "amount")) * 100) : undefined }));
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(`/calendar/${id}`, { error: friendlyError(e) });
+  }
+  back(`/calendar/${id}`, { ok: "Enlace de anticipo creado y enviado" });
+}
+
+export type BulkRow = { date: string; time: string; artistId: string; serviceId: string; durationMin: string; clientName: string; phone: string; notes: string };
+export type BulkResult = { index: number; ok: boolean; message: string };
+
+/** Paper-agenda transfer: each row is saved on its own; duplicates are reported, not inserted. */
+export async function bulkSave(rows: BulkRow[], allowDuplicates: boolean): Promise<BulkResult[]> {
+  const staff = await requireStaff("calendar.edit");
+  const results: BulkResult[] = [];
+  for (const [index, r] of rows.entries()) {
+    if (!r.date && !r.time && !r.clientName) continue;
+    try {
+      const msg = await asStaff(staff.id, async (tx) => {
+        if (!r.date || !r.time || !r.artistId) throw new Error("Falta fecha, hora o artista");
+        const startsAt = zonedDateTime(r.date, r.time);
+        if (!allowDuplicates) {
+          const same = await tx.select({ id: appointments.id }).from(appointments)
+            .where(and(eq(appointments.startsAt, startsAt), eq(appointments.artistId, r.artistId), ne(appointments.status, "cancelled")));
+          if (same.length) throw new Error("Posible duplicado: ya hay una cita a esa hora con esa artista");
+        }
+        const client = r.clientName || r.phone ? await findOrCreateClient(tx, { fullName: r.clientName, phone: r.phone, source: "agenda" }) : null;
+        await createAppointment(tx, {
+          artistId: r.artistId, serviceId: r.serviceId || null, clientId: client?.id ?? null, startsAt,
+          durationMin: Number(r.durationMin) || undefined, notes: r.notes || null, source: "bulk", createdBy: staff.id,
+        });
+        return client ? `Guardada (${client.fullName})` : "Guardada";
+      });
+      results.push({ index, ok: true, message: msg });
+    } catch (e) {
+      results.push({ index, ok: false, message: friendlyError(e) });
+    }
+  }
+  revalidatePath("/calendar");
+  return results;
+}

@@ -1,0 +1,165 @@
+/** Installments and payments: creation, recording, status, side effects. */
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import type { Executor } from "../db";
+import { appointments, artists, bridalBookings, bridalInquiries, clients, paymentInstallments, payments, quotes, services } from "@/db/schema";
+import { installmentStatus, serviceDeposit, type PlannedInstallment } from "./schedule";
+import { todayLocal } from "../time";
+import { appUrl } from "../actions-shared";
+import { money, fmtDate, fmtDateTime } from "../format";
+import { sendTemplateEmail, alertStaff } from "../notifications/email";
+import { getSettings } from "../settings";
+
+export const payUrl = (token: string) => appUrl(`/pay/${token}`);
+
+export async function createInstallments(ex: Executor, owner: { type: "bridal_booking" | "appointment" | "quote"; id: string; clientId: string | null; currency?: string }, planned: PlannedInstallment[]) {
+  if (!planned.length) return [];
+  return ex.insert(paymentInstallments).values(planned.map((p) => ({
+    ownerType: owner.type, ownerId: owner.id, clientId: owner.clientId, kind: p.kind, labelEs: p.labelEs,
+    amountCents: p.amountCents, dueDate: p.dueDate, currency: owner.currency ?? "MXN",
+  }))).returning();
+}
+
+export async function installmentsFor(ex: Executor, ownerType: string, ownerId: string) {
+  return ex.select().from(paymentInstallments)
+    .where(and(eq(paymentInstallments.ownerType, ownerType as "quote"), eq(paymentInstallments.ownerId, ownerId)))
+    .orderBy(asc(paymentInstallments.dueDate), asc(paymentInstallments.createdAt));
+}
+
+export async function sendPaymentLink(ex: Executor, installmentId: string) {
+  const [i] = await ex.select().from(paymentInstallments).where(eq(paymentInstallments.id, installmentId));
+  if (!i?.clientId) return;
+  const [c] = await ex.select().from(clients).where(eq(clients.id, i.clientId));
+  await sendTemplateEmail("payment_link", c?.email, {
+    name: c?.fullName, label: i.labelEs ?? "pago", amount: money(i.amountCents - i.paidCents, i.currency), pay_url: payUrl(i.publicToken), due_date: fmtDate(i.dueDate),
+  });
+}
+
+/** Deposit installment for a social appointment, from the service's deposit rule (or a given amount). */
+export async function requestAppointmentDeposit(ex: Executor, appointmentId: string, opts: { send?: boolean; amountCents?: number } = {}) {
+  const [a] = await ex.select().from(appointments).where(eq(appointments.id, appointmentId));
+  if (!a) throw new Error("Cita no encontrada");
+  const existing = (await installmentsFor(ex, "appointment", a.id)).find((i) => i.kind === "deposit" && i.status !== "void");
+  if (existing) {
+    if (opts.send) await sendPaymentLink(ex, existing.id);
+    return existing;
+  }
+  let amount = opts.amountCents ?? 0;
+  if (!amount && a.serviceId) {
+    const [svc] = await ex.select().from(services).where(eq(services.id, a.serviceId));
+    amount = serviceDeposit(a.priceCents ?? svc.priceCents, svc.depositType, svc.depositType === "fixed" ? svc.depositValue * 100 : svc.depositValue);
+  }
+  if (!amount || amount <= 0) throw new Error("Este servicio no tiene anticipo configurado; escribe un monto.");
+  const [inst] = await createInstallments(ex, { type: "appointment", id: a.id, clientId: a.clientId, currency: a.currency }, [
+    { kind: "deposit", labelEs: "Anticipo de cita", amountCents: amount, dueDate: todayLocal() },
+  ]);
+  if (opts.send) await sendPaymentLink(ex, inst.id);
+  return inst;
+}
+
+export type RecordPaymentInput = {
+  installmentId: string | null; clientId?: string | null; method: "card" | "spei" | "cash" | "external_transfer" | "other";
+  amountCents: number; currency?: string; receivedAt?: Date; stripePaymentIntentId?: string | null; stripeChargeId?: string | null;
+  reference?: string | null; receiptFile?: string | null; notes?: string | null; recordedBy?: string | null;
+};
+
+/**
+ * Records money received. Stripe payments are keyed by PaymentIntent, so a
+ * repeated or partial-then-full notification updates one row (idempotent).
+ */
+export async function recordPayment(ex: Executor, p: RecordPaymentInput) {
+  let clientId = p.clientId ?? null;
+  if (p.installmentId && !clientId) {
+    const [i] = await ex.select({ clientId: paymentInstallments.clientId }).from(paymentInstallments).where(eq(paymentInstallments.id, p.installmentId));
+    clientId = i?.clientId ?? null;
+  }
+  const values = {
+    installmentId: p.installmentId, clientId, method: p.method, amountCents: p.amountCents, currency: p.currency ?? "MXN",
+    receivedAt: p.receivedAt ?? new Date(), stripePaymentIntentId: p.stripePaymentIntentId ?? null, stripeChargeId: p.stripeChargeId ?? null,
+    reference: p.reference ?? null, receiptFile: p.receiptFile ?? null, notes: p.notes ?? null, recordedBy: p.recordedBy ?? null,
+  };
+  let row;
+  if (p.stripePaymentIntentId) {
+    const [existing] = await ex.select().from(payments).where(eq(payments.stripePaymentIntentId, p.stripePaymentIntentId));
+    if (existing) {
+      if (existing.amountCents >= p.amountCents) return { payment: existing, changed: false };
+      [row] = await ex.update(payments).set({ amountCents: p.amountCents, method: p.method, stripeChargeId: p.stripeChargeId ?? existing.stripeChargeId }).where(eq(payments.id, existing.id)).returning();
+    } else [row] = await ex.insert(payments).values(values).returning();
+  } else [row] = await ex.insert(payments).values(values).returning();
+  if (p.installmentId) await afterInstallmentChange(ex, p.installmentId, row.amountCents);
+  return { payment: row, changed: true };
+}
+
+export async function recomputeInstallment(ex: Executor, id: string, today = todayLocal()) {
+  const [i] = await ex.select().from(paymentInstallments).where(eq(paymentInstallments.id, id));
+  if (!i) return null;
+  const [{ paid }] = await ex.select({ paid: sql<number>`coalesce(sum(${payments.amountCents}), 0)::int` }).from(payments).where(eq(payments.installmentId, id));
+  const status = installmentStatus({ amountCents: i.amountCents, paidCents: paid, dueDate: i.dueDate, today, void: i.status === "void" });
+  const [u] = await ex.update(paymentInstallments).set({ paidCents: paid, status }).where(eq(paymentInstallments.id, id)).returning();
+  return { before: i, after: u };
+}
+
+async function afterInstallmentChange(ex: Executor, installmentId: string, lastAmount: number) {
+  const r = await recomputeInstallment(ex, installmentId);
+  if (!r) return;
+  const { before, after } = r;
+  const [c] = after.clientId ? await ex.select().from(clients).where(eq(clients.id, after.clientId)) : [];
+  let extra = after.status === "paid" ? "" : `Saldo pendiente de este pago: ${money(after.amountCents - after.paidCents, after.currency)}.`;
+
+  if (after.ownerType === "appointment" && after.kind === "deposit" && after.paidCents > 0 && before.paidCents === 0) {
+    const [a] = await ex.update(appointments).set({ status: "confirmed", holdExpiresAt: null })
+      .where(and(eq(appointments.id, after.ownerId), inArray(appointments.status, ["held", "confirmed"]))).returning();
+    if (a) await sendAppointmentConfirmation(ex, a.id);
+    else extra += " Tu apartado había vencido; te escribiremos para reagendar.";
+    if (!a) await alertStaff("Pago recibido para una cita vencida", `${c?.fullName ?? "Clienta"} pagó ${money(lastAmount)} pero su apartado ya había vencido. Revisa Pagos.`);
+  }
+  if (after.ownerType === "quote" && after.kind === "deposit" && after.paidCents > 0 && before.paidCents === 0) {
+    const { confirmBridalDeposit } = await import("../bridal/booking");
+    await confirmBridalDeposit(ex, after.ownerId);
+  }
+  if (after.ownerType === "bridal_booking") await refreshBookingPaymentState(ex, after.ownerId);
+
+  if (after.paidCents > before.paidCents) {
+    await sendTemplateEmail("payment_received", c?.email, { name: c?.fullName, amount: money(after.paidCents - before.paidCents, after.currency), label: after.labelEs ?? "pago", extra });
+    await alertStaff("Pago recibido", `${c?.fullName ?? "Clienta"}: ${money(after.paidCents - before.paidCents, after.currency)} (${after.labelEs ?? after.kind}).`);
+  }
+}
+
+export async function refreshBookingPaymentState(ex: Executor, bookingId: string) {
+  const list = (await installmentsFor(ex, "bridal_booking", bookingId)).filter((i) => i.status !== "void");
+  if (!list.length) return;
+  const allPaid = list.every((i) => i.status === "paid");
+  const [b] = await ex.select().from(bridalBookings).where(eq(bridalBookings.id, bookingId));
+  if (!b) return;
+  if (allPaid) {
+    await ex.update(bridalBookings).set({ status: "paid_in_full" }).where(and(eq(bridalBookings.id, bookingId), eq(bridalBookings.status, "confirmed")));
+    await ex.update(bridalInquiries).set({ stage: "paid_in_full" }).where(and(eq(bridalInquiries.id, b.inquiryId), ne(bridalInquiries.stage, "wedding_done")));
+  } else {
+    await ex.update(bridalInquiries).set({ stage: "balance_due" }).where(and(eq(bridalInquiries.id, b.inquiryId), inArray(bridalInquiries.stage, ["deposit_paid", "accepted"])));
+  }
+}
+
+export async function sendAppointmentConfirmation(ex: Executor, appointmentId: string, template = "appointment_confirmation") {
+  const [row] = await ex.select({ a: appointments, c: clients, s: services, artist: artists.name })
+    .from(appointments).leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
+    .where(eq(appointments.id, appointmentId));
+  if (!row) return;
+  const s = await getSettings(ex);
+  await sendTemplateEmail(template, row.c?.email, {
+    name: row.c?.fullName, service: row.s?.nameEs ?? "cita", artist: row.artist, date: fmtDate(row.a.startsAt, "EEEE d 'de' MMMM"), time: fmtDateTime(row.a.startsAt, "HH:mm"),
+    address: row.a.address ?? s["studio.address"], manage_url: appUrl(`/manage/${row.a.manageToken}`), policy: s["booking.cancellation_policy_es"], booking_url: appUrl("/reservar"),
+  });
+}
+
+/** Unmatched payment (transfer to the studio's own account) assigned to an installment later. */
+export async function matchPayment(ex: Executor, paymentId: string, installmentId: string) {
+  const [p] = await ex.update(payments).set({ installmentId }).where(eq(payments.id, paymentId)).returning();
+  if (!p) throw new Error("Pago no encontrado");
+  await afterInstallmentChange(ex, installmentId, p.amountCents);
+}
+
+export async function quoteOfInstallment(ex: Executor, installmentId: string) {
+  const [i] = await ex.select().from(paymentInstallments).where(eq(paymentInstallments.id, installmentId));
+  if (!i || i.ownerType !== "quote") return null;
+  const [q] = await ex.select().from(quotes).where(eq(quotes.id, i.ownerId));
+  return q ?? null;
+}

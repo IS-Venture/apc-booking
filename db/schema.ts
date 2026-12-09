@@ -1,0 +1,465 @@
+// Drizzle table definitions. The SQL in db/migrations is the source of truth
+// (RLS, exclusion constraints); keep this file in step with it.
+import { sql } from "drizzle-orm";
+import {
+  pgTable, uuid, text, integer, boolean, timestamp, date, time, jsonb,
+} from "drizzle-orm/pg-core";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+const stamps = {
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+};
+
+export type Option = "ana_paula" | "team";
+export type ArtistLevel = "ana_paula" | "senior" | "team";
+export type Role = "owner" | "admin" | "quoter" | "artist";
+
+export const artists = pgTable("artists", {
+  id: id(),
+  name: text("name").notNull(),
+  level: text("level").$type<ArtistLevel>().notNull().default("team"),
+  skills: text("skills").array().$type<string[]>().notNull().default(["makeup"]),
+  color: text("color").notNull().default("#b08968"),
+  email: text("email"),
+  phoneE164: text("phone_e164"),
+  active: boolean("active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  icalToken: text("ical_token").notNull().default(sql`app.random_token()`),
+  ...stamps,
+});
+
+export const staffUsers = pgTable("staff_users", {
+  id: id(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  role: text("role").$type<Role>().notNull(),
+  artistId: uuid("artist_id"),
+  active: boolean("active").notNull().default(true),
+  lastLoginAt: ts("last_login_at"),
+  ...stamps,
+});
+
+export const authTokens = pgTable("auth_tokens", {
+  id: id(),
+  email: text("email").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  usedAt: ts("used_at"),
+  ...stamps,
+});
+
+export const workingHours = pgTable("working_hours", {
+  id: id(),
+  artistId: uuid("artist_id").notNull(),
+  weekday: integer("weekday").notNull(),
+  startTime: time("start_time").notNull(),
+  endTime: time("end_time").notNull(),
+  ...stamps,
+});
+
+export const timeOff = pgTable("time_off", {
+  id: id(),
+  artistId: uuid("artist_id").notNull(),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  kind: text("kind").notNull().default("time_off"),
+  reason: text("reason"),
+  ...stamps,
+});
+
+export const services = pgTable("services", {
+  id: id(),
+  nameEs: text("name_es").notNull(),
+  descriptionEs: text("description_es"),
+  category: text("category").notNull(),
+  skillRequired: text("skill_required").notNull().default("makeup"),
+  durationMin: integer("duration_min").notNull(),
+  bufferMin: integer("buffer_min").notNull().default(0),
+  priceCents: integer("price_cents").notNull().default(0),
+  currency: text("currency").notNull().default("MXN"),
+  depositType: text("deposit_type").$type<"none" | "fixed" | "percent">().notNull().default("none"),
+  depositValue: integer("deposit_value").notNull().default(0),
+  bookableOnline: boolean("bookable_online").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  ...stamps,
+});
+
+export const servicePrices = pgTable("service_prices", {
+  id: id(),
+  serviceId: uuid("service_id").notNull(),
+  artistLevel: text("artist_level").$type<ArtistLevel>().notNull(),
+  priceCents: integer("price_cents").notNull(),
+  ...stamps,
+});
+
+export const clients = pgTable("clients", {
+  id: id(),
+  fullName: text("full_name").notNull(),
+  phoneE164: text("phone_e164"),
+  instagramHandle: text("instagram_handle"),
+  whatsappBsuid: text("whatsapp_bsuid"),
+  email: text("email"),
+  notes: text("notes"),
+  tags: text("tags").array().$type<string[]>().notNull().default([]),
+  source: text("source"),
+  stripeCustomerId: text("stripe_customer_id"),
+  ...stamps,
+});
+
+export const packages = pgTable("packages", {
+  id: id(),
+  option: text("option").$type<Option>().notNull(),
+  nameEs: text("name_es").notNull(),
+  basePriceCents: integer("base_price_cents").notNull().default(0),
+  currency: text("currency").notNull().default("MXN"),
+  includesEs: text("includes_es"),
+  extraSocialPriceCents: integer("extra_social_price_cents").notNull().default(0),
+  hairBridePriceCents: integer("hair_bride_price_cents").notNull().default(0),
+  hairSocialPriceCents: integer("hair_social_price_cents").notNull().default(0),
+  brideDurationMin: integer("bride_duration_min").notNull().default(120),
+  socialDurationMin: integer("social_duration_min").notNull().default(45),
+  hairDurationMin: integer("hair_duration_min").notNull().default(60),
+  active: boolean("active").notNull().default(true),
+  ...stamps,
+});
+
+export const destinations = pgTable("destinations", {
+  id: id(),
+  name: text("name").notNull(),
+  zone: text("zone"),
+  requiresTravel: boolean("requires_travel").notNull().default(false),
+  needsFlight: boolean("needs_flight").notNull().default(false),
+  travelMin: integer("travel_min").notNull().default(0),
+  airportTransferMin: integer("airport_transfer_min").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  ...stamps,
+});
+
+export const seasons = pgTable("seasons", {
+  id: id(),
+  name: text("name").notNull(),
+  ranges: jsonb("ranges").$type<{ start: string; end: string }[]>().notNull().default([]),
+  priority: integer("priority").notNull().default(0),
+  ...stamps,
+});
+
+export const travelRates = pgTable("travel_rates", {
+  id: id(),
+  destinationId: uuid("destination_id").notNull(),
+  option: text("option").$type<Option>().notNull(),
+  seasonId: uuid("season_id"),
+  feeCents: integer("fee_cents").notNull(),
+  ...stamps,
+});
+
+export const hotelRules = pgTable("hotel_rules", {
+  id: id(),
+  destinationId: uuid("destination_id").notNull(),
+  nightBeforeIfReadyBefore: time("night_before_if_ready_before"),
+  nightAfterMode: text("night_after_mode").$type<"never" | "always" | "if_ready_after">().notNull().default("never"),
+  nightAfterIfReadyAfter: time("night_after_if_ready_after"),
+  hotelCentsAnaPaula: integer("hotel_cents_ana_paula").notNull().default(0),
+  hotelCentsTeam: integer("hotel_cents_team").notNull().default(0),
+  ...stamps,
+});
+
+export const quoteExtras = pgTable("quote_extras", {
+  id: id(),
+  nameEs: text("name_es").notNull(),
+  option: text("option").$type<Option | "any">().notNull().default("ana_paula"),
+  appliesWhen: text("applies_when").$type<"always" | "requires_travel" | "needs_flight" | "has_hotel">().notNull().default("requires_travel"),
+  pricing: text("pricing").$type<"fixed" | "per_night" | "per_social">().notNull().default("fixed"),
+  amountCents: integer("amount_cents").notNull().default(0),
+  optional: boolean("optional").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  ...stamps,
+});
+
+export const staffingRules = pgTable("staffing_rules", {
+  id: id(),
+  socialsFrom: integer("socials_from").notNull().default(0),
+  socialsTo: integer("socials_to"),
+  makeupArtistsNeeded: integer("makeup_artists_needed").notNull().default(1),
+  notes: text("notes"),
+  ...stamps,
+});
+
+export type Stage =
+  | "new_inquiry" | "quote_drafted" | "quote_sent" | "accepted" | "deposit_paid"
+  | "balance_due" | "paid_in_full" | "wedding_done" | "lost" | "date_taken";
+
+export const bridalInquiries = pgTable("bridal_inquiries", {
+  id: id(),
+  clientId: uuid("client_id").notNull(),
+  weddingDate: date("wedding_date").notNull(),
+  option: text("option").$type<Option>().notNull(),
+  destinationId: uuid("destination_id"),
+  destinationOther: text("destination_other"),
+  venue: text("venue"),
+  readyByTime: time("ready_by_time"),
+  extraSocials: integer("extra_socials").notNull().default(0),
+  hairInterest: text("hair_interest").$type<"yes" | "unsure" | "no">().notNull().default("no"),
+  travelNotes: text("travel_notes"),
+  howFound: text("how_found"),
+  answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default({}),
+  stage: text("stage").$type<Stage>().notNull().default("new_inquiry"),
+  assignedTo: uuid("assigned_to"),
+  nextAction: text("next_action"),
+  nextActionAt: ts("next_action_at"),
+  lostReason: text("lost_reason"),
+  notes: text("notes"),
+  sourceConversationId: uuid("source_conversation_id"),
+  publicToken: text("public_token").notNull().default(sql`app.random_token()`),
+  ...stamps,
+});
+
+export type QuoteStatus = "draft" | "sent" | "accepted" | "expired" | "superseded";
+
+export const quotes = pgTable("quotes", {
+  id: id(),
+  inquiryId: uuid("inquiry_id").notNull(),
+  version: integer("version").notNull(),
+  status: text("status").$type<QuoteStatus>().notNull().default("draft"),
+  validUntil: date("valid_until"),
+  currency: text("currency").notNull().default("MXN"),
+  subtotalCents: integer("subtotal_cents").notNull().default(0),
+  totalCents: integer("total_cents").notNull().default(0),
+  notesEs: text("notes_es"),
+  termsEs: text("terms_es"),
+  flags: jsonb("flags").$type<string[]>().notNull().default([]),
+  aiCheck: jsonb("ai_check").$type<{ issues: { severity: string; message: string }[]; checkedAt: string } | null>(),
+  publicToken: text("public_token").notNull().default(sql`app.random_token()`),
+  createdBy: uuid("created_by"),
+  sentAt: ts("sent_at"),
+  acceptedAt: ts("accepted_at"),
+  ...stamps,
+});
+
+export type LineKind = "package" | "socials" | "hair" | "travel" | "hotel" | "extra" | "discount" | "other";
+
+export const quoteLines = pgTable("quote_lines", {
+  id: id(),
+  quoteId: uuid("quote_id").notNull(),
+  sort: integer("sort").notNull().default(0),
+  kind: text("kind").$type<LineKind>().notNull(),
+  labelEs: text("label_es").notNull(),
+  qty: integer("qty").notNull().default(1),
+  unitCents: integer("unit_cents").notNull().default(0),
+  optional: boolean("optional").notNull().default(false),
+  selected: boolean("selected").notNull().default(true),
+  sourceRuleId: text("source_rule_id"),
+  ...stamps,
+});
+
+export const bridalBookings = pgTable("bridal_bookings", {
+  id: id(),
+  inquiryId: uuid("inquiry_id").notNull(),
+  quoteId: uuid("quote_id").notNull(),
+  clientId: uuid("client_id").notNull(),
+  weddingDate: date("wedding_date").notNull(),
+  option: text("option").$type<Option>().notNull(),
+  status: text("status").$type<"confirmed" | "paid_in_full" | "completed" | "cancelled">().notNull().default("confirmed"),
+  totalCents: integer("total_cents").notNull().default(0),
+  currency: text("currency").notNull().default("MXN"),
+  ...stamps,
+});
+
+export const bridalBookingArtists = pgTable("bridal_booking_artists", {
+  id: id(),
+  bridalBookingId: uuid("bridal_booking_id").notNull(),
+  artistId: uuid("artist_id").notNull(),
+  role: text("role").$type<"lead" | "makeup" | "hair">().notNull().default("makeup"),
+  ...stamps,
+});
+
+export type AppointmentStatus = "held" | "confirmed" | "completed" | "no_show" | "cancelled";
+
+export const appointments = pgTable("appointments", {
+  id: id(),
+  clientId: uuid("client_id"),
+  artistId: uuid("artist_id").notNull(),
+  serviceId: uuid("service_id"),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  blockedUntil: ts("blocked_until").notNull(),
+  status: text("status").$type<AppointmentStatus>().notNull().default("confirmed"),
+  holdExpiresAt: ts("hold_expires_at"),
+  location: text("location").$type<"studio" | "on_site">().notNull().default("studio"),
+  address: text("address"),
+  priceCents: integer("price_cents"),
+  currency: text("currency").notNull().default("MXN"),
+  notes: text("notes"),
+  source: text("source").notNull().default("staff"),
+  bridalBookingId: uuid("bridal_booking_id"),
+  manageToken: text("manage_token").notNull().default(sql`app.random_token()`),
+  cancelledReason: text("cancelled_reason"),
+  reminderSentAt: ts("reminder_sent_at"),
+  createdBy: uuid("created_by"),
+  ...stamps,
+});
+
+export type InstallmentStatus = "open" | "partially_paid" | "paid" | "overdue" | "void";
+
+export const paymentInstallments = pgTable("payment_installments", {
+  id: id(),
+  ownerType: text("owner_type").$type<"bridal_booking" | "appointment" | "quote">().notNull(),
+  ownerId: uuid("owner_id").notNull(),
+  clientId: uuid("client_id"),
+  kind: text("kind").$type<"deposit" | "balance" | "other">().notNull(),
+  labelEs: text("label_es"),
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency").notNull().default("MXN"),
+  dueDate: date("due_date").notNull(),
+  status: text("status").$type<InstallmentStatus>().notNull().default("open"),
+  paidCents: integer("paid_cents").notNull().default(0),
+  publicToken: text("public_token").notNull().default(sql`app.random_token()`),
+  stripeCheckoutId: text("stripe_checkout_id"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  remindersSent: jsonb("reminders_sent").$type<string[]>().notNull().default([]),
+  ...stamps,
+});
+
+export const payments = pgTable("payments", {
+  id: id(),
+  installmentId: uuid("installment_id"),
+  clientId: uuid("client_id"),
+  method: text("method").$type<"card" | "spei" | "cash" | "external_transfer" | "other">().notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency").notNull().default("MXN"),
+  receivedAt: ts("received_at").notNull().defaultNow(),
+  stripeChargeId: text("stripe_charge_id"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  receiptFile: text("receipt_file"),
+  reference: text("reference"),
+  notes: text("notes"),
+  recordedBy: uuid("recorded_by"),
+  ...stamps,
+});
+
+export const webhookEvents = pgTable("webhook_events", {
+  id: id(),
+  provider: text("provider").notNull(),
+  eventId: text("event_id").notNull(),
+  eventType: text("event_type"),
+  processedAt: ts("processed_at"),
+  error: text("error"),
+  ...stamps,
+});
+
+export type ConversationStatus = "needs_reply" | "waiting_client" | "closed";
+
+export const conversations = pgTable("conversations", {
+  id: id(),
+  clientId: uuid("client_id"),
+  channel: text("channel").$type<"whatsapp" | "instagram">().notNull(),
+  zernioConversationId: text("zernio_conversation_id"),
+  zernioAccountId: text("zernio_account_id"),
+  participantId: text("participant_id"),
+  participantName: text("participant_name"),
+  participantUsername: text("participant_username"),
+  status: text("status").$type<ConversationStatus>().notNull().default("needs_reply"),
+  assigneeId: uuid("assignee_id"),
+  tags: text("tags").array().$type<string[]>().notNull().default([]),
+  lastInboundAt: ts("last_inbound_at"),
+  lastOutboundAt: ts("last_outbound_at"),
+  lastMessagePreview: text("last_message_preview"),
+  inquiryId: uuid("inquiry_id"),
+  draftBody: text("draft_body"),
+  draftGeneratedAt: ts("draft_generated_at"),
+  triage: jsonb("triage").$type<Record<string, unknown> | null>(),
+  ...stamps,
+});
+
+export const messages = pgTable("messages", {
+  id: id(),
+  conversationId: uuid("conversation_id").notNull(),
+  direction: text("direction").$type<"in" | "out" | "note">().notNull(),
+  body: text("body"),
+  attachments: jsonb("attachments").$type<{ type: string; url?: string }[]>().notNull().default([]),
+  sentVia: text("sent_via").$type<"api" | "app" | "external" | "staff_note" | null>(),
+  zernioMessageId: text("zernio_message_id"),
+  aiDraft: boolean("ai_draft").notNull().default(false),
+  triage: jsonb("triage").$type<Record<string, unknown> | null>(),
+  authorId: uuid("author_id"),
+  ...stamps,
+});
+
+export const tasks = pgTable("tasks", {
+  id: id(),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  ownerType: text("owner_type"),
+  ownerId: uuid("owner_id"),
+  link: text("link"),
+  dueAt: ts("due_at"),
+  assigneeId: uuid("assignee_id"),
+  doneAt: ts("done_at"),
+  dedupeKey: text("dedupe_key"),
+  ...stamps,
+});
+
+export const settings = pgTable("settings", {
+  id: id(),
+  key: text("key").notNull(),
+  value: jsonb("value").$type<unknown>().notNull(),
+  category: text("category").notNull().default("general"),
+  ...stamps,
+});
+
+export const faqEntries = pgTable("faq_entries", {
+  id: id(),
+  questionEs: text("question_es").notNull(),
+  answerEs: text("answer_es").notNull(),
+  tags: text("tags").array().$type<string[]>().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  ...stamps,
+});
+
+export const messageTemplates = pgTable("message_templates", {
+  id: id(),
+  key: text("key").notNull(),
+  channel: text("channel").$type<"email" | "whatsapp">().notNull().default("email"),
+  name: text("name").notNull(),
+  subjectEs: text("subject_es"),
+  bodyEs: text("body_es").notNull(),
+  active: boolean("active").notNull().default(true),
+  ...stamps,
+});
+
+export const quickReplies = pgTable("quick_replies", {
+  id: id(),
+  title: text("title").notNull(),
+  bodyEs: text("body_es").notNull(),
+  tags: text("tags").array().$type<string[]>().notNull().default([]),
+  sort: integer("sort").notNull().default(0),
+  ...stamps,
+});
+
+export const emailLog = pgTable("email_log", {
+  id: id(),
+  toEmail: text("to_email").notNull(),
+  subject: text("subject").notNull(),
+  templateKey: text("template_key"),
+  status: text("status").notNull().default("queued"),
+  providerId: text("provider_id"),
+  error: text("error"),
+  bodyText: text("body_text"),
+  ...stamps,
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: id(),
+  staffUserId: uuid("staff_user_id"),
+  action: text("action").notNull(),
+  entity: text("entity").notNull(),
+  entityId: text("entity_id"),
+  before: jsonb("before"),
+  after: jsonb("after"),
+  ...stamps,
+});

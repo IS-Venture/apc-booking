@@ -1,0 +1,144 @@
+/**
+ * Every studio rule that is a number, a text or a policy lives here as a
+ * setting with a default. Owners (and quoters for bridal/quote settings)
+ * change them in Ajustes → Reglas; nothing below needs a code change.
+ */
+import { settings as settingsTable } from "@/db/schema";
+import type { Executor } from "./db";
+
+export type SettingType = "string" | "text" | "number" | "boolean" | "time" | "list" | "number_list" | "deposit" | "select" | "money";
+export type DepositSetting = { type: "fixed" | "percent"; value: number };
+
+type Def = { label: string; help?: string; type: SettingType; default: unknown; options?: { value: string; label: string }[] };
+
+export const SETTING_DEFS = {
+  // Studio
+  "studio.name": { label: "Nombre del estudio", type: "string", default: "APC Studio" },
+  "studio.legal_name": { label: "Razón social (para recibos)", type: "string", default: "" },
+  "studio.whatsapp_e164": { label: "WhatsApp del estudio (+52…)", type: "string", default: "+523300000000" },
+  "studio.instagram": { label: "Instagram del estudio", type: "string", default: "anapaulacelis" },
+  "studio.address": { label: "Dirección del estudio", type: "text", default: "Guadalajara, Jalisco" },
+  "studio.email_from": { label: "Remitente de correos", help: "Debe ser de un dominio verificado en Resend", type: "string", default: "APC Studio <hola@anapaulacelis.com>" },
+  "studio.staff_alert_emails": { label: "Correos para alertas internas", help: "Nueva solicitud, pago recibido, pago vencido", type: "list", default: [] },
+  "studio.privacy_url": { label: "URL del aviso de privacidad", type: "string", default: "https://anapaulacelis.com/aviso-de-privacidad" },
+  // Brand
+  "brand.primary_color": { label: "Color principal", type: "string", default: "#1f1a17" },
+  "brand.accent_color": { label: "Color de acento", type: "string", default: "#a47e5b" },
+  "brand.background_color": { label: "Color de fondo (páginas públicas)", type: "string", default: "#faf7f2" },
+  "brand.logo_url": { label: "URL del logo", type: "string", default: "" },
+  // Calendar
+  "calendar.day_start": { label: "Calendario: hora inicial", type: "time", default: "07:00" },
+  "calendar.day_end": { label: "Calendario: hora final", type: "time", default: "21:00" },
+  "calendar.slot_min": { label: "Calendario: minutos por fila", type: "number", default: 30 },
+  // Online booking
+  "booking.enabled": { label: "Reservas en línea activas", type: "boolean", default: true },
+  "booking.step_min": { label: "Intervalo entre horarios (min)", type: "number", default: 30 },
+  "booking.min_notice_min": { label: "Anticipación mínima (min)", type: "number", default: 180 },
+  "booking.max_days_ahead": { label: "Días máximos de anticipación", type: "number", default: 90 },
+  "booking.hold_minutes": { label: "Minutos de apartado mientras paga", type: "number", default: 20 },
+  "booking.cancel_cutoff_hours": { label: "Límite para cambiar o cancelar (horas antes)", type: "number", default: 48 },
+  "booking.reminder_hours_before": { label: "Recordatorio de cita (horas antes)", type: "number", default: 24 },
+  "booking.cancellation_policy_es": { label: "Política de cancelación (texto)", type: "text", default: "Puedes cambiar o cancelar tu cita hasta 48 horas antes. El anticipo no es reembolsable después de ese plazo; escríbenos por WhatsApp." },
+  // Bridal
+  "bridal.ana_paula_daily_limit": { label: "Máximo de novias de Ana Paula por día", type: "number", default: 1 },
+  "bridal.ana_paula_yearly_limit": { label: "Máximo de novias de Ana Paula por año (0 = sin límite)", type: "number", default: 0 },
+  "bridal.one_wedding_per_artist": { label: "Cada artista atiende una sola boda por día", type: "boolean", default: true },
+  "bridal.default_window_start": { label: "Ventana nupcial por defecto: inicio", help: "Se usa cuando aún no se conoce la hora de estar lista", type: "time", default: "06:00" },
+  "bridal.default_window_end": { label: "Ventana nupcial por defecto: fin", type: "time", default: "16:00" },
+  "bridal.show_few_spots": { label: "Mostrar \"quedan pocos lugares\"", type: "boolean", default: true },
+  "bridal.few_spots_threshold": { label: "Umbral de \"pocos lugares\" (artistas de sobra)", type: "number", default: 1 },
+  "bridal.hair_includes_socials": { label: "Cotizar peinado también para socials", type: "boolean", default: false },
+  "bridal.max_extra_socials": { label: "Máximo de socials en el formulario", type: "number", default: 20 },
+  "bridal.how_found_options": { label: "Opciones de \"¿Cómo nos conociste?\"", type: "list", default: ["Instagram", "Recomendación", "Wedding planner", "Google", "TikTok", "Otro"] },
+  "bridal.inquiry_intro_es": { label: "Texto de bienvenida del formulario de novias", type: "text", default: "Cuéntanos de tu boda y te enviamos una cotización personalizada." },
+  // Quotes
+  "quotes.validity_days": { label: "Vigencia de cotizaciones (días)", type: "number", default: 14 },
+  "quotes.followup_days": { label: "Seguimiento a novias sin respuesta (días tras enviar)", type: "number_list", default: [3, 7] },
+  "quotes.expire_to_lost": { label: "Cotizaciones vencidas pasan a Perdida", type: "boolean", default: true },
+  "quotes.terms_es": { label: "Términos de la cotización", type: "text", default: "La fecha se aparta únicamente con el pago del anticipo. El saldo se liquida 4 meses antes de la boda. Hospedaje estándar: hotel de 4 estrellas o superior, habitación individual por artista." },
+  // Payments
+  "payments.deposit_ana_paula": { label: "Anticipo paquete Ana Paula", type: "deposit", default: { type: "percent", value: 50 } },
+  "payments.deposit_team": { label: "Anticipo paquete Equipo", type: "deposit", default: { type: "percent", value: 50 } },
+  "payments.balance_months_before": { label: "Saldo: meses antes de la boda", type: "number", default: 4 },
+  "payments.extra_installments": { label: "Pagos intermedios entre anticipo y saldo", type: "number", default: 0 },
+  "payments.min_days_to_pay": { label: "Días mínimos para pagar el saldo (bodas cercanas)", type: "number", default: 7 },
+  "payments.reminder_offsets": { label: "Recordatorios de pago (días respecto al vencimiento)", help: "Ej. -7, 0, 3 = una semana antes, el día y 3 días después", type: "number_list", default: [-7, 0, 3] },
+  "payments.allow_msi": { label: "Ofrecer meses sin intereses (Stripe)", type: "boolean", default: true },
+  "payments.allow_spei": { label: "Ofrecer transferencia SPEI (Stripe)", type: "boolean", default: true },
+  "payments.bank_details_es": { label: "Datos para transferencia directa al estudio", type: "text", default: "" },
+  // Inbox
+  "inbox.reply_threshold_min": { label: "Minutos sin respuesta para marcar atrasado", type: "number", default: 60 },
+  "inbox.tags": { label: "Etiquetas de conversación", type: "list", default: ["novia", "social", "pregunta de precio", "otro"] },
+  // AI
+  "ai.enabled": { label: "Borradores con IA activos", type: "boolean", default: true },
+  "ai.triage_model": { label: "Modelo para clasificar mensajes", type: "string", default: "claude-haiku-5-5" },
+  "ai.draft_model": { label: "Modelo para redactar respuestas", type: "string", default: "claude-sonnet-5-5" },
+  "ai.tone_es": { label: "Tono del estudio (instrucciones para la IA)", type: "text", default: "Cálido, cercano y profesional. Tutea a la clienta, usa frases cortas y como máximo un emoji. Firma como \"Equipo APC\"." },
+} satisfies Record<string, Def>;
+
+export type SettingKey = keyof typeof SETTING_DEFS;
+type ValueOf<K extends SettingKey> = (typeof SETTING_DEFS)[K]["default"] extends infer D
+  ? D extends readonly string[] ? string[] : D extends readonly number[] ? number[] : D extends { type: string } ? DepositSetting : D extends boolean ? boolean : D extends number ? number : string
+  : never;
+export type Settings = { [K in SettingKey]: ValueOf<K> };
+
+export function settingCategory(key: string): string {
+  return key.split(".")[0];
+}
+
+export const SETTING_GROUPS: { prefix: string; title: string }[] = [
+  { prefix: "studio", title: "Estudio" },
+  { prefix: "brand", title: "Marca (páginas públicas)" },
+  { prefix: "calendar", title: "Calendario" },
+  { prefix: "booking", title: "Reservas en línea" },
+  { prefix: "bridal", title: "Novias y disponibilidad" },
+  { prefix: "quotes", title: "Cotizaciones" },
+  { prefix: "payments", title: "Pagos" },
+  { prefix: "inbox", title: "Inbox" },
+  { prefix: "ai", title: "Asistente de IA" },
+  { prefix: "notifications", title: "WhatsApp automático" },
+];
+
+export function defaults(): Settings {
+  return Object.fromEntries(Object.entries(SETTING_DEFS).map(([k, d]) => [k, d.default])) as Settings;
+}
+
+export async function getSettings(ex: Executor): Promise<Settings> {
+  const rows = await ex.select({ key: settingsTable.key, value: settingsTable.value }).from(settingsTable);
+  const s = defaults() as Record<string, unknown>;
+  for (const r of rows) if (r.key in s) s[r.key] = r.value;
+  return s as Settings;
+}
+
+/** Coerce a form value to the setting's type; throws on invalid input. */
+export function coerceSetting(key: SettingKey, raw: unknown): unknown {
+  const def = SETTING_DEFS[key] as Def;
+  const str = typeof raw === "string" ? raw.trim() : raw;
+  switch (def.type) {
+    case "number": {
+      const n = Number(str);
+      if (!Number.isFinite(n)) throw new Error(`${def.label}: número inválido`);
+      return n;
+    }
+    case "money": return Math.round(Number(str) * 100);
+    case "boolean": return str === true || str === "true" || str === "on" || str === "1";
+    case "time": {
+      if (typeof str !== "string" || !/^\d{1,2}:\d{2}$/.test(str)) throw new Error(`${def.label}: usa HH:MM`);
+      return str.padStart(5, "0");
+    }
+    case "list": return String(str ?? "").split(/\n|,/).map((x) => x.trim()).filter(Boolean);
+    case "number_list": return String(str ?? "").split(/[\s,]+/).filter(Boolean).map((x) => {
+      const n = Number(x);
+      if (!Number.isFinite(n)) throw new Error(`${def.label}: lista de números inválida`);
+      return n;
+    });
+    case "deposit": {
+      const v = raw as { type?: string; value?: string | number };
+      const type = v?.type === "fixed" ? "fixed" : "percent";
+      const n = Number(v?.value);
+      if (!Number.isFinite(n) || n < 0) throw new Error(`${def.label}: valor inválido`);
+      return { type, value: type === "fixed" ? Math.round(n * 100) : Math.min(100, n) };
+    }
+    default: return String(str ?? "");
+  }
+}

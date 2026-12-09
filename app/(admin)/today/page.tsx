@@ -1,0 +1,138 @@
+import Link from "next/link";
+import { and, asc, count, eq, gte, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { requireStaff } from "@/lib/auth/session";
+import { can } from "@/lib/auth/permissions";
+import { asStaff } from "@/lib/db";
+import { appointments, artists, bridalInquiries, clients, conversations, paymentInstallments, payments, quotes, services, tasks } from "@/db/schema";
+import { PageHeader, Card, Badge, Empty, Stat } from "@/components/ui";
+import { SubmitButton } from "@/components/client";
+import { doneTask } from "./actions";
+import { paymentBadges } from "@/lib/calendar";
+import { getSettings } from "@/lib/settings";
+import { dayBounds, todayLocal, addDays } from "@/lib/time";
+import { isOverdue, waitingMinutes } from "@/lib/messaging/rules";
+import { fmtDate, fmtDateTime, fmtDuration, money } from "@/lib/format";
+import { t } from "@/lib/i18n";
+
+export const metadata = { title: "Hoy" };
+
+export default async function TodayPage() {
+  const staff = await requireStaff("today");
+  const today = todayLocal();
+  const { start, end } = dayBounds(today);
+  const d = await asStaff(staff.id, async (tx) => {
+    const s = await getSettings(tx);
+    const appts = await tx.select({ a: appointments, c: clients.fullName, s: services.nameEs, artist: artists.name, color: artists.color }).from(appointments)
+      .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId)).innerJoin(artists, eq(artists.id, appointments.artistId))
+      .where(and(gte(appointments.startsAt, start), lte(appointments.startsAt, end), ne(appointments.status, "cancelled")))
+      .orderBy(asc(appointments.startsAt));
+    const todays = appts;
+    // tomorrow's social appointments that still have no deposit
+    const tb = dayBounds(addDays(today, 1));
+    const tomorrow = await tx.select({ a: appointments, c: clients.fullName, s: services.nameEs }).from(appointments)
+      .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId))
+      .where(and(gte(appointments.startsAt, tb.start), lte(appointments.startsAt, tb.end), inArray(appointments.status, ["held", "confirmed"]), isNull(appointments.bridalBookingId)))
+      .orderBy(asc(appointments.startsAt));
+    const tBadges = await paymentBadges(tx, tomorrow.map(({ a }) => ({ id: a.id, priceCents: a.priceCents })));
+    return {
+      noDeposit: tomorrow.filter(({ a }) => tBadges[a.id] === "unpaid"),
+      unmatched: can(staff.role, "payments.view") ? (await tx.select({ n: count() }).from(payments).where(isNull(payments.installmentId)))[0].n : 0,
+      draftQuotes: can(staff.role, "quotes") ? (await tx.select({ n: count() }).from(quotes).where(eq(quotes.status, "draft")))[0].n : 0,
+      s, todays,
+      badges: await paymentBadges(tx, todays.map(({ a }) => ({ id: a.id, priceCents: a.priceCents }))),
+      inbox: can(staff.role, "inbox") ? await tx.select({ c: conversations, name: clients.fullName }).from(conversations).leftJoin(clients, eq(clients.id, conversations.clientId)).where(eq(conversations.status, "needs_reply")).orderBy(asc(conversations.lastInboundAt)).limit(8) : [],
+      tasks: await tx.select().from(tasks).where(and(isNull(tasks.doneAt), lte(tasks.dueAt, end), or(isNull(tasks.assigneeId), eq(tasks.assigneeId, staff.id)))).orderBy(asc(tasks.dueAt)).limit(30),
+      brides: can(staff.role, "brides") ? await tx.select({ i: bridalInquiries, name: clients.fullName }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
+        .where(or(eq(bridalInquiries.stage, "new_inquiry"), and(lte(bridalInquiries.nextActionAt, end), inArray(bridalInquiries.stage, ["quote_drafted", "quote_sent", "accepted", "deposit_paid", "balance_due", "date_taken"])))).orderBy(asc(bridalInquiries.nextActionAt)).limit(12) : [],
+      due: can(staff.role, "payments.view") ? await tx.select({ i: paymentInstallments, name: clients.fullName }).from(paymentInstallments).leftJoin(clients, eq(clients.id, paymentInstallments.clientId))
+        .where(and(inArray(paymentInstallments.status, ["open", "partially_paid", "overdue"]), lte(paymentInstallments.dueDate, addDays(today, 7)), eq(paymentInstallments.ownerType, "bridal_booking"))).orderBy(asc(paymentInstallments.dueDate)).limit(10) : [],
+    };
+  });
+  const threshold = d.s["inbox.reply_threshold_min"];
+  const late = d.inbox.filter(({ c }) => isOverdue(c, threshold)).length;
+  return (
+    <>
+      <PageHeader title={`Hola, ${staff.name.split(" ")[0]}`} subtitle={fmtDate(today, "EEEE d 'de' MMMM yyyy")} />
+      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+        <Stat label="Citas hoy" value={d.todays.length} />
+        {can(staff.role, "inbox") && <Stat label="Por responder" value={d.inbox.length} hint={late ? `${late} atrasadas` : undefined} tone={late ? "bad" : undefined} />}
+        {can(staff.role, "brides") && <Stat label="Novias con acción" value={d.brides.length} />}
+        <Stat label="Pendientes" value={d.tasks.length} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Citas de hoy" actions={<Link className="link text-xs" href="/calendar">Calendario</Link>}>
+          {d.todays.length ? (
+            <ul className="divide-y divide-line">
+              {d.todays.map(({ a, c, s, artist, color }) => {
+                const b = d.badges[a.id];
+                return (
+                  <li key={a.id}><Link href={`/calendar/${a.id}`} className="flex items-center gap-3 py-2 text-sm hover:bg-sand/30">
+                    <span className="w-12 font-medium">{fmtDateTime(a.startsAt, "HH:mm")}</span>
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
+                    <span className="flex-1">{c ?? "—"} <span className="text-muted">· {a.bridalBookingId ? "Boda" : s ?? "bloque"} · {artist}</span></span>
+                    {a.status === "held" && <Badge tone="warn">apartada</Badge>}
+                    {b && b !== "none" && <Badge tone={b === "paid" ? "ok" : b === "deposit" ? "accent" : "bad"}>{t("paymentBadge", b)}</Badge>}
+                  </Link></li>
+                );
+              })}
+            </ul>
+          ) : <Empty>Sin citas hoy.</Empty>}
+        </Card>
+        {can(staff.role, "inbox") && (
+          <Card title="Inbox: por responder" actions={<Link className="link text-xs" href="/inbox">Abrir Inbox</Link>}>
+            {d.inbox.length ? (
+              <ul className="divide-y divide-line">{d.inbox.map(({ c, name }) => {
+                const w = waitingMinutes(c);
+                return <li key={c.id}><Link href={`/inbox/${c.id}`} className="flex items-center gap-2 py-2 text-sm hover:bg-sand/30">
+                  <Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{c.channel === "whatsapp" ? "WA" : "IG"}</Badge>
+                  <span className="flex-1 truncate">{name ?? c.participantName} <span className="text-muted">· {c.lastMessagePreview}</span></span>
+                  {w !== null && <span className={isOverdue(c, threshold) ? "text-xs font-semibold text-bad" : "text-xs text-muted"}>{fmtDuration(w)}</span>}
+                </Link></li>;
+              })}</ul>
+            ) : <Empty>Todo respondido.</Empty>}
+          </Card>
+        )}
+        <Card title="Pendientes">
+          {d.tasks.length ? (
+            <ul className="divide-y divide-line">{d.tasks.map((x) => (
+              <li key={x.id} className="flex items-center gap-2 py-2 text-sm">
+                <form action={doneTask}><input type="hidden" name="id" value={x.id} /><SubmitButton className="btn-sm btn-ghost" pendingText="…">✓</SubmitButton></form>
+                {x.link ? <Link className="flex-1 link" href={x.link}>{x.title}</Link> : <span className="flex-1">{x.title}</span>}
+              </li>
+            ))}</ul>
+          ) : <Empty>Nada pendiente.</Empty>}
+        </Card>
+        {can(staff.role, "brides") && (
+          <Card title="Novias" actions={<Link className="link text-xs" href="/brides">Tablero</Link>}>
+            {d.brides.length ? (
+              <ul className="divide-y divide-line">{d.brides.map(({ i, name }) => (
+                <li key={i.id}><Link href={`/brides/${i.id}`} className="flex items-center gap-2 py-2 text-sm hover:bg-sand/30">
+                  <span className="flex-1">{name} <span className="text-muted">· {fmtDate(i.weddingDate)}</span></span>
+                  <span className="text-xs">{i.nextAction ?? t("stage", i.stage)}</span>
+                </Link></li>
+              ))}</ul>
+            ) : <Empty>Sin acciones de novias hoy.</Empty>}
+          </Card>
+        )}
+        {(d.noDeposit.length > 0 || d.unmatched > 0 || d.draftQuotes > 0) && (
+          <Card title="Revisar">
+            <ul className="divide-y divide-line text-sm">
+              {d.draftQuotes > 0 && <li className="py-2"><Link className="link" href="/brides">{d.draftQuotes} cotización(es) en borrador por revisar y enviar</Link></li>}
+              {d.unmatched > 0 && <li className="py-2"><Link className="link" href="/payments?tab=unmatched">{d.unmatched} pago(s) sin asignar a una clienta</Link></li>}
+              {d.noDeposit.map(({ a, c, s }) => (
+                <li key={a.id} className="py-2"><Link className="link" href={`/calendar/${a.id}`}>Mañana {fmtDateTime(a.startsAt, "HH:mm")} · {c ?? "—"} · {s ?? "cita"}: sin anticipo</Link></li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {can(staff.role, "payments.view") && d.due.length > 0 && (
+          <Card title="Saldos de novias (7 días)" actions={<Link className="link text-xs" href="/payments">Pagos</Link>}>
+            <ul className="divide-y divide-line">{d.due.map(({ i, name }) => (
+              <li key={i.id} className="flex justify-between py-2 text-sm"><span>{name} · {i.labelEs}</span><span className={i.status === "overdue" ? "text-bad" : ""}>{money(i.amountCents - i.paidCents)} · {fmtDate(i.dueDate)}</span></li>
+            ))}</ul>
+          </Card>
+        )}
+      </div>
+    </>
+  );
+}

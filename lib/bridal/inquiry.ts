@@ -1,0 +1,35 @@
+/** Public bridal form → client + inquiry + draft quote + notifications. Service connection. */
+import { and, eq, inArray } from "drizzle-orm";
+import type { Executor } from "../db";
+import { bridalInquiries, packages, type Option } from "@/db/schema";
+import { findOrCreateClient } from "../clients/match";
+import { generateQuote, OPEN_STAGES } from "./service";
+import { sendTemplateEmail, alertStaff } from "../notifications/email";
+import { addTask } from "../tasks";
+import { fmtDate } from "../format";
+
+export type InquiryForm = {
+  fullName: string; phone: string; instagram?: string; email?: string; weddingDate: string; option: Option;
+  destinationId?: string | null; destinationOther?: string | null; venue?: string | null; readyByTime?: string | null;
+  extraSocials: number; hairInterest: "yes" | "unsure" | "no"; howFound?: string | null; notes?: string | null; answers?: Record<string, unknown>;
+};
+
+export async function submitInquiry(ex: Executor, f: InquiryForm) {
+  const client = await findOrCreateClient(ex, { fullName: f.fullName, phone: f.phone, instagram: f.instagram, email: f.email, source: "bridal_form" });
+  // same bride, same date, still open → update instead of duplicating
+  const [existing] = await ex.select().from(bridalInquiries).where(and(eq(bridalInquiries.clientId, client.id), eq(bridalInquiries.weddingDate, f.weddingDate), inArray(bridalInquiries.stage, [...OPEN_STAGES])));
+  const values = {
+    clientId: client.id, weddingDate: f.weddingDate, option: f.option, destinationId: f.destinationId || null, destinationOther: f.destinationOther || null,
+    venue: f.venue || null, readyByTime: f.readyByTime || null, extraSocials: f.extraSocials, hairInterest: f.hairInterest, howFound: f.howFound || null,
+    travelNotes: f.notes || null, answers: f.answers ?? {},
+  };
+  const [inq] = existing
+    ? await ex.update(bridalInquiries).set(values).where(eq(bridalInquiries.id, existing.id)).returning()
+    : await ex.insert(bridalInquiries).values(values).returning();
+  const [pkg] = await ex.select({ id: packages.id }).from(packages).where(and(eq(packages.option, f.option), eq(packages.active, true))).limit(1);
+  if (pkg) await generateQuote(ex, inq.id, null);
+  await addTask(ex, { kind: "new_inquiry", title: `Nueva novia: ${client.fullName} (${fmtDate(f.weddingDate)}). Revisa y envía la cotización.`, link: `/brides/${inq.id}`, ownerType: "inquiry", ownerId: inq.id, dedupeKey: `new_inquiry:${inq.id}:${inq.updatedAt.getTime()}` });
+  await sendTemplateEmail("inquiry_received", client.email, { name: client.fullName.split(" ")[0], wedding_date: fmtDate(f.weddingDate, "d 'de' MMMM yyyy") });
+  await alertStaff("Nueva solicitud de novia", `${client.fullName} · ${fmtDate(f.weddingDate)} · ${f.option === "ana_paula" ? "Ana Paula" : "Equipo"} · ${f.extraSocials} socials.`);
+  return { inquiry: inq, client, updated: !!existing };
+}

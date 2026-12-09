@@ -1,0 +1,158 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { asc } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
+import { requireStaff } from "@/lib/auth/session";
+import { asStaff } from "@/lib/db";
+import { ENTITIES, formatRanges, type EntityKey, type FieldDef } from "@/lib/admin/entities";
+import { PageHeader, Flash, Card, Badge } from "@/components/ui";
+import { SubmitButton } from "@/components/client";
+import { saveEntity, deleteEntity } from "../../actions";
+import { money, centsToInput } from "@/lib/format";
+
+type Row = Record<string, unknown> & { id: string };
+
+export default async function EntityPage({ params, searchParams }: { params: Promise<{ entity: string }>; searchParams: Promise<Record<string, string>> }) {
+  const { entity } = await params;
+  const sp = await searchParams;
+  if (!(entity in ENTITIES)) notFound();
+  const key = entity as EntityKey;
+  const def = ENTITIES[key];
+  const staff = await requireStaff(def.perm);
+  const fields = def.fields as FieldDef[];
+
+  const { rows, refs } = await asStaff(staff.id, async (tx) => {
+    const t = def.table as unknown as PgTable & Record<string, never>;
+    const order = ((def as { orderBy?: string[] }).orderBy ?? []).map((c) => asc(t[c]));
+    const rows = (await tx.select().from(t).orderBy(...order, asc(t["createdAt"]))) as Row[];
+    const refs: Record<string, { id: string; label: string }[]> = {};
+    for (const f of fields.filter((f) => f.type === "ref")) {
+      const rt = ENTITIES[f.ref!.entity as EntityKey].table as unknown as PgTable & Record<string, never>;
+      const rr = (await tx.select().from(rt)) as Row[];
+      refs[f.key] = rr.map((r) => ({ id: r.id, label: String(r[f.ref!.label]) })).sort((a, b) => a.label.localeCompare(b.label));
+    }
+    return { rows, refs };
+  });
+
+  const listFields = fields.filter((f) => f.list);
+  const ret = `/settings/e/${key}`;
+  return (
+    <>
+      <PageHeader title={def.title} subtitle={"description" in def ? def.description : undefined} actions={<Link href="/settings" className="btn">← Ajustes</Link>} />
+      <Flash sp={sp} />
+      <Card title="Agregar" className="mb-4">
+        <EntityForm entity={key} fields={fields} refs={refs} ret={ret} />
+      </Card>
+      <div className="card overflow-x-auto">
+        <table className="table">
+          <thead>
+            <tr>{listFields.map((f) => <th key={f.key}>{f.label}</th>)}<th className="w-24" /></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                {listFields.map((f) => <td key={f.key}>{display(f, r[f.key], refs)}</td>)}
+                <td className="text-right">
+                  <details className="group">
+                    <summary className="btn btn-sm cursor-pointer list-none">Editar</summary>
+                    <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-ink/30 p-6 group-open:flex">
+                      <div className="card w-full max-w-2xl p-5 text-left">
+                        <div className="mb-3 flex items-center justify-between">
+                          <h3 className="text-xl">Editar</h3>
+                          <form action={deleteEntity}>
+                            <input type="hidden" name="_entity" value={key} />
+                            <input type="hidden" name="_id" value={r.id} />
+                            <input type="hidden" name="_return" value={ret} />
+                            <SubmitButton className="btn-danger btn-sm" confirm="¿Borrar este registro?">Borrar</SubmitButton>
+                          </form>
+                        </div>
+                        <EntityForm entity={key} fields={fields} refs={refs} ret={ret} row={r} />
+                        <a href={ret} className="link mt-3 inline-block text-xs">Cerrar</a>
+                      </div>
+                    </div>
+                  </details>
+                </td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={listFields.length + 1} className="text-center text-muted">Sin registros todavía.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function display(f: FieldDef, v: unknown, refs: Record<string, { id: string; label: string }[]>) {
+  if (v === null || v === undefined || v === "") return <span className="text-muted">—</span>;
+  switch (f.type) {
+    case "bool": return v ? <Badge tone="ok">Sí</Badge> : <Badge>No</Badge>;
+    case "money": return money(v as number);
+    case "color": return <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-full" style={{ background: String(v) }} />{String(v)}</span>;
+    case "select": return f.options?.find((o) => o.value === v)?.label ?? String(v);
+    case "multiselect": return (v as string[]).map((x) => f.options?.find((o) => o.value === x)?.label ?? x).join(", ");
+    case "ref": return refs[f.key]?.find((r) => r.id === v)?.label ?? "—";
+    case "ranges": return formatRanges(v);
+    case "time": return String(v).slice(0, 5);
+    case "textarea": return <span className="line-clamp-2 max-w-md">{String(v)}</span>;
+    default: return String(v);
+  }
+}
+
+function EntityForm({ entity, fields, refs, ret, row }: { entity: string; fields: FieldDef[]; refs: Record<string, { id: string; label: string }[]>; ret: string; row?: Row }) {
+  return (
+    <form action={saveEntity} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <input type="hidden" name="_entity" value={entity} />
+      <input type="hidden" name="_return" value={ret} />
+      {row && <input type="hidden" name="_id" value={row.id} />}
+      {fields.map((f) => {
+        const v = row?.[f.key];
+        const wide = f.type === "textarea" ? "sm:col-span-2 lg:col-span-3" : "";
+        return (
+          <label key={f.key} className={`block ${wide}`}>
+            <span className="label">{f.label}{f.required && " *"}</span>
+            {input(f, v, refs, !row)}
+            {f.help && <span className="mt-1 block text-[11px] text-muted">{f.help}</span>}
+          </label>
+        );
+      })}
+      <div className="sm:col-span-2 lg:col-span-3">
+        <SubmitButton className="btn-primary">{row ? "Guardar cambios" : "Agregar"}</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label: string }[]>, isNew: boolean) {
+  const name = f.key;
+  switch (f.type) {
+    case "textarea": return <textarea name={name} defaultValue={(v as string) ?? ""} rows={4} className="input" required={f.required} />;
+    case "int": return <input name={name} type="number" step="1" defaultValue={v === null || v === undefined ? "" : String(v)} className="input" required={f.required} />;
+    case "money": return <input name={name} inputMode="decimal" defaultValue={centsToInput(v as number)} className="input" placeholder="0" />;
+    case "bool": return <input name={name} type="checkbox" defaultChecked={isNew ? f.key === "active" : !!v} className="mt-1 size-4 accent-ink" />;
+    case "time": return <input name={name} type="time" defaultValue={v ? String(v).slice(0, 5) : ""} className="input" />;
+    case "color": return <input name={name} type="color" defaultValue={(v as string) ?? "#a47e5b"} className="h-8 w-16 rounded border border-line" />;
+    case "select": return (
+      <select name={name} defaultValue={(v as string) ?? f.options?.[0]?.value} className="input">
+        {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    );
+    case "multiselect": return (
+      <div className="flex flex-wrap gap-3 pt-1">
+        {f.options?.map((o) => (
+          <label key={o.value} className="flex items-center gap-1.5 text-sm">
+            <input type="checkbox" name={name} value={o.value} defaultChecked={(v as string[] | undefined)?.includes(o.value)} className="accent-ink" />{o.label}
+          </label>
+        ))}
+      </div>
+    );
+    case "ref": return (
+      <select name={name} defaultValue={(v as string) ?? ""} className="input" required={f.required}>
+        {(f.nullable || !f.required) && <option value="">—</option>}
+        {refs[f.key]?.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
+    );
+    case "ranges": return <input name={name} defaultValue={formatRanges(v)} className="input" placeholder="11-01:01-15, 03-15:05-31" />;
+    case "tags": return <input name={name} defaultValue={((v as string[]) ?? []).join(", ")} className="input" placeholder="novia, pagos" />;
+    default: return <input name={name} defaultValue={(v as string) ?? ""} className="input" required={f.required} />;
+  }
+}

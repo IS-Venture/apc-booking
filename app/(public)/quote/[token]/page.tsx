@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { paymentInstallments, quotes } from "@/db/schema";
+import { loadQuote } from "@/lib/bridal/quotes";
+import { getSettings } from "@/lib/settings";
+import { fmtDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
+import { todayLocal } from "@/lib/time";
+import { QuoteView } from "./view";
+
+export const metadata: Metadata = { title: "Tu cotización", robots: { index: false, follow: false } };
+
+export default async function PublicQuote({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  if (!/^[a-f0-9]{32,}$/.test(token)) notFound();
+  const d = await loadQuote(db, { token });
+  if (!d?.inq || d.q.status === "draft") notFound();
+  if (d.q.status === "superseded") {
+    // an old link always opens the newest version the bride has been sent
+    const [latest] = await db.select({ token: quotes.publicToken }).from(quotes)
+      .where(and(eq(quotes.inquiryId, d.q.inquiryId), inArray(quotes.status, ["sent", "accepted", "expired"]))).orderBy(desc(quotes.version)).limit(1);
+    if (latest && latest.token !== token) redirect(`/quote/${latest.token}`);
+  }
+  const s = await getSettings(db);
+  const { q, inq, lines } = d;
+  const expired = q.status === "expired" || (q.status === "sent" && !!q.validUntil && q.validUntil < todayLocal());
+  const [dep] = q.status === "accepted" ? await db.select().from(paymentInstallments).where(and(eq(paymentInstallments.ownerId, q.id), eq(paymentInstallments.kind, "deposit"))) : [];
+  const rule = inq.option === "ana_paula" ? s["payments.deposit_ana_paula"] : s["payments.deposit_team"];
+  return (
+    <div className="space-y-5">
+      <div className="text-center">
+        <p className="text-sm uppercase tracking-widest text-muted">Cotización</p>
+        <h1 className="text-4xl">{d.client?.fullName}</h1>
+        <p className="mt-1 text-muted">{fmtDate(inq.weddingDate, "EEEE d 'de' MMMM yyyy")} · {t("option", inq.option)}{d.dest ? ` · ${d.dest.name}` : inq.destinationOther ? ` · ${inq.destinationOther}` : ""}</p>
+      </div>
+      <QuoteView
+        token={token} currency={q.currency} status={expired ? "expired" : q.status} notes={q.notesEs} terms={q.termsEs}
+        validUntil={q.validUntil ? fmtDate(q.validUntil, "d 'de' MMMM yyyy") : null}
+        lines={lines.map((l) => ({ id: l.id, kind: l.kind, label: l.labelEs, qty: l.qty, unitCents: l.unitCents, optional: l.optional, selected: l.selected }))}
+        deposit={{ type: rule.type, value: rule.value }} balanceMonths={s["payments.balance_months_before"]}
+        payUrl={dep && dep.status !== "paid" ? `/pay/${dep.publicToken}` : null} depositPaid={dep?.status === "paid"}
+      />
+      <p className="text-center text-xs text-muted">Versión {q.version} · {s["studio.legal_name"] || s["studio.name"]}</p>
+      <div className="text-center"><a className="link text-sm" href={`/quote/${token}/pdf`} target="_blank">Descargar PDF</a></div>
+    </div>
+  );
+}

@@ -1,0 +1,173 @@
+/**
+ * Quote engine: builds a draft quote from a bridal inquiry and the pricing
+ * tables. Pure functions; every rule here has a test in tests/unit/pricing.test.ts.
+ *
+ * Line order: package, extra socials, hair, travel, hotel, extras, discounts.
+ */
+import type { LineKind, Option } from "@/db/schema";
+import { timeToMinutes } from "../time";
+
+export type PricingPackage = {
+  option: Option; nameEs: string; basePriceCents: number; includesEs?: string | null;
+  extraSocialPriceCents: number; hairBridePriceCents: number; hairSocialPriceCents: number; currency: string;
+};
+export type PricingDestination = { id: string; name: string; requiresTravel: boolean; needsFlight: boolean };
+export type PricingSeason = { id: string; name: string; ranges: { start: string; end: string }[]; priority: number };
+export type PricingTravelRate = { destinationId: string; option: Option; seasonId: string | null; feeCents: number };
+export type PricingHotelRule = {
+  destinationId: string;
+  nightBeforeIfReadyBefore: string | null;
+  nightAfterMode: "never" | "always" | "if_ready_after";
+  nightAfterIfReadyAfter: string | null;
+  hotelCentsAnaPaula: number; hotelCentsTeam: number;
+};
+export type PricingExtra = {
+  id: string; nameEs: string; option: Option | "any";
+  appliesWhen: "always" | "requires_travel" | "needs_flight" | "has_hotel";
+  pricing: "fixed" | "per_night" | "per_social"; amountCents: number; optional: boolean; active: boolean; sort: number;
+};
+export type PricingInquiry = {
+  option: Option; weddingDate: string; destinationId: string | null; destinationOther?: string | null;
+  readyByTime: string | null; extraSocials: number; hairInterest: "yes" | "unsure" | "no";
+};
+export type PricingSettings = { hairIncludesSocials: boolean };
+
+export type DraftLine = {
+  kind: LineKind; labelEs: string; qty: number; unitCents: number;
+  optional: boolean; selected: boolean; sourceRuleId: string | null;
+};
+export type QuoteFlag = "travel_manual" | "ready_time_unknown" | "no_package";
+
+export type QuoteDraft = { lines: DraftLine[]; flags: QuoteFlag[]; nights: { before: boolean; after: boolean }; seasonId: string | null };
+
+const KIND_ORDER: LineKind[] = ["package", "socials", "hair", "travel", "hotel", "extra", "discount", "other"];
+
+/** 'MM-DD' ranges, may wrap the year end (e.g. 12-01 → 01-15). */
+export function seasonForDate(date: string, seasons: PricingSeason[]): PricingSeason | null {
+  const md = date.slice(5);
+  const hits = seasons.filter((s) =>
+    s.ranges.some((r) => (r.start <= r.end ? md >= r.start && md <= r.end : md >= r.start || md <= r.end)),
+  );
+  return hits.sort((a, b) => b.priority - a.priority)[0] ?? null;
+}
+
+export function hotelNights(rule: PricingHotelRule | null, readyBy: string | null): { before: boolean; after: boolean; unknownReady: boolean } {
+  if (!rule) return { before: false, after: false, unknownReady: false };
+  let unknownReady = false;
+  let before = false;
+  if (rule.nightBeforeIfReadyBefore) {
+    if (!readyBy) unknownReady = true;
+    else before = timeToMinutes(readyBy) < timeToMinutes(rule.nightBeforeIfReadyBefore);
+  }
+  let after = false;
+  if (rule.nightAfterMode === "always") after = true;
+  if (rule.nightAfterMode === "if_ready_after" && rule.nightAfterIfReadyAfter) {
+    if (!readyBy) unknownReady = true;
+    else after = timeToMinutes(readyBy) > timeToMinutes(rule.nightAfterIfReadyAfter);
+  }
+  return { before, after, unknownReady };
+}
+
+export function buildQuoteDraft(p: {
+  inquiry: PricingInquiry;
+  pkg: PricingPackage | null;
+  destination: PricingDestination | null;
+  seasons: PricingSeason[];
+  travelRates: PricingTravelRate[];
+  hotelRule: PricingHotelRule | null;
+  extras: PricingExtra[];
+  settings: PricingSettings;
+}): QuoteDraft {
+  const { inquiry: q, pkg, destination: dest } = p;
+  const lines: DraftLine[] = [];
+  const flags: QuoteFlag[] = [];
+  const add = (l: Omit<DraftLine, "optional" | "selected" | "sourceRuleId"> & Partial<DraftLine>) =>
+    lines.push({ optional: false, selected: true, sourceRuleId: null, ...l });
+
+  if (!pkg) flags.push("no_package");
+  else {
+    add({ kind: "package", labelEs: pkg.nameEs, qty: 1, unitCents: pkg.basePriceCents, sourceRuleId: `package:${pkg.option}` });
+    if (q.extraSocials > 0) {
+      add({ kind: "socials", labelEs: "Maquillaje social adicional", qty: q.extraSocials, unitCents: pkg.extraSocialPriceCents, sourceRuleId: `package:${pkg.option}:socials` });
+    }
+    if (q.hairInterest !== "no") {
+      const optional = q.hairInterest === "unsure";
+      add({ kind: "hair", labelEs: "Peinado novia", qty: 1, unitCents: pkg.hairBridePriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_bride` });
+      if (p.settings.hairIncludesSocials && q.extraSocials > 0) {
+        add({ kind: "hair", labelEs: "Peinado social", qty: q.extraSocials, unitCents: pkg.hairSocialPriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_social` });
+      }
+    }
+  }
+
+  const season = seasonForDate(q.weddingDate, p.seasons);
+  let nights = { before: false, after: false };
+
+  if (!dest) {
+    if (q.destinationOther) {
+      flags.push("travel_manual");
+      add({ kind: "travel", labelEs: `Traslado a ${q.destinationOther} (por cotizar)`, qty: 1, unitCents: 0, sourceRuleId: "travel:manual" });
+    }
+  } else {
+    if (dest.requiresTravel) {
+      const rate =
+        p.travelRates.find((r) => r.destinationId === dest.id && r.option === q.option && season && r.seasonId === season.id) ??
+        p.travelRates.find((r) => r.destinationId === dest.id && r.option === q.option && r.seasonId === null);
+      if (rate) add({ kind: "travel", labelEs: `Traslado a ${dest.name}`, qty: 1, unitCents: rate.feeCents, sourceRuleId: `travel:${dest.id}:${q.option}:${rate.seasonId ?? "any"}` });
+      else {
+        flags.push("travel_manual");
+        add({ kind: "travel", labelEs: `Traslado a ${dest.name} (por cotizar)`, qty: 1, unitCents: 0, sourceRuleId: "travel:manual" });
+      }
+    }
+    const h = hotelNights(p.hotelRule, q.readyByTime);
+    if (h.unknownReady) flags.push("ready_time_unknown");
+    nights = { before: h.before, after: h.after };
+    const n = Number(h.before) + Number(h.after);
+    if (n > 0 && p.hotelRule) {
+      const rate = q.option === "ana_paula" ? p.hotelRule.hotelCentsAnaPaula : p.hotelRule.hotelCentsTeam;
+      const which = h.before && h.after ? "noche previa y posterior" : h.before ? "noche previa" : "noche posterior";
+      add({ kind: "hotel", labelEs: `Hospedaje (${which})`, qty: n, unitCents: rate, sourceRuleId: `hotel:${dest.id}` });
+    }
+  }
+
+  const nightCount = Number(nights.before) + Number(nights.after);
+  for (const x of [...p.extras].filter((e) => e.active).sort((a, b) => a.sort - b.sort)) {
+    if (x.option !== "any" && x.option !== q.option) continue;
+    const applies =
+      x.appliesWhen === "always" ||
+      (x.appliesWhen === "requires_travel" && !!dest?.requiresTravel) ||
+      (x.appliesWhen === "needs_flight" && !!dest?.needsFlight) ||
+      (x.appliesWhen === "has_hotel" && nightCount > 0);
+    if (!applies) continue;
+    const qty = x.pricing === "fixed" ? 1 : x.pricing === "per_night" ? nightCount : q.extraSocials;
+    if (qty <= 0) continue;
+    add({ kind: "extra", labelEs: x.nameEs, qty, unitCents: x.amountCents, optional: x.optional, selected: !x.optional, sourceRuleId: `extra:${x.id}` });
+  }
+
+  return { lines: sortLines(lines), flags, nights, seasonId: season?.id ?? null };
+}
+
+export function sortLines<T extends { kind: LineKind }>(lines: T[]): T[] {
+  return lines
+    .map((l, i) => ({ l, i }))
+    .sort((a, b) => KIND_ORDER.indexOf(a.l.kind) - KIND_ORDER.indexOf(b.l.kind) || a.i - b.i)
+    .map((x) => x.l);
+}
+
+export type TotalLine = { kind: LineKind; qty: number; unitCents: number; optional: boolean; selected: boolean };
+
+/** A line counts when it is not optional, or optional and selected. Discounts carry negative unit prices. */
+export function lineCounts(l: TotalLine): boolean {
+  return !l.optional || l.selected;
+}
+
+export function quoteTotals(lines: TotalLine[]): { subtotalCents: number; discountCents: number; totalCents: number } {
+  let subtotal = 0;
+  let discount = 0;
+  for (const l of lines) {
+    if (!lineCounts(l)) continue;
+    const amount = l.qty * l.unitCents;
+    if (l.kind === "discount") discount += Math.abs(amount);
+    else subtotal += amount;
+  }
+  return { subtotalCents: subtotal, discountCents: discount, totalCents: Math.max(0, subtotal - discount) };
+}

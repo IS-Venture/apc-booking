@@ -1,0 +1,144 @@
+import { describe, it, expect } from "vitest";
+import { buildQuoteDraft, hotelNights, quoteTotals, seasonForDate, sortLines, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage } from "@/lib/pricing/quote";
+
+const pkgAP: PricingPackage = { option: "ana_paula", nameEs: "Paquete Ana Paula", basePriceCents: 2_000_000, extraSocialPriceCents: 250_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 150_000, currency: "MXN" };
+const pkgTeam: PricingPackage = { ...pkgAP, option: "team", nameEs: "Paquete Equipo", basePriceCents: 1_000_000, extraSocialPriceCents: 150_000 };
+const gdl = { id: "gdl", name: "Guadalajara", requiresTravel: false, needsFlight: false };
+const tequila = { id: "teq", name: "Tequila", requiresTravel: true, needsFlight: false };
+const merida = { id: "mid", name: "Mérida", requiresTravel: true, needsFlight: true };
+const high = { id: "high", name: "Alta", ranges: [{ start: "11-15", end: "01-15" }, { start: "04-01", end: "05-31" }], priority: 10 };
+const low = { id: "low", name: "Baja", ranges: [{ start: "01-01", end: "12-31" }], priority: 0 };
+const rates = [
+  { destinationId: "teq", option: "team" as const, seasonId: null, feeCents: 300_000 },
+  { destinationId: "teq", option: "ana_paula" as const, seasonId: null, feeCents: 500_000 },
+  { destinationId: "mid", option: "ana_paula" as const, seasonId: "high", feeCents: 1_500_000 },
+  { destinationId: "mid", option: "ana_paula" as const, seasonId: "low", feeCents: 1_200_000 },
+];
+const hotelMid: PricingHotelRule = { destinationId: "mid", nightBeforeIfReadyBefore: "11:00", nightAfterMode: "if_ready_after", nightAfterIfReadyAfter: "15:00", hotelCentsAnaPaula: 400_000, hotelCentsTeam: 250_000 };
+const extras: PricingExtra[] = [
+  { id: "jose", nameEs: "Viáticos asistente José", option: "ana_paula", appliesWhen: "requires_travel", pricing: "fixed", amountCents: 350_000, optional: false, active: true, sort: 1 },
+  { id: "bag", nameEs: "Maleta documentada", option: "ana_paula", appliesWhen: "needs_flight", pricing: "fixed", amountCents: 80_000, optional: false, active: true, sort: 2 },
+  { id: "meals", nameEs: "Alimentos", option: "ana_paula", appliesWhen: "has_hotel", pricing: "per_night", amountCents: 60_000, optional: false, active: true, sort: 3 },
+  { id: "off", nameEs: "Inactivo", option: "any", appliesWhen: "always", pricing: "fixed", amountCents: 1, optional: false, active: false, sort: 4 },
+];
+const inq = (o: Partial<PricingInquiry> = {}): PricingInquiry => ({ option: "ana_paula", weddingDate: "2027-05-15", destinationId: "gdl", readyByTime: "14:00", extraSocials: 0, hairInterest: "no", ...o });
+const settings = { hairIncludesSocials: false };
+const build = (o: Partial<PricingInquiry>, dest = gdl as typeof gdl | null, hotel: PricingHotelRule | null = null, pkg: PricingPackage | null = pkgAP) =>
+  buildQuoteDraft({ inquiry: inq(o), pkg, destination: dest, seasons: [high, low], travelRates: rates, hotelRule: hotel, extras, settings });
+
+describe("rule 1: fixed line order", () => {
+  it("package, socials, hair, travel, hotel, extras, discount", () => {
+    const d = build({ destinationId: "mid", readyByTime: "09:00", extraSocials: 2, hairInterest: "yes", option: "ana_paula" }, merida, hotelMid);
+    expect(d.lines.map((l) => l.kind)).toEqual(["package", "socials", "hair", "travel", "hotel", "extra", "extra", "extra"]);
+    expect(sortLines([{ kind: "discount" }, { kind: "package" }, { kind: "extra" }] as { kind: "discount" | "package" | "extra" }[]).map((l) => l.kind)).toEqual(["package", "extra", "discount"]);
+  });
+});
+
+describe("package and socials", () => {
+  it("uses the package for the chosen option", () => {
+    expect(build({ option: "team" }, gdl, null, pkgTeam).lines[0]).toMatchObject({ kind: "package", unitCents: 1_000_000, qty: 1 });
+  });
+  it("adds extra socials at the package price", () => {
+    expect(build({ extraSocials: 3 }).lines[1]).toMatchObject({ kind: "socials", qty: 3, unitCents: 250_000 });
+  });
+  it("flags a missing package", () => {
+    expect(build({}, gdl, null, null).flags).toContain("no_package");
+  });
+});
+
+describe("rule 5: hair", () => {
+  it("yes → included", () => {
+    expect(build({ hairInterest: "yes" }).lines.find((l) => l.kind === "hair")).toMatchObject({ optional: false, selected: true, unitCents: 300_000 });
+  });
+  it("not sure → optional line the bride can toggle", () => {
+    expect(build({ hairInterest: "unsure" }).lines.find((l) => l.kind === "hair")).toMatchObject({ optional: true, selected: false });
+  });
+  it("no → no hair line", () => {
+    expect(build({ hairInterest: "no" }).lines.some((l) => l.kind === "hair")).toBe(false);
+  });
+  it("hair for socials when the setting is on", () => {
+    const d = buildQuoteDraft({ inquiry: inq({ hairInterest: "yes", extraSocials: 2 }), pkg: pkgAP, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { hairIncludesSocials: true } });
+    expect(d.lines.filter((l) => l.kind === "hair").map((l) => [l.qty, l.unitCents])).toEqual([[1, 300_000], [2, 150_000]]);
+  });
+});
+
+describe("rule 2: travel fee", () => {
+  it("no travel line for the home city", () => {
+    expect(build({}).lines.some((l) => l.kind === "travel")).toBe(false);
+  });
+  it("destination × option (any season)", () => {
+    expect(build({ destinationId: "teq", option: "team" }, tequila, null, pkgTeam).lines.find((l) => l.kind === "travel")).toMatchObject({ unitCents: 300_000 });
+  });
+  it("season-specific rate wins over the any-season rate", () => {
+    expect(build({ destinationId: "mid", weddingDate: "2027-12-20" }, merida).lines.find((l) => l.kind === "travel")?.unitCents).toBe(1_500_000);
+    expect(build({ destinationId: "mid", weddingDate: "2027-08-20" }, merida).lines.find((l) => l.kind === "travel")?.unitCents).toBe(1_200_000);
+  });
+  it("unknown destination → flagged to price manually", () => {
+    const d = build({ destinationId: null, destinationOther: "Tulum" }, null);
+    expect(d.flags).toContain("travel_manual");
+    expect(d.lines.find((l) => l.kind === "travel")).toMatchObject({ unitCents: 0, labelEs: "Traslado a Tulum (por cotizar)" });
+  });
+  it("known destination without a rate → flagged", () => {
+    expect(build({ destinationId: "mid", option: "team" }, merida, null, pkgTeam).flags).toContain("travel_manual");
+  });
+});
+
+describe("rule 3: hotel nights", () => {
+  it("night before when ready earlier than the threshold", () => {
+    expect(hotelNights(hotelMid, "09:00")).toMatchObject({ before: true, after: false });
+    expect(hotelNights(hotelMid, "12:00")).toMatchObject({ before: false, after: false });
+  });
+  it("night after when ready later than the threshold", () => {
+    expect(hotelNights(hotelMid, "17:00")).toMatchObject({ before: false, after: true });
+  });
+  it("always / never modes", () => {
+    expect(hotelNights({ ...hotelMid, nightBeforeIfReadyBefore: null, nightAfterMode: "always" }, "12:00")).toMatchObject({ before: false, after: true });
+    expect(hotelNights(null, "05:00")).toMatchObject({ before: false, after: false });
+  });
+  it("unknown ready time is flagged", () => {
+    expect(build({ destinationId: "mid", readyByTime: null }, merida, hotelMid).flags).toContain("ready_time_unknown");
+  });
+  it("hotel line uses the option's nightly rate × nights", () => {
+    const d = build({ destinationId: "mid", readyByTime: "08:00" }, merida, { ...hotelMid, nightAfterMode: "always" });
+    expect(d.lines.find((l) => l.kind === "hotel")).toMatchObject({ qty: 2, unitCents: 400_000 });
+    expect(d.nights).toEqual({ before: true, after: true });
+  });
+});
+
+describe("rule 4: Ana Paula extras", () => {
+  it("added only for Ana Paula when the destination needs travel", () => {
+    const ap = build({ destinationId: "teq" }, tequila);
+    expect(ap.lines.filter((l) => l.kind === "extra").map((l) => l.labelEs)).toEqual(["Viáticos asistente José"]);
+    const team = build({ destinationId: "teq", option: "team" }, tequila, null, pkgTeam);
+    expect(team.lines.some((l) => l.kind === "extra")).toBe(false);
+    expect(build({}).lines.some((l) => l.kind === "extra")).toBe(false);
+  });
+  it("flight extras and per-night extras", () => {
+    const d = build({ destinationId: "mid", readyByTime: "09:00" }, merida, hotelMid);
+    expect(d.lines.filter((l) => l.kind === "extra").map((l) => [l.labelEs, l.qty])).toEqual([
+      ["Viáticos asistente José", 1],
+      ["Maleta documentada", 1],
+      ["Alimentos", 1],
+    ]);
+  });
+});
+
+describe("seasons", () => {
+  it("handles ranges that wrap the year end and priority", () => {
+    expect(seasonForDate("2027-01-10", [high, low])?.id).toBe("high");
+    expect(seasonForDate("2027-02-10", [high, low])?.id).toBe("low");
+    expect(seasonForDate("2027-02-10", [high])).toBeNull();
+  });
+});
+
+describe("totals", () => {
+  it("optional lines count only when selected; discounts subtract", () => {
+    const t = quoteTotals([
+      { kind: "package", qty: 1, unitCents: 1000, optional: false, selected: true },
+      { kind: "hair", qty: 1, unitCents: 300, optional: true, selected: false },
+      { kind: "hair", qty: 2, unitCents: 100, optional: true, selected: true },
+      { kind: "discount", qty: 1, unitCents: -150, optional: false, selected: true },
+    ]);
+    expect(t).toEqual({ subtotalCents: 1200, discountCents: 150, totalCents: 1050 });
+  });
+});
