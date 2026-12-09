@@ -1,7 +1,9 @@
 "use server";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { submitInquiry } from "@/lib/bridal/inquiry";
+import { submitInquiry, InquiryArtistError } from "@/lib/bridal/inquiry";
+import { extraSocialsAllowed } from "@/lib/availability/bridal";
+import { socialRule } from "@/lib/bridal/service";
 import { normalizeEmail, normalizePhone } from "@/lib/clients/normalize";
 import { todayLocal } from "@/lib/time";
 import { getSettings } from "@/lib/settings";
@@ -25,16 +27,19 @@ export async function submitBridalForm(_prev: FormState, fd: FormData): Promise<
   if (!normalizePhone(g("phone"))) return { error: e.phone };
   if (g("email") ? !normalizeEmail(g("email")) : s["notifications.email_enabled"]) return { error: e.emailQuote };
   if (g("privacy") !== "on") return { error: e.privacy };
-  const option = g("option") === "ana_paula" ? "ana_paula" : "team";
+  const artist = g("artist");
+  if (!/^[0-9a-f-]{36}$/.test(artist) && !(artist === "any" && s["bridal.offer_any_artist"])) return { error: e.chooseArtist };
   const socials = Math.min(s["bridal.max_extra_socials"], Math.max(0, Math.round(Number(g("extraSocials")) || 0)));
+  if (!extraSocialsAllowed(socials, socialRule(s))) return { error: e.socialsRule };
   try {
     await db.transaction((tx) => submitInquiry(tx, {
-      fullName: g("fullName"), phone: g("phone"), instagram: g("instagram"), email: g("email"), weddingDate: date, option,
+      fullName: g("fullName"), phone: g("phone"), instagram: g("instagram"), email: g("email"), weddingDate: date, artistId: artist === "any" ? null : artist,
       destinationId: /^[0-9a-f-]{36}$/.test(g("destinationId")) ? g("destinationId") : null, destinationOther: g("destinationOther"), venue: g("venue"),
       readyByTime: /^\d{2}:\d{2}$/.test(g("readyByTime")) ? g("readyByTime") : null, extraSocials: socials,
       hairInterest: (["yes", "unsure", "no"].includes(g("hairInterest")) ? g("hairInterest") : "no") as "yes", howFound: g("howFound"), notes: g("notes"), language,
     }));
   } catch (err) {
+    if (err instanceof InquiryArtistError) return { error: e.chooseArtist };
     console.error("bridal form failed", (err as Error).message);
     return { error: e.inquiryFailed };
   }

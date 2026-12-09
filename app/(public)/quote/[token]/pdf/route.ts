@@ -25,7 +25,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
       reference: `APC-${d.inq.weddingDate.slice(0, 4)}-${d.inq.id.slice(0, 4).toUpperCase()}`,
       quoteDate: d.q.sentAt ?? d.q.createdAt, version: d.q.version, statusLabel: d.q.status === "sent" ? null : t("quoteStatus", d.q.status, lang),
       client: d.client?.fullName ?? "", phone: d.client?.phoneE164 ?? null, venue: d.inq.venue, city: d.dest?.name ?? d.inq.destinationOther,
-      weddingDate: d.inq.weddingDate, artists: t("option", d.inq.option, lang),
+      weddingDate: d.inq.weddingDate, artists: d.artist?.name ?? t("option", d.inq.option, lang),
       currency: d.q.currency, lines: d.lines,
       deposit: d.inq.option === "ana_paula" ? s["payments.deposit_ana_paula"] : s["payments.deposit_team"], balanceMonths: s["payments.balance_months_before"],
       validUntil: d.q.validUntil, notes: d.q.notesEs, terms: d.q.termsEs, locale: lang,

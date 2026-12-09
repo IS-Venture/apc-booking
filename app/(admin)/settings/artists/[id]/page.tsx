@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, gte } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
-import { artistCommissions, artists, servicePrices, services, timeOff, workingHours } from "@/db/schema";
+import { artistBridal, artistCommissions, artists, packages, servicePrices, services, timeOff, workingHours } from "@/db/schema";
 import { PageHeader, Flash, Card, Badge, Field } from "@/components/ui";
 import { SubmitButton, CopyButton } from "@/components/client";
-import { saveHours, deleteTimeOff, saveArtistPrices, saveArtistPhotoAction } from "../../actions";
+import { saveHours, deleteTimeOff, saveArtistPrices, saveArtistPhotoAction, saveArtistBridal } from "../../actions";
+import { tierFor } from "@/lib/pricing/quote";
 import { servicePrice } from "@/lib/pricing/service-price";
 import { artistPhotoUrl } from "@/lib/booking";
 import { money } from "@/lib/format";
@@ -38,10 +39,12 @@ export default async function ArtistSettings({ params, searchParams }: { params:
     const [rate] = can(staff.role, "payouts") ? await tx.select().from(artistCommissions).where(eq(artistCommissions.artistId, id)) : [];
     const svcs = (await tx.select().from(services).where(eq(services.active, true)).orderBy(asc(services.sort), asc(services.nameEs))).filter((x) => a.skills.includes(x.skillRequired));
     const prices = await tx.select().from(servicePrices);
-    return { a, hours, off, rate, svcs, prices };
+    const [bridal] = await tx.select().from(artistBridal).where(eq(artistBridal.artistId, id));
+    const [pkg] = await tx.select().from(packages).where(and(eq(packages.option, tierFor(a.level)), eq(packages.active, true))).limit(1);
+    return { a, hours, off, rate, svcs, prices, bridal, pkg };
   });
   if (!data) notFound();
-  const { a, hours, off, rate, svcs, prices } = data;
+  const { a, hours, off, rate, svcs, prices, bridal, pkg } = data;
   const photo = artistPhotoUrl(a);
   const feed = appUrl(`/api/ical/${a.icalToken}.ics`);
   const ret = `/settings/artists/${id}`;
@@ -93,6 +96,27 @@ export default async function ArtistSettings({ params, searchParams }: { params:
         </Card>
         </div>
         <div className="space-y-4">
+          {a.skills.includes("makeup") && (
+            <Card title="Novias" id="novias">
+              <form action={saveArtistBridal} className="space-y-3">
+                <input type="hidden" name="artistId" value={id} />
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="offered" defaultChecked={bridal?.offered ?? false} className="size-4 accent-ink" /> <T>Se ofrece a las novias (con su foto y precio en el formulario)</T></label>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="Precio novia" hint={pkg ? tr("Vacío = {amount}", { amount: money(pkg.basePriceCents, pkg.currency) }) : undefined}>
+                    <input name="priceCents" inputMode="decimal" defaultValue={bridal?.priceCents != null ? String(bridal.priceCents / 100) : ""} placeholder={pkg ? String(pkg.basePriceCents / 100) : ""} className="input" />
+                  </Field>
+                  <Field label="Socials incluidos" hint={pkg ? tr("Vacío = {n}", { n: pkg.includedSocials }) : undefined}>
+                    <input name="includedSocials" type="number" min={0} step={1} defaultValue={bridal?.includedSocials ?? ""} placeholder={pkg ? String(pkg.includedSocials) : ""} className="input" />
+                  </Field>
+                  <Field label="Precio por social adicional" hint={pkg ? tr("Vacío = {amount}", { amount: money(pkg.extraSocialPriceCents, pkg.currency) }) : undefined}>
+                    <input name="socialPriceCents" inputMode="decimal" defaultValue={bridal?.socialPriceCents != null ? String(bridal.socialPriceCents / 100) : ""} placeholder={pkg ? String(pkg.extraSocialPriceCents / 100) : ""} className="input" />
+                  </Field>
+                </div>
+                <p className="text-xs text-muted"><T>Vacío = el precio del paquete de su nivel (Ajustes → Paquetes de novia). Los socials que pase de lo incluido los hacen artistas adicionales que asignas en la página de la novia.</T></p>
+                <SubmitButton className="btn-primary">Guardar</SubmitButton>
+              </form>
+            </Card>
+          )}
           <Card title="Ausencias y bloqueos">
             <TimeOffForm artistId={id} ret={ret} />
             <ul className="mt-4 divide-y divide-line">

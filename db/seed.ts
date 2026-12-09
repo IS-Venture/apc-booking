@@ -55,13 +55,6 @@ async function main() {
   for (const [key, t] of Object.entries(TEMPLATES_EN)) {
     await db.execute(sql`update message_templates set subject_en = coalesce(subject_en, ${t.subjectEn ?? null}), body_en = ${t.bodyEn} where key = ${key} and body_en is null`);
   }
-  // staffing rules have no natural key: only add the defaults to an empty table, so re-running the seed is safe
-  if (!(await db.select({ id: s.staffingRules.id }).from(s.staffingRules).limit(1)).length) await db.insert(s.staffingRules).values([
-    { socialsFrom: 0, socialsTo: 3, makeupArtistsNeeded: 1 },
-    { socialsFrom: 4, socialsTo: 7, makeupArtistsNeeded: 2 },
-    { socialsFrom: 8, socialsTo: 12, makeupArtistsNeeded: 3 },
-    { socialsFrom: 13, socialsTo: null, makeupArtistsNeeded: 4 },
-  ]);
 
   if (production) {
     const email = process.env.OWNER_EMAIL;
@@ -123,8 +116,16 @@ async function main() {
 
   // ── pricing tables (EXAMPLE prices: replace in Ajustes) ──
   await db.insert(s.packages).values([
-    { option: "ana_paula", nameEs: "Novia con Ana Paula", nameEn: "Bride with Ana Paula", includesEn: "Bridal makeup by Ana Paula, trial, lashes and touch-up.", basePriceCents: 4_500_000, includesEs: "Maquillaje de novia por Ana Paula, prueba previa, pestañas y retoque.", extraSocialPriceCents: 250_000, hairBridePriceCents: 350_000, hairSocialPriceCents: 150_000, brideDurationMin: 120, socialDurationMin: 45 },
-    { option: "team", nameEs: "Novia con el equipo APC", nameEn: "Bride with the APC team", includesEn: "Bridal makeup by a senior team artist, trial and lashes.", basePriceCents: 1_800_000, includesEs: "Maquillaje de novia por artista senior del equipo, prueba previa y pestañas.", extraSocialPriceCents: 180_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 120_000, brideDurationMin: 120, socialDurationMin: 45 },
+    { option: "ana_paula", nameEs: "Maquillaje de novia", nameEn: "Bridal makeup", includesEn: "Bridal makeup by Ana Paula, trial, lashes and touch-up.", basePriceCents: 4_500_000, includesEs: "Maquillaje de novia por Ana Paula, prueba previa, pestañas y retoque.", extraSocialPriceCents: 250_000, hairBridePriceCents: 350_000, hairSocialPriceCents: 150_000, brideDurationMin: 120, socialDurationMin: 45 },
+    { option: "team", nameEs: "Maquillaje de novia", nameEn: "Bridal makeup", includesEn: "Bridal makeup, trial and lashes.", basePriceCents: 1_800_000, includesEs: "Maquillaje de novia, prueba previa y pestañas.", extraSocialPriceCents: 180_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 120_000, brideDurationMin: 120, socialDurationMin: 45 },
+  ]);
+  // who brides can choose on /novias and her own price (empty = her level's package); EXAMPLE prices
+  await db.insert(s.artistBridal).values([
+    { artistId: A["Ana Paula"].id, offered: true },
+    { artistId: A["Carla"].id, offered: true, priceCents: 2_200_000, includedSocials: 2, socialPriceCents: 200_000 },
+    { artistId: A["Daniela"].id, offered: true },
+    { artistId: A["Fernanda"].id, offered: true, priceCents: 1_500_000 },
+    { artistId: A["Gabriela"].id, offered: false }, // does additional socials only
   ]);
   const dest = await db.insert(s.destinations).values([
     { name: "Guadalajara", zone: "Local", sort: 1 },
@@ -209,8 +210,10 @@ async function main() {
 
   const year = Number(today.slice(0, 4)) + 1;
   await db.insert(s.bridalInquiries).values(([
-    { clientId: clientRows[1].id, weddingDate: `${year}-11-14`, option: "ana_paula", destinationId: D["Tequila"].id, readyByTime: "15:00", extraSocials: 4, hairInterest: "unsure", howFound: "Instagram", stage: "new_inquiry", sourceConversationId: convs[0].id },
-    { clientId: clientRows[2].id, weddingDate: `${year}-04-24`, option: "team", destinationId: D["Guadalajara"].id, readyByTime: "17:00", extraSocials: 2, hairInterest: "yes", howFound: "Recomendación", stage: "new_inquiry" },
+    // asked for Ana Paula, with 5 additional socials: staff still pick the artist for the socials
+    { clientId: clientRows[1].id, weddingDate: `${year}-11-14`, option: "ana_paula", artistId: A["Ana Paula"].id, requestedArtistId: A["Ana Paula"].id, destinationId: D["Tequila"].id, readyByTime: "15:00", extraSocials: 5, hairInterest: "unsure", howFound: "Instagram", stage: "new_inquiry", sourceConversationId: convs[0].id },
+    // "any artist of the team": staff pick her artist before the quote
+    { clientId: clientRows[2].id, weddingDate: `${year}-04-24`, option: "team", destinationId: D["Guadalajara"].id, readyByTime: "17:00", extraSocials: 0, hairInterest: "yes", howFound: "Recomendación", stage: "new_inquiry" },
   ] satisfies (typeof s.bridalInquiries.$inferInsert)[]));
 
   console.log("demo seed done. Staff logins (dev): ines@example.com (owner), asistente@example.com (admin), camila@example.com (quoter), carla@example.com (artist)");

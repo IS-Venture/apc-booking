@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
-import { bridalInquiries, clients, destinations, type Stage } from "@/db/schema";
+import { artists, bridalInquiries, clients, destinations, type Stage } from "@/db/schema";
 import { PageHeader, Flash, Badge, Tabs, Empty } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { createInquiryManual } from "./actions";
@@ -21,14 +21,17 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const view = sp.view === "closed" ? "closed" : sp.view === "dates" ? "dates" : "board";
   const stages = view === "closed" ? CLOSED : ACTIVE;
-  const { rows, dests } = await asStaff(staff.id, async (tx) => ({
+  const artistFilter = sp.artist === "none" ? "none" : /^[0-9a-f-]{36}$/.test(sp.artist ?? "") ? sp.artist : "";
+  const { rows, dests, artistList } = await asStaff(staff.id, async (tx) => ({
+    artistList: await tx.select({ id: artists.id, name: artists.name }).from(artists).where(eq(artists.active, true)).orderBy(asc(artists.sort), asc(artists.name)),
     dests: await tx.select({ id: destinations.id, name: destinations.name }).from(destinations).where(eq(destinations.active, true)).orderBy(asc(destinations.sort)),
-    rows: await tx.select({ i: bridalInquiries, name: clients.fullName, dest: destinations.name }).from(bridalInquiries)
+    rows: await tx.select({ i: bridalInquiries, name: clients.fullName, dest: destinations.name, artist: artists.name }).from(bridalInquiries)
       .innerJoin(clients, eq(clients.id, bridalInquiries.clientId)).leftJoin(destinations, eq(destinations.id, bridalInquiries.destinationId))
+      .leftJoin(artists, eq(artists.id, bridalInquiries.artistId))
       .where(and(
         view === "dates" ? inArray(bridalInquiries.stage, [...ACTIVE]) : inArray(bridalInquiries.stage, stages),
         sp.from ? gte(bridalInquiries.weddingDate, sp.from) : undefined, sp.to ? lte(bridalInquiries.weddingDate, sp.to) : undefined,
-        sp.option ? eq(bridalInquiries.option, sp.option as "team") : undefined,
+        artistFilter === "none" ? isNull(bridalInquiries.artistId) : artistFilter ? eq(bridalInquiries.artistId, artistFilter) : undefined,
       ))
       .orderBy(asc(bridalInquiries.weddingDate)).limit(500),
   }));
@@ -46,7 +49,7 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
         <input type="hidden" name="view" value={view} />
         <label><span className="label"><T>Desde</T></span><input type="date" name="from" defaultValue={sp.from} className="input" /></label>
         <label><span className="label"><T>Hasta</T></span><input type="date" name="to" defaultValue={sp.to} className="input" /></label>
-        <label><span className="label"><T>Paquete</T></span><select name="option" defaultValue={sp.option ?? ""} className="input"><Opt value="">Todos</Opt><Opt value="ana_paula">Ana Paula</Opt><Opt value="team">Equipo</Opt></select></label>
+        <label><span className="label"><T>Artista</T></span><select name="artist" defaultValue={artistFilter} className="input"><Opt value="">Todas</Opt><Opt value="none">Por asignar</Opt>{artistList.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         <button className="btn"><T>Filtrar</T></button>
       </form>
         <details className="relative ml-auto">
@@ -57,9 +60,9 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
             <input name="instagram" placeholder="@instagram" className="input" />
             <input name="email" type="email" placeholder={tr("Correo")} className="input" />
             <input type="date" name="weddingDate" required className="input" />
-            <select name="option" className="input"><Opt value="team">Equipo APC</Opt><Opt value="ana_paula">Ana Paula</Opt></select>
+            <select name="artistId" className="input" aria-label={tr("Artista")}><Opt value="">Cualquier artista (por asignar)</Opt>{artistList.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
             <select name="destinationId" className="input"><Opt value="">Destino…</Opt>{dests.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-            <input name="extraSocials" type="number" min={0} placeholder={tr("Socials extra")} className="input" />
+            <input name="extraSocials" type="number" min={0} placeholder={tr("Socials adicionales")} className="input" />
             <SubmitButton className="btn-primary"><T>Crear</T></SubmitButton>
           </form>
         </details>
@@ -72,7 +75,7 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
                 <div className="w-48 font-medium">{fd(date, "EEE d MMM yyyy")}</div>
                 <Badge tone={list.length > 1 ? "warn" : "neutral"}>{list.length} {list.length === 1 ? <T>interesada</T> : <T>interesadas</T>}</Badge>
                 <div className="flex flex-1 flex-wrap gap-2">
-                  {list.map(({ i, name }) => <Link key={i.id} href={`/brides/${i.id}`} className="badge border-line hover:bg-sand">{name} · {te("option", i.option)} · {te("stage", i.stage)}</Link>)}
+                  {list.map(({ i, name, artist }) => <Link key={i.id} href={`/brides/${i.id}`} className="badge border-line hover:bg-sand">{name} · {artist ?? tr("por asignar")} · {te("stage", i.stage)}</Link>)}
                 </div>
                 <Link className="link text-xs" href={`/calendar?date=${date}&bridal=1`}><T>calendario</T></Link>
               </div>
@@ -87,13 +90,13 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
               <div key={st} className="w-64 shrink-0">
                 <div className="mb-2 flex items-center justify-between text-sm font-semibold"><span>{te("stage", st)}</span><span className="text-muted">{list.length}</span></div>
                 <div className="space-y-2">
-                  {list.map(({ i, name, dest }) => {
+                  {list.map(({ i, name, dest, artist }) => {
                     const sameDay = (byDate.get(i.weddingDate)?.length ?? 0) > 1;
                     const overdue = i.nextActionAt && +i.nextActionAt < Date.now();
                     return (
                       <Link key={i.id} href={`/brides/${i.id}`} className="card block p-3 text-sm hover:border-ink/30">
                         <div className="font-medium">{name}</div>
-                        <div className="text-muted">{fd(i.weddingDate, "d MMM yyyy")} · {te("option", i.option)}</div>
+                        <div className="text-muted">{fd(i.weddingDate, "d MMM yyyy")} · {artist ?? <span className="text-warn"><T>artista por asignar</T></span>}</div>
                         <div className="text-xs text-muted">{dest ?? i.destinationOther ?? <T>Destino por definir</T>}{i.extraSocials ? ` · ${i.extraSocials} socials` : ""}</div>
                         {sameDay && <div className="mt-1"><Badge tone="warn"><T>otra novia ese día</T></Badge></div>}
                         {i.nextAction && <div className={`mt-1 text-xs ${overdue ? "text-bad" : "text-ink"}`}>→ <T>{i.nextAction}</T></div>}

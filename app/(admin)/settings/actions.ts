@@ -8,7 +8,7 @@ import { ENTITIES, coerceEntity, type EntityKey } from "@/lib/admin/entities";
 import { back, friendlyError, isRedirect, str } from "@/lib/actions";
 import { audit } from "@/lib/audit";
 import { SETTING_DEFS, coerceSetting, settingCategory, type SettingKey } from "@/lib/settings";
-import { artists, servicePrices, settings, timeOff, workingHours } from "@/db/schema";
+import { artistBridal, artists, servicePrices, settings, timeOff, workingHours } from "@/db/schema";
 import { deleteArtistPhoto, saveArtistPhoto } from "@/lib/storage";
 import { zonedDateTime } from "@/lib/time";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -198,6 +198,35 @@ export async function saveArtistPrices(fd: FormData) {
   }
   revalidatePath("/reservar");
   back(ret, { ok: "Precios guardados" });
+}
+
+/** Bridal offer and prices of one artist (empty = her tier's package). */
+export async function saveArtistBridal(fd: FormData) {
+  const staff = await requireStaff("pricing");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}#novias`;
+  try {
+    const cents = (k: string) => {
+      const raw = str(fd, k).replace(/[,$\s]/g, "");
+      if (raw === "") return null;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0) throw new Error("Precio inválido");
+      return Math.round(n * 100);
+    };
+    const included = str(fd, "includedSocials");
+    if (included !== "" && !(Number.isInteger(Number(included)) && Number(included) >= 0)) throw new Error("Socials incluidos: número inválido");
+    const row = { offered: fd.get("offered") === "on", priceCents: cents("priceCents"), socialPriceCents: cents("socialPriceCents"), includedSocials: included === "" ? null : Number(included) };
+    await asStaff(staff.id, async (tx) => {
+      const [before] = await tx.select().from(artistBridal).where(eq(artistBridal.artistId, artistId));
+      await tx.insert(artistBridal).values({ artistId, ...row }).onConflictDoUpdate({ target: artistBridal.artistId, set: row });
+      await audit(tx, staff.id, "update", "artist_bridal", artistId, before ?? null, row);
+    });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+  revalidatePath("/novias");
+  back(ret, { ok: "Novias: guardado" });
 }
 
 /** Photo shown to clients on the booking page. */

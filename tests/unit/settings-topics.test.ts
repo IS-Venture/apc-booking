@@ -8,7 +8,7 @@ import type { Role } from "@/db/schema";
 const input = (role: Role, locale: "es" | "en" = "es"): TopicInput => ({
   role, locale,
   tr: (t, v) => trStaff(t, locale, v),
-  optionLabel: (o) => (o === "ana_paula" ? "Ana Paula" : "Equipo APC"),
+  optionLabel: (o) => (o === "ana_paula" ? "Ana Paula" : "Equipo (otras artistas)"),
   settings: defaults(),
   artists: [{ id: "a1", name: "Carla", color: "#a47e5b", active: true }, { id: "a2", name: "Ex", color: "#000000", active: false }],
   services: [{ active: true, bookableOnline: true }, { active: true, bookableOnline: false }, { active: false, bookableOnline: true }],
@@ -33,16 +33,16 @@ describe("settings index topics", () => {
   });
 
   it("shows current values", () => {
-    expect(row("owner", "bridal", "Paquetes de novia")?.value).toBe("Equipo APC $18,000 · Ana Paula $45,000");
+    expect(row("owner", "bridal", "Paquetes de novia")?.value).toBe("Equipo (otras artistas) $18,000 · Ana Paula $45,000");
     expect(row("owner", "booking", "Servicios")?.value).toBe("2 · 1 en línea"); // inactive services don't count
-    expect(row("owner", "payments", "Anticipo paquete Ana Paula")?.value).toBe("50%");
+    expect(row("owner", "payments", "Anticipo: novia con Ana Paula")?.value).toBe("50%");
     expect(row("owner", "team", "Carla")?.href).toBe("/settings/artists/a1");
     expect(row("owner", "team", "Ex")).toBeUndefined(); // inactive artist
     expect(row("owner", "logs", "Página de reservas")?.copy).toBe("https://example.com/reservar");
   });
 
   it("links a single setting to its field on the rules page", () => {
-    expect(row("owner", "payments", "Anticipo paquete Equipo")?.href).toBe("/settings/rules?group=payments#s-payments.deposit_team");
+    expect(row("owner", "payments", "Anticipo: novia con otra artista")?.href).toBe("/settings/rules?group=payments#s-payments.deposit_team");
     const keys = Object.keys(SETTING_DEFS);
     for (const t of settingsTopics(input("owner")))
       for (const r of t.rows) {
@@ -71,10 +71,10 @@ describe("settings index topics", () => {
 
   it("search ignores accents and case, and finds English words for English staff", () => {
     const es = settingsTopics(input("owner"));
-    expect(searchRows(es, "ANTICIPO", (t) => t).map((r) => r.label)).toEqual(expect.arrayContaining(["Anticipo paquete Ana Paula", "Anticipo paquete Equipo"]));
+    expect(searchRows(es, "ANTICIPO", (t) => t).map((r) => r.label)).toEqual(expect.arrayContaining(["Anticipo: novia con Ana Paula", "Anticipo: novia con otra artista"]));
     expect(searchRows(es, "dias", (t) => t).length).toBeGreaterThan(0); // "días"
     const tr = (t: string) => trStaff(t, "en");
-    expect(searchRows(es, "deposit", tr).map((r) => r.label)).toContain("Anticipo paquete Equipo");
+    expect(searchRows(es, "deposit", tr).map((r) => r.label)).toContain("Anticipo: novia con otra artista");
     expect(searchRows(es, "  ", tr)).toEqual([]);
   });
 });

@@ -132,8 +132,8 @@ function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label
   switch (f.type) {
     case "textarea": return <textarea name={name} defaultValue={(v as string) ?? ""} rows={4} className="input" required={f.required} />;
     case "int": return <input name={name} type="number" step="1" defaultValue={v === null || v === undefined ? "" : String(v)} className="input" required={f.required} />;
-    case "money": return <input name={name} inputMode="decimal" defaultValue={centsToInput(v as number)} className="input" placeholder="0" />;
-    case "bool": return <input name={name} type="checkbox" defaultChecked={isNew ? f.key === "active" : !!v} className="mt-1 size-4 accent-ink" />;
+    case "money": return <input name={name} inputMode="decimal" defaultValue={centsToInput(v as number)} className="input" placeholder={f.nullable ? "" : "0"} />;
+    case "bool": return <input name={name} type="checkbox" defaultChecked={isNew ? f.key === "active" || f.key === "offered" : !!v} className="mt-1 size-4 accent-ink" />;
     case "time": return <input name={name} type="time" defaultValue={v ? String(v).slice(0, 5) : ""} className="input" />;
     case "color": return <input name={name} type="color" defaultValue={(v as string) ?? "#a47e5b"} className="h-8 w-16 rounded border border-line" />;
     case "select": return (

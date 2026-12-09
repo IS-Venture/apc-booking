@@ -8,12 +8,12 @@ test("bride inquiry → quote → accept → deposit → booked", async ({ page,
   const name = `Novia E2E ${Date.now().toString(36)}`;
 
   await page.goto(`/novias?fecha=${d}`);
-  await page.locator("label:has-text('Equipo')").first().click();
+  await page.locator("label:has-text('Carla')").first().click();
   await page.fill("input[name=fullName]", name);
   await page.fill("input[name=phone]", "123"); // invalid on purpose
   await page.fill("input[name=email]", `novia.${Date.now()}@example.com`);
   await page.selectOption("select[name=destinationId]", { index: 1 });
-  await page.fill("input[name=extraSocials]", "2");
+  await page.selectOption("select[name=extraSocials]", "5"); // one extra social artist
   await page.selectOption("select[name=hairInterest]", "yes");
   await page.check("input[name=privacy]");
   await page.waitForTimeout(3_200); // the form rejects submissions faster than 3 s (bot check)
@@ -21,16 +21,18 @@ test("bride inquiry → quote → accept → deposit → booked", async ({ page,
   // a validation error keeps everything she typed
   await expect(page.locator("form [role=alert]")).toContainText("WhatsApp");
   await expect(page.locator("input[name=fullName]")).toHaveValue(name);
-  await expect(page.locator("input[name=option]:checked")).toHaveCount(1);
+  await expect(page.locator("input[name=artistChoice]:checked")).toHaveCount(1);
   await page.fill("input[name=phone]", `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
   await page.getByRole("button", { name: "Quiero mi cotización" }).click();
   await page.waitForURL("**/novias/gracias");
 
-  // staff: open the drafted quote and send it
+  // staff: assign the social artist, generate the quote and send it
   await page.goto("/api/dev/login?email=camila@example.com");
   await page.goto("/brides");
   await page.getByText(name).first().click();
-  await page.getByRole("link", { name: /v1/ }).first().click();
+  await page.getByRole("button", { name: "Guardar artistas" }).click(); // the suggested social artist is prefilled
+  await expect(page.getByRole("button", { name: "Generar cotización" })).toBeEnabled();
+  await page.getByRole("button", { name: "Generar cotización" }).click(); // opens the new quote
   await expect(page.locator("input[name^=label_]").first()).toBeVisible();
   await page.getByRole("button", { name: "Marcar como enviada" }).click();
   const href = await page.getByRole("link", { name: "Vista de la novia" }).getAttribute("href");

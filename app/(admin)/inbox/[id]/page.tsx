@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gte, ne } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
-import { appointments, bridalInquiries, clients, conversations, messages, quickReplies, services, staffUsers } from "@/db/schema";
+import { appointments, artists, bridalInquiries, clients, conversations, messages, quickReplies, services, staffUsers } from "@/db/schema";
 import { PageHeader, Flash, Card, Badge, Dl, clsx } from "@/components/ui";
 import { SubmitButton, AutoSubmitSelect } from "@/components/client";
 import { Composer } from "../composer";
@@ -35,7 +35,8 @@ export default async function ConversationPage({ params, searchParams }: { param
       staffList: await tx.select({ id: staffUsers.id, name: staffUsers.name }).from(staffUsers).where(and(eq(staffUsers.active, true), ne(staffUsers.role, "artist"))),
       upcoming: c.clientId ? await tx.select({ a: appointments, s: services.nameEs }).from(appointments).leftJoin(services, eq(services.id, appointments.serviceId))
         .where(and(eq(appointments.clientId, c.clientId), gte(appointments.startsAt, new Date()), ne(appointments.status, "cancelled"))).orderBy(asc(appointments.startsAt)).limit(5) : [],
-      inquiries: c.clientId ? await tx.select().from(bridalInquiries).where(eq(bridalInquiries.clientId, c.clientId)).orderBy(desc(bridalInquiries.createdAt)) : [],
+      inquiries: c.clientId ? (await tx.select({ i: bridalInquiries, artist: artists.name }).from(bridalInquiries).leftJoin(artists, eq(artists.id, bridalInquiries.artistId))
+        .where(eq(bridalInquiries.clientId, c.clientId)).orderBy(desc(bridalInquiries.createdAt))).map((r) => ({ ...r.i, artistName: r.artist })) : [],
       otherConvs: c.clientId ? await tx.select().from(conversations).where(and(eq(conversations.clientId, c.clientId), ne(conversations.id, c.id))).orderBy(desc(conversations.lastInboundAt)) : [],
       notices: c.clientId ? await pendingNotices(tx, { clientId: c.clientId }) : [],
     };
@@ -142,13 +143,12 @@ export default async function ConversationPage({ params, searchParams }: { param
           {can(staff.role, "brides") && (
             <Card title="Novia">
               {d.inquiries.length ? d.inquiries.map((i) => (
-                <Link key={i.id} href={`/brides/${i.id}`} className="block text-sm link">{fd(i.weddingDate)} · {te("option", i.option)} · {te("stage", i.stage)}</Link>
+                <Link key={i.id} href={`/brides/${i.id}`} className="block text-sm link">{fd(i.weddingDate)} · {i.artistName ?? tr("artista por asignar")} · {te("stage", i.stage)}</Link>
               )) : (
                 <form action={createInquiryFromConversation} className="space-y-2">
                   <input type="hidden" name="id" value={c.id} />
-                  <p className="text-xs text-muted"><T>¿Es una novia? Crea su solicitud para cotizar.</T> {triage?.wedding_date ? <T>La IA detectó la fecha.</T> : ""}</p>
+                  <p className="text-xs text-muted"><T>¿Es una novia? Crea su solicitud y asígnale artista en su página.</T> {triage?.wedding_date ? <T>La IA detectó la fecha.</T> : ""}</p>
                   <input type="date" name="weddingDate" defaultValue={triage?.wedding_date ?? ""} required className="input" />
-                  <select name="option" className="input"><Opt value="team">Equipo APC</Opt><Opt value="ana_paula">Ana Paula</Opt></select>
                   <SubmitButton><T>Crear solicitud de novia</T></SubmitButton>
                 </form>
               )}

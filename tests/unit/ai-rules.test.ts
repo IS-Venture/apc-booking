@@ -62,7 +62,7 @@ describe("draft (rules fallback)", () => {
 });
 
 const base = (): QuoteCheckInput => ({
-  inquiry: { option: "team", weddingDate: "2027-05-01", extraSocials: 2, hairInterest: "yes", readyByTime: "14:00", destination: "Guadalajara", requiresTravel: false, needsFlight: false },
+  inquiry: { artist: "Carla", requestedArtist: null, requestedArtistFree: null, weddingDate: "2027-05-01", extraSocials: 2, hairInterest: "yes", readyByTime: "14:00", destination: "Guadalajara", requiresTravel: false, needsFlight: false },
   quote: { totalCents: 2_500_000, validUntil: "2026-12-30", flags: [] },
   lines: [
     { kind: "package", labelEs: "Novia", qty: 1, unitCents: 1_800_000, optional: false, selected: true },
@@ -85,11 +85,23 @@ describe("quote check (rules)", () => {
     i.quote.validUntil = "2026-12-01";
     const msgs = checkQuoteRules(i).map((x) => x.message).join(" | ");
     expect(msgs).toMatch(/paquete/);
-    expect(msgs).toMatch(/disponibilidad/);
+    expect(msgs).toMatch(/ya no está libre/);
     expect(msgs).toMatch(/vigencia/);
     expect(msgs).toMatch(/pidió 2 socials/);
     expect(msgs).toMatch(/peinado/);
     expect(msgs).toMatch(/positivo/);
+  });
+  it("flags a quote with another artist than the one the bride asked for, and a team still missing artists", () => {
+    const i = base();
+    i.inquiry.requestedArtist = "Ana Paula";
+    i.inquiry.requestedArtistFree = true;
+    i.teamIssues = ["Faltan artistas para los socials adicionales: se necesitan 1, hay 0."];
+    expect(checkQuoteRules(i)).toEqual([
+      { severity: "error", message: "Faltan artistas para los socials adicionales: se necesitan 1, hay 0." },
+      { severity: "warning", message: "La novia pidió a Ana Paula, que está libre, y la cotización es con Carla." },
+    ]);
+    i.inquiry.requestedArtistFree = false;
+    expect(checkQuoteRules(i)[1].severity).toBe("info");
   });
   it("checkQuote works without AI", async () => {
     const r = await checkQuote(base(), "x");

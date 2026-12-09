@@ -125,8 +125,8 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 
 ### 6. Bridal inquiry page (P3)
 
-- Step 1: wedding date. Step 2: Ana Paula and the team shown with starting prices and availability for that date; an unavailable option stays visible but greyed out; if neither is free, a message invites direct contact on WhatsApp.
-- Step 3: short form with mostly selectable answers: location (destination list + other), time the bride must be ready, number of additional social makeups, hair (yes / not sure yet / no, shown only if a hair artist is free), travel needs, name, WhatsApp, email, how she found the studio.
+- Step 1: wedding date. Step 2: the bride picks her artist. Every artist the studio offers for brides (Ajustes → Precios de novia por artista) is a card with photo, package price, socials included and price per extra social, and her availability for that date. An optional "any artist from the team" card (setting `bridal.offer_any_artist`) is priced at the team package; staff then pick a free artist before the quote. An unavailable card stays visible but greyed out; if none is free, a message invites direct contact on WhatsApp.
+- Step 3: short form with mostly selectable answers: location (destination list + other), time the bride must be ready, number of additional social makeups (0, or whole groups done by extra social-only artists: each does between `bridal.social_artist_min` and `bridal.social_artist_max` socials, 5–6 by default, so 5–6, 10–12, 15–18…; capped by the artists free that day), hair (yes / not sure yet / no, shown only if a hair artist is free), travel needs, name, WhatsApp, email, how she found the studio.
 - Confirmation page and message; the inquiry appears in the Brides pipeline and on Today.
 - Shareable link with the date pre-filled, for sending from chat.
 
@@ -134,11 +134,12 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 
 - Board and list views by stage: new inquiry, quote drafted, quote sent, accepted, deposit paid, balance due, paid in full, wedding done, lost, date taken.
 - Per bride: answers, conversation, quote versions, payments, assigned artists, notes, next action and due date.
-- Interest view per date: how many brides are considering the same date and option.
+- Artists card: the artist the bride asked for, the bride's artist, one social artist per group of extra socials (prefilled with free suggestions) and the hair artist. Each choice shows whether that artist is free, booked, or in another bride's pending quote that day. The quote cannot be generated or sent while the team is incomplete or someone is not free.
+- Interest view per date: how many brides are considering the same date and the same artists.
 
 ### 8. Quote engine and quotes (P3)
 
-- Automatic draft from the inquiry: base package (Ana Paula or team), additional socials, hair (included or optional add-on), travel fee from the travel table, hotel nights from the night-before/after rule, Ana Paula travel extras.
+- Automatic draft from the inquiry once the artists are assigned (right away when the bride picked a specific artist and needs no extra social artists): the package with the bride's artist at her price (or her level's package price), additional socials at her price per social, hair (included or optional add-on), travel fee from the travel table, hotel nights from the night-before/after rule, Ana Paula travel extras.
 - Assistant reviews, edits or adds line items, adds notes, sets validity date; every change saved as a new version.
 - Quote page for the bride (signed link, Spanish, studio branding) with line items, optional add-ons she can toggle, terms, payment schedule and an Accept button; PDF download.
 - Accepting creates the payment schedule and sends the deposit payment link.
@@ -187,12 +188,14 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 | `clients` | full\_name, phone\_e164, instagram\_handle, email, notes, tags, source | Unique on phone and on Instagram handle |
 | `appointments` | client\_id, artist\_id, service\_id, starts\_at, ends\_at, status (held, confirmed, completed, no\_show, cancelled), hold\_expires\_at, location (studio, on\_site), address, bridal\_booking\_id, manage\_token | Exclusion constraint on (artist\_id, time range) where status is held or confirmed |
 | **Bridal** |  |  |
-| `bridal_inquiries` | client\_id, wedding\_date, option (ana\_paula, team), destination\_id, destination\_other, ready\_by\_time, extra\_socials, hair\_interest (yes, unsure, no), travel\_notes, stage, assigned\_to, next\_action\_at, lost\_reason, source\_conversation\_id | `stage` follows the state machine below |
+| `bridal_inquiries` | client\_id, wedding\_date, artist\_id (bride's artist, null until assigned), requested\_artist\_id, option (price tier, from the artist's level), destination\_id, destination\_other, ready\_by\_time, extra\_socials, hair\_interest (yes, unsure, no), travel\_notes, stage, assigned\_to, next\_action\_at, lost\_reason, source\_conversation\_id | `stage` follows the state machine below |
 | `quotes` | inquiry\_id, version, status (draft, sent, accepted, expired, superseded), valid\_until, currency, subtotal\_cents, total\_cents, notes\_es, public\_token, sent\_at, accepted\_at | New version on every change after sending |
 | `quote_lines` | quote\_id, kind (package, socials, hair, travel, hotel, extra, discount), label\_es, qty, unit\_cents, optional, selected, source\_rule\_id | `optional` lines the bride can toggle |
 | `bridal_bookings` | inquiry\_id, quote\_id, wedding\_date, option, status (confirmed, paid\_in\_full, completed, cancelled) | Created when the deposit arrives; owns the bridal-day appointments |
 | **Pricing rules** |  |  |
-| `packages` | option (ana\_paula, team), base\_price\_cents, includes\_es, extra\_social\_price\_cents, hair\_bride\_price\_cents, hair\_social\_price\_cents | Starting prices shown on the inquiry page come from here |
+| `packages` | option (ana\_paula, team), base\_price\_cents, included\_socials, includes\_es, extra\_social\_price\_cents, hair\_bride\_price\_cents, hair\_social\_price\_cents | Starting prices shown on the inquiry page come from here |
+| `artist_bridal` | artist\_id, offered, price\_cents, social\_price\_cents, included\_socials | Which artists brides can pick and what each charges; empty = the package of her tier |
+| `bridal_inquiry_artists` | inquiry\_id, artist\_id, role (makeup, hair) | Social and hair artists assigned to an inquiry; copied to `bridal_booking_artists` on deposit |
 | `destinations` | name (Guadalajara, CDMX, Mérida, Monterrey, Tequila, Chapala…), zone, needs\_flight, airport\_transfer\_min | Open list, editable |
 | `travel_rates` | destination\_id, option, season\_id, fee\_cents | Fixed fee per destination, option and season |
 | `seasons` | name, date ranges | High and low season |
@@ -211,29 +214,30 @@ A bride's date is never blocked by an inquiry or a quote, only by a paid deposit
 
 &#91;embedded content: bridal lifecycle · 8 stages, 2 exits\]
 
-Any open quote for the same date and option moves to Date taken when another bride pays, and the assistant is prompted to offer the other option.
+When a bride pays, her artists' calendars are blocked (bride's artist, social artists, hair). Any open quote for the same date whose bride's artist is no longer free moves to Date taken, and the assistant is prompted to offer another artist; when only a social or hair artist clashes, the other bride stays open with a task to reassign. Before payment, the same artists in another open quote that day are shown as "quote pending".
 
 ### Bridal availability
 
-1. Ana Paula is available on a date when she has no confirmed bridal booking and no time off, and her bridal count that day is below her daily limit (setting).
-2. The team is available when at least the required number of team artists is free for the bridal window (staffing rule per number of socials, a setting the studio defines).
-3. Hair is offered only when one of the two hair artists is free for that window.
-4. The bridal window = ready-by time minus service duration, minus travel time, plus travel back; for destinations with a flight it blocks the whole day, and the night before or after when the hotel rule applies.
-5. The inquiry page shows interest without holding: "available", "few spots left" (optional), or greyed out.
+1. Each artist is available on a date when she is active, has no confirmed bridal booking or appointment in the bridal window and no time off. Ana Paula also follows her daily and yearly bridal limits (settings).
+2. "Any artist" is available when at least one offered team artist (not Ana Paula) is free.
+3. Extra socials need one free social-only artist per `bridal.social_artist_max` socials; the bride's artist also does the socials her package includes.
+4. Hair is offered only when a hair artist is free for that window.
+5. The bridal window = ready-by time minus service duration, minus travel time, plus travel back; for destinations with a flight it blocks the whole day, and the night before or after when the hotel rule applies.
+6. The inquiry page shows interest without holding: "available", "few spots left" (optional), or greyed out.
 
 ### Quote rules
 
 1. Lines are built in a fixed order: package, extra socials, hair, travel, hotel, Ana Paula extras, discounts.
-2. Travel fee = `travel_rates` for destination × option × season; unknown destination → the quote is flagged "travel to price manually".
+2. Travel fee = `travel_rates` for destination × tier × season (tier = Ana Paula or any other artist, from the bride's artist level); unknown destination → the quote is flagged "travel to price manually".
 3. Hotel nights from `hotel_rules`: a night before when the ready-by time is earlier than the destination's threshold, a night after when no return flight or drive is possible the same day.
-4. Ana Paula extras (assistant José's travel, checked bag, meals, hotel standard) are added only when the option is Ana Paula and the destination needs travel.
+4. Ana Paula extras (assistant José's travel, checked bag, meals, hotel standard) are added only when the bride's artist is Ana Paula and the destination needs travel.
 5. "Not sure yet" on hair adds hair as an optional line the bride can toggle on the quote page.
 6. A sent quote is never edited in place: changes create a new version and the old link shows the latest.
 7. Quotes expire after the validity period (setting); expired quotes go to Lost unless renewed.
 
 ### Payments
 
-1. Deposit amount per option is a setting (fixed or percent of total); the balance is due 4 months before the wedding date.
+1. Deposit amount per tier (Ana Paula / other artist) is a setting (fixed or percent of total); the balance is due 4 months before the wedding date.
 2. Reminders go out before the due date, on the due date and after it (offsets are settings); an unpaid installment after its due date turns overdue and appears on Today.
 3. Bank transfers through Stripe are matched automatically; partial payments leave the installment partially paid with the remainder shown.
 4. Payments to the studio's own bank account are recorded manually with a receipt; they are the only payments that need human matching.
@@ -417,7 +421,7 @@ These inputs are needed before the phase in brackets starts; the build can begin
 - [ ] Travel table: destinations, fee per destination for Ana Paula and for the team, seasons \[P3\]
 - [ ] Night-before and night-after rules (ready-by thresholds per destination) \[P3\]
 - [ ] Ana Paula extras: José's travel, checked bag, meals, hotel standard \[P3\]
-- [ ] Team staffing rule: artists needed per number of socials \[P3\]
+- [x] Socials per extra artist: 5 minimum, 6 maximum (settings) \[P3\]
 - [ ] Quote validity period and follow-up timing \[P3\]
 
 **Ana Paula**

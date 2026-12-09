@@ -4,7 +4,7 @@
  *
  * Line order: package, extra socials, hair, travel, hotel, extras, discounts.
  */
-import type { LineKind, Option } from "@/db/schema";
+import type { ArtistLevel, LineKind, Option } from "@/db/schema";
 import { timeToMinutes } from "../time";
 import { messages, fmt } from "@/messages/public";
 import { pick, type Locale } from "../i18n";
@@ -12,7 +12,11 @@ import { pick, type Locale } from "../i18n";
 export type PricingPackage = {
   option: Option; nameEs: string; nameEn?: string | null; basePriceCents: number; includesEs?: string | null;
   extraSocialPriceCents: number; hairBridePriceCents: number; hairSocialPriceCents: number; currency: string;
+  /** socials included in the package price (default 0) */
+  includedSocials?: number;
 };
+/** The bride's artist and her own bridal prices (artist_bridal); null prices fall back to her tier's package. */
+export type PricingArtist = { id: string; name: string; priceCents: number | null; socialPriceCents: number | null; includedSocials: number | null };
 export type PricingDestination = { id: string; name: string; requiresTravel: boolean; needsFlight: boolean };
 export type PricingSeason = { id: string; name: string; ranges: { start: string; end: string }[]; priority: number };
 export type PricingTravelRate = { destinationId: string; option: Option; seasonId: string | null; feeCents: number };
@@ -29,8 +33,12 @@ export type PricingExtra = {
   pricing: "fixed" | "per_night" | "per_social"; amountCents: number; optional: boolean; active: boolean; sort: number;
 };
 export type PricingInquiry = {
+  /** price tier of the bride's artist (lib/pricing/bridal-artist.ts tierFor) */
   option: Option; weddingDate: string; destinationId: string | null; destinationOther?: string | null;
-  readyByTime: string | null; extraSocials: number; hairInterest: "yes" | "unsure" | "no";
+  readyByTime: string | null;
+  /** socials beyond those the package includes */
+  extraSocials: number;
+  hairInterest: "yes" | "unsure" | "no";
 };
 export type PricingSettings = { hairIncludesSocials: boolean };
 
@@ -70,9 +78,23 @@ export function hotelNights(rule: PricingHotelRule | null, readyBy: string | nul
   return { before, after, unknownReady };
 }
 
+/** Price tier of an artist: travel, hotel nights, extras and the deposit follow it. No artist yet = team. */
+export const tierFor = (level: ArtistLevel | null | undefined): Option => (level === "ana_paula" ? "ana_paula" : "team");
+
+/** Price of the bride with this artist: her own prices, else the package of her tier. */
+export function bridalPrices(pkg: PricingPackage, artist: PricingArtist | null): { basePriceCents: number; extraSocialPriceCents: number; includedSocials: number } {
+  return {
+    basePriceCents: artist?.priceCents ?? pkg.basePriceCents,
+    extraSocialPriceCents: artist?.socialPriceCents ?? pkg.extraSocialPriceCents,
+    includedSocials: artist?.includedSocials ?? pkg.includedSocials ?? 0,
+  };
+}
+
 export function buildQuoteDraft(p: {
   inquiry: PricingInquiry;
   pkg: PricingPackage | null;
+  /** the bride's artist; null = not assigned (package prices) */
+  artist?: PricingArtist | null;
   destination: PricingDestination | null;
   seasons: PricingSeason[];
   travelRates: PricingTravelRate[];
@@ -92,15 +114,22 @@ export function buildQuoteDraft(p: {
 
   if (!pkg) flags.push("no_package");
   else {
-    add({ kind: "package", labelEs: pick(loc, pkg.nameEs, pkg.nameEn), qty: 1, unitCents: pkg.basePriceCents, sourceRuleId: `package:${pkg.option}` });
+    const artist = p.artist ?? null;
+    const price = bridalPrices(pkg, artist);
+    const src = artist ? `artist:${artist.id}` : `package:${pkg.option}`;
+    let label = pick(loc, pkg.nameEs, pkg.nameEn);
+    if (artist) label = fmt(L.withArtist, { package: label, artist: artist.name });
+    if (price.includedSocials > 0) label = `${label} ${fmt(price.includedSocials === 1 ? L.includesSocial : L.includesSocials, { n: price.includedSocials })}`;
+    add({ kind: "package", labelEs: label, qty: 1, unitCents: price.basePriceCents, sourceRuleId: src });
     if (q.extraSocials > 0) {
-      add({ kind: "socials", labelEs: L.socials, qty: q.extraSocials, unitCents: pkg.extraSocialPriceCents, sourceRuleId: `package:${pkg.option}:socials` });
+      add({ kind: "socials", labelEs: L.socials, qty: q.extraSocials, unitCents: price.extraSocialPriceCents, sourceRuleId: `${src}:socials` });
     }
     if (q.hairInterest !== "no") {
       const optional = q.hairInterest === "unsure";
       add({ kind: "hair", labelEs: L.hairBride, qty: 1, unitCents: pkg.hairBridePriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_bride` });
-      if (p.settings.hairIncludesSocials && q.extraSocials > 0) {
-        add({ kind: "hair", labelEs: L.hairSocial, qty: q.extraSocials, unitCents: pkg.hairSocialPriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_social` });
+      const socials = price.includedSocials + q.extraSocials;
+      if (p.settings.hairIncludesSocials && socials > 0) {
+        add({ kind: "hair", labelEs: L.hairSocial, qty: socials, unitCents: pkg.hairSocialPriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_social` });
       }
     }
   }

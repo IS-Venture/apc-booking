@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, ne } from "drizzle-orm";
 import type { Executor } from "../db";
-import { appointments, bridalInquiries, clients, conversations, faqEntries, messages, services } from "@/db/schema";
+import { appointments, artists, bridalInquiries, clients, conversations, faqEntries, messages, services } from "@/db/schema";
 import { zernioSend, zernioConfigured } from "./zernio";
 import { windowOpen, statusAfterMessage } from "../messaging/rules";
 import { triageMessage } from "../ai/triage";
@@ -11,7 +11,7 @@ import { getSettings } from "../settings";
 import { appUrl } from "../actions-shared";
 import { fmtDate, fmtDateTime } from "../format";
 import { todayLocal } from "../time";
-import { bridalAvailabilityFor } from "../bridal/service";
+import { bridalDayFor } from "../bridal/service";
 import { t, withLang } from "../i18n";
 
 /** Sends through Zernio (only inside the 24h window) and stores the message. */
@@ -67,11 +67,17 @@ export async function prepareDraft(ex: Executor, conversationId: string, opts: {
   const upcoming = c.clientId ? await ex.select({ a: appointments, s: services.nameEs }).from(appointments).leftJoin(services, eq(services.id, appointments.serviceId))
     .where(and(eq(appointments.clientId, c.clientId), gte(appointments.startsAt, new Date()), ne(appointments.status, "cancelled"))).orderBy(asc(appointments.startsAt)).limit(5) : [];
   const bridal = c.clientId ? await ex.select().from(bridalInquiries).where(eq(bridalInquiries.clientId, c.clientId)) : [];
+  const artistNames: Record<string, string> = bridal.some((b) => b.artistId)
+    ? Object.fromEntries((await ex.select({ id: artists.id, name: artists.name }).from(artists)).map((a) => [a.id, a.name])) : {};
   const facts: string[] = [];
   const date = triage.wedding_date && /^\d{4}-\d{2}-\d{2}$/.test(triage.wedding_date) ? triage.wedding_date : bridal[0]?.weddingDate;
   if (triage.intent === "bridal_inquiry" && date && date >= today) {
-    const { avail } = await bridalAvailabilityFor(ex, { date, settings: s });
-    facts.push(`Availability on ${fmtDate(date)} (before any deposit, not reserved): Ana Paula package ${avail.ana_paula.available ? "available" : "NOT available"}; APC team package ${avail.team.available ? "available" : "NOT available"}.`);
+    const { day, artists } = await bridalDayFor(ex, { date, settings: s });
+    const offered = artists.filter((a) => a.active && a.bridal?.offered && a.skills.includes("makeup"));
+    const free = offered.filter((a) => day.status[a.id].free).map((a) => a.name);
+    const busy = offered.filter((a) => !day.status[a.id].free).map((a) => a.name);
+    facts.push(`Bridal artists on ${fmtDate(date)} (before any deposit, not reserved): free: ${free.join(", ") || "none"}; not available: ${busy.join(", ") || "none"}.`
+      + (s["bridal.offer_any_artist"] ? ` "Any artist from the team" option: ${day.any.available ? "available" : "NOT available"}.` : ""));
   }
   const faq = await ex.select().from(faqEntries).where(eq(faqEntries.active, true)).orderBy(asc(faqEntries.sort));
   const ctx: DraftContext = {
@@ -80,7 +86,7 @@ export async function prepareDraft(ex: Executor, conversationId: string, opts: {
     client: {
       name: client?.fullName ?? c.participantName ?? "", notes: client?.notes,
       upcoming: upcoming.map((u) => `${u.s ?? "cita"} ${fmtDateTime(u.a.startsAt)} (${t("appointmentStatus", u.a.status)})`),
-      bridal: bridal.map((b) => `wedding ${b.weddingDate}, ${t("option", b.option)}, stage: ${t("stage", b.stage)}`),
+      bridal: bridal.map((b) => `wedding ${b.weddingDate}, artist: ${artistNames[b.artistId ?? ""] ?? "any artist (not assigned yet)"}, stage: ${t("stage", b.stage)}`),
     },
     messages: history.map((m) => ({ direction: m.direction as "in" | "out", body: m.body ?? "", at: fmtDateTime(m.createdAt) })),
     faq: faq.map((f) => ({ q: f.questionEs, a: f.answerEs })), facts, intent: triage.intent, language: lang,

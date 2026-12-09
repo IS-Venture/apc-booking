@@ -15,7 +15,8 @@ export type EntityDef = {
   orderBy?: string[]; audit?: boolean; group: "equipo" | "precios" | "mensajes";
 };
 
-const OPTION = [{ value: "ana_paula", label: "Ana Paula" }, { value: "team", label: "Equipo" }];
+// price tier of the bride's artist: Ana Paula (level ana_paula) or everyone else / "any artist"
+const OPTION = [{ value: "ana_paula", label: "Ana Paula" }, { value: "team", label: "Equipo (otras artistas)" }];
 const LEVEL = [{ value: "ana_paula", label: "Ana Paula" }, { value: "senior", label: "Senior" }, { value: "team", label: "Equipo" }];
 
 export const ENTITIES = {
@@ -65,11 +66,12 @@ export const ENTITIES = {
   },
   packages: {
     title: "Paquetes de novia", group: "precios", table: s.packages, perm: "pricing", audit: true,
-    description: "Precio de inicio que ve la novia en el formulario y base de la cotización.",
+    description: "Precio general por nivel: \"Ana Paula\" para las artistas de nivel Ana Paula; \"Equipo\" para las demás y para \"Cualquier artista del equipo\". Cada artista puede tener su propio precio en \"Precios de novia por artista\".",
     fields: [
       { key: "option", label: "Opción", type: "select", options: OPTION, list: true },
       { key: "nameEs", label: "Nombre", type: "text", required: true, list: true },
       { key: "basePriceCents", label: "Precio base", type: "money", list: true },
+      { key: "includedSocials", label: "Socials incluidos", type: "int", list: true, help: "Socials que incluye el precio; los demás se cobran como socials adicionales." },
       { key: "extraSocialPriceCents", label: "Precio por social adicional", type: "money", list: true },
       { key: "hairBridePriceCents", label: "Peinado novia", type: "money" },
       { key: "hairSocialPriceCents", label: "Peinado social", type: "money" },
@@ -80,6 +82,17 @@ export const ENTITIES = {
       { key: "includesEn", label: "Incluye (inglés)", type: "textarea", nullable: true },
       { key: "currency", label: "Moneda", type: "select", options: [{ value: "MXN", label: "MXN" }, { value: "USD", label: "USD" }] },
       { key: "active", label: "Activo", type: "bool", list: true },
+    ],
+  },
+  artist_bridal: {
+    title: "Precios de novia por artista", group: "precios", table: s.artistBridal, perm: "pricing", orderBy: ["createdAt"], audit: true,
+    description: "Qué artistas ven las novias en el formulario y lo que cobra cada una. Vacío = el precio del paquete de su nivel. También se edita en la ficha de cada artista.",
+    fields: [
+      { key: "artistId", label: "Artista", type: "ref", ref: { entity: "artists", label: "name" }, required: true, list: true },
+      { key: "offered", label: "Se ofrece a las novias", type: "bool", list: true, help: "Aparece con su foto y precio en el formulario de novias." },
+      { key: "priceCents", label: "Precio novia", type: "money", nullable: true, list: true, help: "Vacío = precio del paquete de su nivel." },
+      { key: "includedSocials", label: "Socials incluidos", type: "int", nullable: true, list: true, help: "Vacío = los del paquete de su nivel." },
+      { key: "socialPriceCents", label: "Precio por social adicional", type: "money", nullable: true, list: true, help: "Vacío = el del paquete de su nivel." },
     ],
   },
   destinations: {
@@ -133,23 +146,13 @@ export const ENTITIES = {
     fields: [
       { key: "nameEs", label: "Concepto", type: "text", required: true, list: true },
       { key: "nameEn", label: "Concepto (inglés)", type: "text", nullable: true, help: "Para cotizaciones en inglés. Vacío = se usa el texto en español." },
-      { key: "option", label: "Para", type: "select", options: [...OPTION, { value: "any", label: "Ambas" }], list: true },
+      { key: "option", label: "Para", type: "select", options: [...OPTION, { value: "any", label: "Todas" }], list: true },
       { key: "appliesWhen", label: "Cuándo", type: "select", options: [{ value: "always", label: "Siempre" }, { value: "requires_travel", label: "Destino con traslado" }, { value: "needs_flight", label: "Destino con vuelo" }, { value: "has_hotel", label: "Hay hospedaje" }], list: true },
       { key: "pricing", label: "Cobro", type: "select", options: [{ value: "fixed", label: "Fijo" }, { value: "per_night", label: "Por noche" }, { value: "per_social", label: "Por social" }], list: true },
       { key: "amountCents", label: "Monto", type: "money", list: true },
       { key: "optional", label: "Opcional (la novia lo elige)", type: "bool" },
       { key: "sort", label: "Orden", type: "int" },
       { key: "active", label: "Activo", type: "bool", list: true },
-    ],
-  },
-  staffing_rules: {
-    title: "Regla de personal", group: "precios", table: s.staffingRules, perm: "pricing", orderBy: ["socialsFrom"],
-    description: "Cuántas maquillistas del equipo se necesitan según el número de socials.",
-    fields: [
-      { key: "socialsFrom", label: "Socials desde", type: "int", list: true },
-      { key: "socialsTo", label: "Socials hasta (vacío = sin límite)", type: "int", nullable: true, list: true },
-      { key: "makeupArtistsNeeded", label: "Maquillistas necesarias", type: "int", list: true },
-      { key: "notes", label: "Notas", type: "text", nullable: true },
     ],
   },
   faq_entries: {
@@ -228,7 +231,7 @@ export function coerceEntity(def: EntityDef, fd: FormData): Record<string, unkno
         else row[f.key] = Math.round(Number(v));
         break;
       case "money":
-        if (v === "") row[f.key] = 0;
+        if (v === "") row[f.key] = f.nullable ? null : 0;
         else {
           const n = Number(v.replace(/[,$\s]/g, ""));
           if (!Number.isFinite(n)) throw new Error(`${f.label}: monto inválido`);

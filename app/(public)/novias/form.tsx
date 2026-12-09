@@ -2,21 +2,27 @@
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { submitKeepingValues } from "@/components/keep-values";
 import { submitBridalForm, type FormState } from "./actions";
-import type { PublicDict } from "@/messages/public";
+import { fmt, type PublicDict } from "@/messages/public";
+import { extraSocialsOptions, type SocialArtistRule } from "@/lib/availability/bridal";
 
-type Avail = { ana_paula: { available: boolean; fewSpots: boolean }; team: { available: boolean; fewSpots: boolean } };
+type Spot = { available: boolean; fewSpots: boolean };
+type Avail = { artists: Record<string, Spot>; any: Spot; social: string[] };
 
 type Opt = { value: string; label: string };
+type Card = { price: string; socialPrice: string; includedSocials: number; includes: string | null };
+type ArtistCard = Card & { id: string; name: string; color: string; photoUrl: string | null };
+
+const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
 export function BridalForm(p: {
   locale: "es" | "en"; t: PublicDict["bridal"];
-  destinations: { id: string; name: string }[]; packages: { option: string; name: string; includes: string | null }[];
+  destinations: { id: string; name: string }[]; artists: ArtistCard[]; any: Card | null; rule: SocialArtistRule;
   howFound: Opt[]; hair: Opt[]; maxSocials: number; minDate: string; initialDate: string; privacyUrl: string; emailRequired: boolean;
 }) {
   const t = p.t;
   const [date, setDate] = useState(p.initialDate);
   const [result, setResult] = useState<{ date: string; avail: Avail | null } | null>(null);
-  const [chosen, setOption] = useState<"" | "ana_paula" | "team">("");
+  const [chosen, setArtist] = useState("");
   const [dest, setDest] = useState("");
   // time the form was first shown (bot check), written straight to the hidden input so render stays pure
   const t0 = useRef<HTMLInputElement>(null);
@@ -34,16 +40,21 @@ export function BridalForm(p: {
       .then((j) => live && setResult({ date, avail: j.error ? null : j })).catch(() => live && setResult({ date, avail: null }));
     return () => { live = false; };
   }, [date, checkable]);
-  // a package that is not available on the chosen date cannot stay selected
-  const option = chosen && avail && !avail[chosen].available ? "" : chosen;
-
-  const pkg = (o: string) => p.packages.find((x) => x.option === o);
+  const spot = (id: string): Spot => (id === "any" ? avail?.any : avail?.artists[id]) ?? { available: false, fewSpots: false };
+  // an artist who is not available on the chosen date cannot stay selected
+  const artist = chosen && avail && spot(chosen).available ? chosen : "";
+  const card: Card | null = artist === "any" ? p.any : p.artists.find((a) => a.id === artist) ?? null;
+  // additional socials: one more artist per min…max people, as many as are free that day
+  const freeHelpers = avail ? avail.social.filter((id) => id !== artist).length - (artist === "any" ? 1 : 0) : 0;
+  const socialOpts = extraSocialsOptions(p.rule, p.maxSocials, Math.max(0, freeHelpers));
+  const anyFree = !!avail && (Object.values(avail.artists).some((x) => x.available) || avail.any.available);
   const shareUrl = origin && date ? `${origin}/novias?fecha=${date}${p.locale === "en" ? "&lang=en" : ""}` : "";
 
   return (
     <form action={action} onSubmit={submitKeepingValues(action)} className="space-y-6">
       <input type="hidden" name="t0" ref={t0} />
       <input type="hidden" name="lang" value={p.locale} />
+      {artist && <input type="hidden" name="artist" value={artist} />}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
       <section className="card p-5">
         <h2 className="mb-3 text-xl">{t.step1}</h2>
@@ -55,28 +66,22 @@ export function BridalForm(p: {
       {avail && (
         <section className="card p-5">
           <h2 className="mb-3 text-xl">{t.step2}</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(["ana_paula", "team"] as const).map((o) => {
-              const a = avail[o];
-              const info = pkg(o);
-              return (
-                <label key={o} className={`card block cursor-pointer p-4 ${!a.available ? "opacity-50" : option === o ? "border-ink ring-2 ring-ink/20" : "hover:border-ink/40"}`}>
-                  <input type="radio" name="option" value={o} disabled={!a.available} checked={option === o} onChange={() => setOption(o)} className="sr-only" />
-                  <div className="serif text-xl">{info?.name ?? (o === "ana_paula" ? t.fallbackAnaPaula : t.fallbackTeam)}</div>
-                  {info?.includes && <p className="mt-1 text-sm text-muted">{info.includes}</p>}
-                  <div className="mt-2 text-sm font-medium">
-                    {!a.available ? <span className="text-bad">{t.unavailable}</span> : a.fewSpots ? <span className="text-warn">{t.fewSpots}</span> : <span className="text-ok">{t.available}</span>}
-                  </div>
-                </label>
-              );
-            })}
+          <div role="radiogroup" aria-label={t.step2} className="grid gap-3 sm:grid-cols-2">
+            {p.artists.map((a) => (
+              <OptionCard key={a.id} id={a.id} title={a.name} card={a} spot={spot(a.id)} checked={artist === a.id} onPick={setArtist} t={t}
+                image={a.photoUrl
+                  // eslint-disable-next-line @next/next/no-img-element -- our own route, already small
+                  ? <img src={a.photoUrl} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
+                  : <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-medium text-white" style={{ background: a.color }}>{initials(a.name)}</span>} />
+            ))}
+            {p.any && <OptionCard id="any" title={t.anyArtist} help={t.anyArtistHelp} card={p.any} spot={spot("any")} checked={artist === "any"} onPick={setArtist} t={t} />}
           </div>
-          {!avail.ana_paula.available && !avail.team.available && <p className="mt-3 text-sm">{t.full}</p>}
+          {!anyFree && <p className="mt-3 text-sm">{t.full}</p>}
           <p className="mt-3 text-xs text-muted">{t.availabilityNote}</p>
         </section>
       )}
 
-      {avail && option && (
+      {avail && artist && card && (
         <section className="card space-y-3 p-5">
           <h2 className="text-xl">{t.step3}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -90,7 +95,12 @@ export function BridalForm(p: {
             {dest === "other" && <label><span className="label">{t.which}</span><input name="destinationOther" className="input" /></label>}
             <label><span className="label">{t.venue}</span><input name="venue" className="input" /></label>
             <label><span className="label">{t.readyBy}</span><input type="time" name="readyByTime" className="input" /><span className="text-[11px] text-muted">{t.readyByHelp}</span></label>
-            <label><span className="label">{t.socials}</span><input type="number" name="extraSocials" min={0} max={p.maxSocials} defaultValue={0} className="input" /></label>
+            <label><span className="label">{t.socials}</span>
+              <select name="extraSocials" defaultValue="0" className="input">
+                {socialOpts.map((o) => <option key={o.value} value={o.value}>{o.value === 0 ? t.socialsNone : fmt(o.artists === 1 ? t.socialsOne : t.socialsMany, { n: o.value, artists: o.artists })}</option>)}
+              </select>
+              <span className="text-[11px] text-muted">{fmt(card.includedSocials > 0 ? t.socialsHelp : t.socialsHelpNone, { n: card.includedSocials, min: p.rule.min, max: Math.max(p.rule.min, p.rule.max) })} {fmt(t.socialPrice, { price: card.socialPrice })}</span>
+            </label>
             <label><span className="label">{t.hair}</span><select name="hairInterest" className="input">{p.hair.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select></label>
             <label><span className="label">{t.howFound}</span><select name="howFound" className="input"><option value="">—</option>{p.howFound.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select></label>
             <label className="sm:col-span-2"><span className="label">{t.notes}</span><textarea name="notes" rows={3} className="input" /></label>
@@ -101,5 +111,30 @@ export function BridalForm(p: {
         </section>
       )}
     </form>
+  );
+}
+
+function OptionCard(p: {
+  id: string; title: string; help?: string; card: Card; spot: Spot; checked: boolean; onPick: (id: string) => void;
+  t: PublicDict["bridal"]; image?: React.ReactNode;
+}) {
+  const { t, card, spot } = p;
+  return (
+    <label className={`card block p-4 ${!spot.available ? "cursor-not-allowed opacity-50" : p.checked ? "cursor-pointer border-ink ring-2 ring-ink/20" : "cursor-pointer hover:border-ink/40"}`}>
+      <input type="radio" name="artistChoice" value={p.id} disabled={!spot.available} checked={p.checked} onChange={() => p.onPick(p.id)} className="sr-only" />
+      <div className="flex items-center gap-3">
+        {p.image}
+        <div className="min-w-0">
+          <div className="serif text-xl">{p.title}</div>
+          <div className="text-sm">{fmt(t.from, { price: card.price })}</div>
+        </div>
+      </div>
+      {p.help && <p className="mt-2 text-sm text-muted">{p.help}</p>}
+      {card.includes && <p className="mt-2 text-sm text-muted">{card.includes}</p>}
+      {card.includedSocials > 0 && <p className="mt-1 text-sm">{fmt(card.includedSocials === 1 ? t.includesSocial : t.includesSocials, { n: card.includedSocials })}</p>}
+      <div className="mt-2 text-sm font-medium">
+        {!spot.available ? <span className="text-bad">{t.unavailable}</span> : spot.fewSpots ? <span className="text-warn">{t.fewSpots}</span> : <span className="text-ok">{t.available}</span>}
+      </div>
+    </label>
   );
 }

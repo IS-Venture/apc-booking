@@ -27,7 +27,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       appts: await tx.select({ a: appointments, s: services.nameEs, artist: artists.name }).from(appointments)
         .leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
         .where(eq(appointments.clientId, id)).orderBy(desc(appointments.startsAt)).limit(100),
-      inquiries: await tx.select().from(bridalInquiries).where(eq(bridalInquiries.clientId, id)).orderBy(desc(bridalInquiries.createdAt)),
+      inquiries: (await tx.select({ i: bridalInquiries, artist: artists.name }).from(bridalInquiries).leftJoin(artists, eq(artists.id, bridalInquiries.artistId))
+        .where(eq(bridalInquiries.clientId, id)).orderBy(desc(bridalInquiries.createdAt))).map((r) => ({ ...r.i, artistName: r.artist })),
       convs: await tx.select().from(conversations).where(eq(conversations.clientId, id)).orderBy(desc(conversations.updatedAt)),
       inst: can(staff.role, "payments.view") ? await tx.select().from(paymentInstallments).where(eq(paymentInstallments.clientId, id)).orderBy(asc(paymentInstallments.dueDate)) : [],
       pays: can(staff.role, "payments.view") ? await tx.select().from(payments).where(eq(payments.clientId, id)).orderBy(desc(payments.receivedAt)) : [],
@@ -82,7 +83,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               <ul className="divide-y divide-line">
                 {d.inquiries.map((i) => (
                   <li key={i.id} className="flex items-center justify-between py-2 text-sm">
-                    <Link className="link" href={`/brides/${i.id}`}>{fd(i.weddingDate)} · {te("option", i.option)}</Link>
+                    <Link className="link" href={`/brides/${i.id}`}>{fd(i.weddingDate)} · {i.artistName ?? tr("artista por asignar")}</Link>
                     <Badge tone="accent">{te("stage", i.stage)}</Badge>
                   </li>
                 ))}

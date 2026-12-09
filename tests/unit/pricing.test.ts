@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildQuoteDraft, hotelNights, quoteTotals, seasonForDate, sortLines, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage } from "@/lib/pricing/quote";
+import { bridalPrices, tierFor, buildQuoteDraft, hotelNights, quoteTotals, seasonForDate, sortLines, type PricingArtist, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage } from "@/lib/pricing/quote";
 
 const pkgAP: PricingPackage = { option: "ana_paula", nameEs: "Paquete Ana Paula", basePriceCents: 2_000_000, extraSocialPriceCents: 250_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 150_000, currency: "MXN" };
 const pkgTeam: PricingPackage = { ...pkgAP, option: "team", nameEs: "Paquete Equipo", basePriceCents: 1_000_000, extraSocialPriceCents: 150_000 };
@@ -43,6 +43,35 @@ describe("package and socials", () => {
   });
   it("flags a missing package", () => {
     expect(build({}, gdl, null, null).flags).toContain("no_package");
+  });
+});
+
+describe("price per artist", () => {
+  const carla: PricingArtist = { id: "carla", name: "Carla", priceCents: 1_500_000, socialPriceCents: 200_000, includedSocials: 2 };
+  const buildWith = (artist: PricingArtist | null, o: Partial<PricingInquiry> = {}) =>
+    buildQuoteDraft({ inquiry: inq({ option: "team", ...o }), pkg: pkgTeam, artist, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings });
+  it("the bride's artist has her own price and names the package line", () => {
+    const d = buildWith(carla, { extraSocials: 5 });
+    expect(d.lines[0]).toMatchObject({ kind: "package", labelEs: "Paquete Equipo con Carla (incluye 2 socials)", unitCents: 1_500_000, sourceRuleId: "artist:carla" });
+    expect(d.lines[1]).toMatchObject({ kind: "socials", qty: 5, unitCents: 200_000 });
+  });
+  it("an artist without her own prices uses her tier's package", () => {
+    const d = buildWith({ ...carla, priceCents: null, socialPriceCents: null, includedSocials: null }, { extraSocials: 6 });
+    expect(d.lines[0]).toMatchObject({ labelEs: "Paquete Equipo con Carla", unitCents: 1_000_000 });
+    expect(d.lines[1]).toMatchObject({ qty: 6, unitCents: 150_000 });
+  });
+  it("no artist yet: the package price and its included socials", () => {
+    expect(buildWith(null).lines[0]).toMatchObject({ labelEs: "Paquete Equipo", unitCents: 1_000_000 });
+    expect(bridalPrices({ ...pkgTeam, includedSocials: 1 }, null)).toEqual({ basePriceCents: 1_000_000, extraSocialPriceCents: 150_000, includedSocials: 1 });
+    expect(buildQuoteDraft({ inquiry: inq({ option: "team" }), pkg: { ...pkgTeam, includedSocials: 1 }, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings, locale: "en" }).lines[0].labelEs)
+      .toBe("Paquete Equipo (includes 1 guest makeup)");
+  });
+  it("hair for socials counts the included and the additional socials", () => {
+    const d = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes", extraSocials: 5 }), pkg: pkgTeam, artist: carla, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { hairIncludesSocials: true } });
+    expect(d.lines.filter((l) => l.kind === "hair").map((l) => l.qty)).toEqual([1, 7]);
+  });
+  it("Ana Paula's level is its own price tier; everyone else is the team tier", () => {
+    expect([tierFor("ana_paula"), tierFor("senior"), tierFor("team"), tierFor(null)]).toEqual(["ana_paula", "team", "team", "team"]);
   });
 });
 

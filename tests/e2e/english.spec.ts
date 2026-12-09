@@ -80,12 +80,12 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   const name = `Bride E2E ${Date.now().toString(36)}`;
   await bride.goto(`/novias?fecha=${d}`);
   await expect(bride.getByRole("heading", { name: "Brides" })).toBeVisible();
-  await bride.locator("label:has-text('Team')").first().click();
+  await bride.locator("label:has-text('Carla')").first().click();
   await bride.fill("input[name=fullName]", name);
   await bride.fill("input[name=phone]", phone());
   await bride.fill("input[name=email]", `bride.${Date.now()}@example.com`);
   await bride.selectOption("select[name=destinationId]", { index: 1 });
-  await bride.fill("input[name=extraSocials]", "2");
+  await bride.selectOption("select[name=extraSocials]", "5");
   await bride.selectOption("select[name=hairInterest]", "yes");
   await expect(bride.locator("select[name=howFound] option", { hasText: "Recommendation" })).toHaveCount(1);
   await bride.check("input[name=privacy]");
@@ -99,7 +99,9 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   await page.goto("/brides");
   await page.getByText(name).first().click();
   await expect(page.getByText("Inglés").first()).toBeVisible();
-  await page.getByRole("link", { name: /v1/ }).first().click();
+  await page.getByRole("button", { name: "Guardar artistas" }).click(); // the suggested social artist is prefilled
+  await expect(page.getByRole("button", { name: "Generar cotización" })).toBeEnabled();
+  await page.getByRole("button", { name: "Generar cotización" }).click(); // opens the new quote
   await expect(page.locator("input[value='Additional guest makeup']")).toHaveCount(1);
   await page.getByRole("button", { name: "Marcar como enviada" }).click();
   await expect(page.getByRole("button", { name: "Reenviar" })).toBeVisible();

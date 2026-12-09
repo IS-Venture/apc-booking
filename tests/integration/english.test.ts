@@ -65,7 +65,8 @@ describe("English-speaking clients", () => {
   it("an English bride gets an English quote: lines, terms, email link, payment labels", async () => {
     const [gdl] = await db.select().from(destinations).where(eq(destinations.name, "Guadalajara"));
     const email = `${uniq("bride")}@example.com`;
-    const { inquiry, client } = await db.transaction((tx) => submitInquiry(tx, { fullName: "Sarah Bride", phone: phone(), email, weddingDate: daysAhead(300), option: "team", destinationId: gdl.id, extraSocials: 2, hairInterest: "yes", readyByTime: "14:00", language: "en" }));
+    const carla = await artistId("Carla");
+    const { inquiry, client } = await db.transaction((tx) => submitInquiry(tx, { fullName: "Sarah Bride", phone: phone(), email, weddingDate: daysAhead(300), artistId: carla, destinationId: gdl.id, extraSocials: 0, hairInterest: "yes", readyByTime: "14:00", language: "en" }));
     expect(client.language).toBe("en");
     const mail1 = await lastEmail(email);
     expect(mail1.templateKey).toBe("inquiry_received");
@@ -75,7 +76,7 @@ describe("English-speaking clients", () => {
     expect(q.language).toBe("en");
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));
     const labels = lines.map((l) => l.labelEs);
-    expect(labels).toContain("Additional guest makeup");
+    expect(labels).toContain("Bridal makeup with Carla (includes 2 guest makeups)");
     expect(labels).toContain("Bridal hair");
 
     await db.transaction((tx) => sendQuote(tx, q.id, null));

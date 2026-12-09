@@ -7,7 +7,7 @@
   "installmentKind": { "deposit": "Anticipo", "balance": "Saldo", "other": "Pago" },
   "conversationStatus": { "needs_reply": "Por responder", "waiting_client": "Esperando a la clienta", "closed": "Cerrada" },
   "channel": { "whatsapp": "WhatsApp", "instagram": "Instagram" },
-  "option": { "ana_paula": "Ana Paula", "team": "Equipo APC" },
+  "option": { "ana_paula": "Ana Paula", "team": "Artista del equipo" },
   "hair": { "yes": "Sí", "unsure": "Aún no sé", "no": "No" },
   "level": { "ana_paula": "Ana Paula", "senior": "Senior", "team": "Equipo" },
   "method": { "card": "Tarjeta", "spei": "SPEI", "cash": "Efectivo", "external_transfer": "Transferencia a cuenta del estudio", "other": "Otro" },

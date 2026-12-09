@@ -136,6 +136,8 @@ export const packages = pgTable("packages", {
   brideDurationMin: integer("bride_duration_min").notNull().default(120),
   socialDurationMin: integer("social_duration_min").notNull().default(45),
   hairDurationMin: integer("hair_duration_min").notNull().default(60),
+  /** socials included in the package; artists without their own number use this */
+  includedSocials: integer("included_socials").notNull().default(0),
   active: boolean("active").notNull().default(true),
   ...stamps,
 });
@@ -195,12 +197,15 @@ export const quoteExtras = pgTable("quote_extras", {
   ...stamps,
 });
 
-export const staffingRules = pgTable("staffing_rules", {
+/** Bridal price per artist (0009_bridal_artists.sql). Null = the price of her tier's package. */
+export const artistBridal = pgTable("artist_bridal", {
   id: id(),
-  socialsFrom: integer("socials_from").notNull().default(0),
-  socialsTo: integer("socials_to"),
-  makeupArtistsNeeded: integer("makeup_artists_needed").notNull().default(1),
-  notes: text("notes"),
+  artistId: uuid("artist_id").notNull(),
+  /** shown to brides on /novias */
+  offered: boolean("offered").notNull().default(true),
+  priceCents: integer("price_cents"),
+  socialPriceCents: integer("social_price_cents"),
+  includedSocials: integer("included_socials"),
   ...stamps,
 });
 
@@ -212,7 +217,12 @@ export const bridalInquiries = pgTable("bridal_inquiries", {
   id: id(),
   clientId: uuid("client_id").notNull(),
   weddingDate: date("wedding_date").notNull(),
+  /** price tier of the assigned artist: ana_paula (level ana_paula) or team (anyone else, or not assigned yet) */
   option: text("option").$type<Option>().notNull(),
+  /** the bride's artist: the one she chose or the one staff assigned */
+  artistId: uuid("artist_id"),
+  /** the artist she asked for on the form; null = "any artist of the team" */
+  requestedArtistId: uuid("requested_artist_id"),
   destinationId: uuid("destination_id"),
   destinationOther: text("destination_other"),
   venue: text("venue"),
@@ -230,6 +240,16 @@ export const bridalInquiries = pgTable("bridal_inquiries", {
   notes: text("notes"),
   sourceConversationId: uuid("source_conversation_id"),
   publicToken: text("public_token").notNull().default(sql`app.random_token()`),
+  ...stamps,
+});
+
+/** Artists for the additional socials (makeup) and hair on a bride, picked by staff. */
+export const bridalInquiryArtists = pgTable("bridal_inquiry_artists", {
+  id: id(),
+  inquiryId: uuid("inquiry_id").notNull(),
+  artistId: uuid("artist_id").notNull(),
+  role: text("role").$type<"makeup" | "hair">().notNull(),
+  sort: integer("sort").notNull().default(0),
   ...stamps,
 });
 

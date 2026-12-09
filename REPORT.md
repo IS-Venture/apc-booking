@@ -114,32 +114,32 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 **Built**
 - `/novias`:
   - date first;
-  - Ana Paula and the team with starting prices, greyed out when not available (optional "few spots left");
-  - a WhatsApp message when neither option is free;
-  - then a short form: destination, ready-by time, socials, hair (shown only if a hair artist is free), how she found the studio.
+  - one card per artist the studio offers for brides (photo, package price, socials included, price per extra social), plus an optional "any artist from the team" card; each is greyed out when not available that day (optional "few spots left");
+  - a WhatsApp message when no artist is free;
+  - then a short form: destination, ready-by time, extra socials (in groups of 5–6 per extra artist), hair (shown only if a hair artist is free), how she found the studio.
 - Shareable link with the date filled in (`/novias?fecha=2027-05-22`).
 - Spam guards: a hidden honeypot field and a minimum time on the page.
 - A validation error keeps everything she typed.
 - Same phone and same date update her open inquiry instead of duplicating it.
 
-**Test:** open `/novias`, pick a date, fill the form; the thank-you page appears, the inquiry is on the board with a drafted quote, and a task appears on Today.
+**Test:** open `/novias`, pick a date, fill the form; the thank-you page appears, the inquiry is on the board (with a drafted quote when she picked a specific artist and no extra socials), and a task appears on Today.
 
 ### 7. Brides pipeline ✅
 
 **Built**
-- Board by stage, a "por fecha" view (how many brides are interested in each date and option), and closed (lost, date taken, done).
-- Bride page: answers, chat, quote versions, payments, team, notes, next action and due date, WhatsApp template links (e.g. quote follow-up).
+- Board by stage (filter by artist, including "Por asignar"), a "por fecha" view (how many brides are interested in each date, with their artists), and closed (lost, date taken, done).
+- Bride page: answers, chat, quote versions, payments, the Artistas card (see section 15), notes, next action and due date, WhatsApp template links (e.g. quote follow-up).
 
 **Test:** Novias → open a bride, change the stage, set the next action, open the "Por fecha" tab.
 
 ### 8. Quotes ✅
 
 **Built**
-- Automatic draft from the inquiry in the spec's order: package, socials, hair (optional when she said "not sure"), travel from the travel table and season, hotel nights from the rules, Ana Paula extras, discounts.
+- Automatic draft from the inquiry once the artists are assigned, in the spec's order: package with the bride's artist and her price, socials at her price per social, hair (optional when she said "not sure"), travel from the travel table and season, hotel nights from the rules, Ana Paula extras, discounts.
 - An unknown destination flags "travel to price manually".
 - The editor saves the whole line table. A sent quote is never edited in place: saving changes to it creates a new draft version (or use "Copiar como nueva versión"). The bride keeps seeing the sent version until the new one is sent; after that, her old link opens the newest version.
 - Public quote page with the studio's colors: optional lines she can toggle with a live total, terms, payment schedule, Accept, and a PDF.
-- Accept re-checks that the quote is still valid and the date still free, creates the deposit and balance, and opens the deposit payment.
+- Accept re-checks that the quote is still valid and the bride's artist still free, creates the deposit and balance, and opens the deposit payment.
 - Expired quotes move to Perdida if the setting says so. Follow-up tasks after X days without an answer.
 
 **Test:** Novias → bride → v1 → edit a line → Guardar cambios → Revisar → "Marcar como enviada" → "Vista de la novia" → toggle the optional hair line → Acepto → pay (simulated). Download the PDF. Then edit a sent quote: a v2 draft appears; send it and open the v1 link: it shows v2.
@@ -210,7 +210,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
   - Each role sees only what it can change: the owner sees everything, Cotizaciones sees bridal pricing, Administración sees quick replies, and an artist sees their own time off.
   - On a phone, the topics scroll sideways above the list.
   - The topics are defined in `app/(admin)/settings/topics.ts`.
-- Ajustes: artists (level, skills, hours, time off), services, prices per artist level, bridal packages, destinations, seasons, travel rates, hotel rules, Ana Paula extras, staffing rule.
+- Ajustes: artists (level, skills, hours, time off), services, prices per artist level, bridal packages, destinations, seasons, travel rates, hotel rules, Ana Paula extras, bridal price per artist.
 - About 50 rules and texts: brand, limits, policies, deposits, reminders, AI tone and models.
 - Message templates, FAQ, quick replies, users and roles.
 - Audit log of price, quote and payment changes.
@@ -283,15 +283,39 @@ The spec listed artist commissions as out of scope for v1; they were added on re
 
 **Test:** As Ines: Ajustes → Equipo y horarios → Carla → Comisión 40 %, $1,500 per wedding → Guardar. Open **Pagos a artistas**: Carla's week shows 40 % of her appointment prices. Press "Marcar pagado", then change her commission: the row shows "Pagado, cambió". Log in as asistente@example.com: no "Pagos a artistas" in the menu, and `/payouts` shows the 403 page.
 
+### 15. An artist per bride ✅ (added after the spec)
+
+There is no "APC team" option any more. Every bride is tied to one artist, because that artist's calendar must be free and is blocked once the bride pays.
+
+**Built**
+- **Which artists brides can pick, and their prices:** Ajustes → Novias y cotizaciones → **Precios de novia por artista**, or the **Novias** card on each artist's page (Equipo y horarios → the artist).
+  - "Se ofrece a las novias": she appears as a card on `/novias`.
+  - Precio novia, Socials incluidos, Precio por social adicional: empty means the bridal package of her tier.
+  - Tiers: travel, hotel, extras and deposits keep two tiers, Ana Paula and every other artist. Ana Paula is one of the artists and keeps her daily and yearly limits and her travel extras.
+- **Socials included** in a package: the bridal package's "Socials incluidos" (Ajustes → Paquetes de novia). The artist card shows it, and the quote reads "Maquillaje de novia con Carla (incluye 2 socials)". The bride's artist does those socials herself.
+- **Extra socials** are done by extra social-only artists, each doing between a minimum and a maximum (Ajustes → Novias y cotizaciones → **Socials adicionales: mínimo / máximo por artista adicional**, 5 and 6 by default). The bride chooses 0, 5–6, 10–12, 15–18…; the form only offers as many groups as there are artists free that day.
+- **"Cualquier artista del equipo"** (setting `bridal.offer_any_artist`, on by default): priced at the team package. Before the quote, staff pick a free artist on the bride's page.
+- **Artistas card** on the bride's page: shows the artist she asked for. Staff choose the bride's artist, one social artist per group (the free ones are prefilled as suggestions) and the hair artist ("Al pagar el anticipo" picks the first free one then).
+  - Every option shows whether the artist is free, booked, at her limit, or in **another bride's pending quote** that day.
+  - "Generar cotización" stays disabled while an artist is missing or not free; sending a quote in that state is refused, and the quote check flags it.
+- **Blocking:** nothing is blocked before payment. Same-day open quotes that use the same artists are shown as "cotización pendiente" on the bride's page, the availability card and the AI quote check. When the deposit is paid:
+  - every assigned artist gets the wedding in her calendar (with the same hours);
+  - other open brides that day whose artist is no longer free move to "Fecha ocupada" with a task to offer another artist;
+  - if only a social or hair artist clashes, they stay open with a task to reassign.
+  - Changing the artists of a booked wedding moves the appointments (removed artists' appointments are cancelled).
+- Migration `0009_bridal_artists.sql` moves existing data: every active makeup artist is offered, booked weddings keep their artists, Ana Paula inquiries point to her, and the old staffing rules table is removed.
+
+**Test:** Open `/novias`, pick a date: Ana Paula, Carla ($22,000, incluye 2 socials), Daniela, Fernanda and "Cualquier artista del equipo" appear (Gabriela is not offered). Choose Carla, 5 socials adicionales. As Camila: open the bride → Artistas shows Carla and a suggested social artist → Guardar artistas → Generar cotización. Send it, accept and pay as the bride: Carla and the social artist have the wedding in the Calendario. Start a second bride on the same date with Carla: Carla is greyed out. Then try the date with "Cualquier artista": the bride's page shows who is free and who has a pending quote.
+
 ---
 
 ## 3. Automated tests
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 135 passed |
-| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS, price and deposit per artist, sending a quote closes its task) | `pnpm test:integration` | 53 passed |
-| End to end (browser: online booking with pay → reschedule → cancel; bride form → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back; studio without email: bride form, quote notice on Hoy, sent from WhatsApp) | `pnpm e2e` | 8 passed |
+| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 145 passed |
+| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS, price and deposit per artist, sending a quote closes its task, bridal artists: specific or any artist, socials rule, pending quotes, calendars blocked on deposit, reassignment) | `pnpm test:integration` | 60 passed |
+| End to end (browser: online booking with pay → reschedule → cancel; bride picks Carla with 5 extra socials → staff assign the social artist → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back; studio without email: bride form, quote notice on Hoy, sent from WhatsApp) | `pnpm e2e` | 8 passed |
 | Typecheck, lint, production build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean |
 
 Problems the tests found and that were fixed along the way:
@@ -299,7 +323,6 @@ Problems the tests found and that were fixed along the way:
 - The bot check could be skipped by leaving out the timer field.
 - `/reservar` and the public brand colors were frozen at build time.
 - A double-escaping bug in the iCal feed.
-- Re-running the seed duplicated staffing rules.
 - Editing a sent quote changed it in place, and the bride's link stopped working until it was re-sent (spec rule: changes create a new version).
 - The Today screen was missing draft quotes, unmatched payments and tomorrow's appointments without a deposit.
 
@@ -321,7 +344,7 @@ Problems the tests found and that were fixed along the way:
 
 ### Your data (Ajustes; the spec's "open decisions")
 - Services, artists, hours, and which artists do hair; deposits and cancellation policy for social bookings.
-- Camila's travel table: destinations, fees per package and season, night-before/after thresholds, Ana Paula extras, staffing rule.
+- Camila's travel table: destinations, fees per package and season, night-before/after thresholds, Ana Paula extras, which artists brides can pick and their prices (Precios de novia por artista).
 - FAQ entries and quick replies: the drafts are only as good as these.
 - The inbox overdue minutes and who answers chats.
 - Privacy notice URL.
@@ -356,4 +379,5 @@ Problems the tests found and that were fixed along the way:
 | shadcn/ui, React Email | Tailwind components; plain-text email templates stored in the database | The studio can edit every email text in Ajustes without a deploy. |
 | Drizzle-generated migrations | Hand-written SQL migrations | RLS policies, exclusion constraints and triggers are clearer in SQL. |
 | Prompts in `/lib/ai/prompts` | Prompts sit next to each call in `lib/ai/*.ts` | Each prompt is short and tied to its schema. |
+| Bride chooses "Ana Paula or the team"; team staffing rule per number of socials | Bride chooses an artist (or any free artist, assigned by staff); extra socials in groups of 5–6 per extra artist | Requested by the studio: each wedding must block a specific artist's calendar (section 15). |
 | Booking confirmation "by email and WhatsApp" | Email only (WhatsApp via staff) | See "Not built yet". |

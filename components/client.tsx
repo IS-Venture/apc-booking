@@ -4,8 +4,8 @@ import { useState } from "react";
 import clsx from "clsx";
 import { useTr } from "./staff-lang";
 
-export function SubmitButton({ children, className, pendingText, name, value, confirm }: {
-  children: React.ReactNode; className?: string; pendingText?: string; name?: string; value?: string; confirm?: string;
+export function SubmitButton({ children, className, pendingText, name, value, confirm, disabled }: {
+  children: React.ReactNode; className?: string; pendingText?: string; name?: string; value?: string; confirm?: string; disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
   const { tr } = useTr();
@@ -14,7 +14,7 @@ export function SubmitButton({ children, className, pendingText, name, value, co
       type="submit"
       name={name}
       value={value}
-      disabled={pending}
+      disabled={pending || disabled}
       className={clsx("btn", className)}
       onClick={(e) => {
         if (confirm && !window.confirm(tr(confirm))) e.preventDefault();

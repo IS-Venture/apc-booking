@@ -94,7 +94,7 @@ export async function createInquiryFromConversation(fd: FormData) {
       const date = str(fd, "weddingDate");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Indica la fecha de la boda");
       const [inq] = await tx.insert(bridalInquiries).values({
-        clientId: c.clientId, weddingDate: date, option: (str(fd, "option") || "team") as "ana_paula" | "team", sourceConversationId: c.id, howFound: c.channel === "instagram" ? "Instagram" : "WhatsApp",
+        clientId: c.clientId, weddingDate: date, option: "team", sourceConversationId: c.id, howFound: c.channel === "instagram" ? "Instagram" : "WhatsApp",
       }).returning();
       await tx.update(conversations).set({ inquiryId: inq.id }).where(eq(conversations.id, id));
       return inq.id;

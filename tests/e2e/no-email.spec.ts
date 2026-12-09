@@ -18,7 +18,7 @@ test("a studio without email: bride form, quote notice on Today, sent from Whats
     const name = `Novia SinCorreo ${Date.now().toString(36)}`;
     const bride = await (await browser.newContext()).newPage();
     await bride.goto(`/novias?fecha=${d}`);
-    await bride.locator("label:has-text('Equipo')").first().click();
+    await bride.locator("label:has-text('Daniela')").first().click();
     await expect(bride.getByText("Correo (opcional)")).toBeVisible();
     await bride.fill("input[name=fullName]", name);
     await bride.fill("input[name=phone]", `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);

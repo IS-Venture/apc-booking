@@ -6,11 +6,17 @@ import { anthropic } from "./client";
 export type QuoteIssue = { severity: "error" | "warning" | "info"; message: string };
 type Line = { kind: string; labelEs: string; qty: number; unitCents: number; optional: boolean; selected: boolean };
 export type QuoteCheckInput = {
-  inquiry: { option: string; weddingDate: string; extraSocials: number; hairInterest: string; readyByTime: string | null; destination: string | null; requiresTravel: boolean; needsFlight: boolean };
+  inquiry: {
+    /** the bride's artist and the artist she asked for (null = any artist of the team) */
+    artist: string | null; requestedArtist: string | null; requestedArtistFree: boolean | null;
+    weddingDate: string; extraSocials: number; hairInterest: string; readyByTime: string | null; destination: string | null; requiresTravel: boolean; needsFlight: boolean };
   quote: { totalCents: number; validUntil: string | null; flags: string[] };
   lines: Line[];
   today: string;
+  /** her artist is still free on the date */
   dateAvailable: boolean | null;
+  /** what is still missing in her team (texts from lib/bridal/service issueText) */
+  teamIssues?: string[];
 };
 
 /** Rule checks that always run (no AI needed). */
@@ -21,7 +27,13 @@ export function checkQuoteRules(i: QuoteCheckInput): QuoteIssue[] {
   if (i.quote.totalCents <= 0) out.push({ severity: "error", message: "El total es cero o negativo." });
   if (i.inquiry.weddingDate < i.today) out.push({ severity: "error", message: "La fecha de la boda ya pasó." });
   if (i.quote.validUntil && i.quote.validUntil < i.today) out.push({ severity: "warning", message: "La vigencia ya venció: actualízala antes de enviar." });
-  if (i.dateAvailable === false) out.push({ severity: "error", message: "La fecha ya no tiene disponibilidad para este paquete." });
+  if (i.dateAvailable === false) out.push({ severity: "error", message: "La artista de la novia ya no está libre en esa fecha." });
+  for (const t of i.teamIssues ?? []) out.push({ severity: "error", message: t });
+  if (i.inquiry.requestedArtist && i.inquiry.artist && i.inquiry.requestedArtist !== i.inquiry.artist) {
+    out.push({ severity: i.inquiry.requestedArtistFree ? "warning" : "info", message: i.inquiry.requestedArtistFree
+      ? `La novia pidió a ${i.inquiry.requestedArtist}, que está libre, y la cotización es con ${i.inquiry.artist}.`
+      : `La novia pidió a ${i.inquiry.requestedArtist} (no está libre) y la cotización es con ${i.inquiry.artist}.` });
+  }
   const socials = i.lines.filter((l) => l.kind === "socials").reduce((s, l) => s + l.qty, 0);
   if (i.inquiry.extraSocials > 0 && socials !== i.inquiry.extraSocials) out.push({ severity: "warning", message: `La novia pidió ${i.inquiry.extraSocials} socials y la cotización tiene ${socials}.` });
   if (i.inquiry.hairInterest === "yes" && !i.lines.some((l) => l.kind === "hair")) out.push({ severity: "warning", message: "La novia quiere peinado y no hay línea de peinado." });

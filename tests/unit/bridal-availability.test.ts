@@ -1,34 +1,47 @@
 import { describe, it, expect } from "vitest";
-import { artistsNeeded, bridalAvailability, bridalWindow, onSiteMinutes, pickBridalArtists, type BridalArtist, type BridalAvailabilityInput } from "@/lib/availability/bridal";
+import {
+  assignmentIssues, bridalDay, bridalWindow, extraSocialsAllowed, extraSocialsOptions, onSiteMinutes, pickHairArtist,
+  socialArtistsNeeded, suggestSocialArtists, type BridalArtist, type BridalDayInput,
+} from "@/lib/availability/bridal";
 import { zonedDateTime } from "@/lib/time";
 
 const TZ = "America/Mexico_City";
 const date = "2027-05-15";
-const rules = [
-  { socialsFrom: 0, socialsTo: 3, makeupArtistsNeeded: 1 },
-  { socialsFrom: 4, socialsTo: 8, makeupArtistsNeeded: 2 },
-  { socialsFrom: 9, socialsTo: null, makeupArtistsNeeded: 3 },
-];
+const rule = { min: 5, max: 6 };
 const artists: BridalArtist[] = [
-  { id: "ap", level: "ana_paula", skills: ["makeup"], active: true },
-  { id: "t1", level: "senior", skills: ["makeup"], active: true },
-  { id: "t2", level: "team", skills: ["makeup"], active: true },
-  { id: "t3", level: "team", skills: ["makeup"], active: true },
-  { id: "h1", level: "team", skills: ["hair"], active: true },
-  { id: "h2", level: "team", skills: ["hair"], active: true },
+  { id: "ap", level: "ana_paula", skills: ["makeup"], active: true, offered: true },
+  { id: "t1", level: "senior", skills: ["makeup"], active: true, offered: true },
+  { id: "t2", level: "team", skills: ["makeup"], active: true, offered: true },
+  { id: "t3", level: "team", skills: ["makeup"], active: true, offered: false },
+  { id: "h1", level: "team", skills: ["hair"], active: true, offered: false },
+  { id: "h2", level: "team", skills: ["hair"], active: true, offered: false },
 ];
 const window = { start: zonedDateTime(date, "06:00", TZ), end: zonedDateTime(date, "14:00", TZ) };
-const base: BridalAvailabilityInput = {
-  window, artists, bookingsOnDate: [], busyByArtist: {}, anaPaulaDailyLimit: 1,
-  oneWeddingPerArtistPerDay: true, staffingRules: rules, extraSocials: 0, fewSpotsThreshold: 1,
+const base: BridalDayInput = {
+  window, artists, bookingsOnDate: [], busyByArtist: {}, pending: [], anaPaulaDailyLimit: 1,
+  oneWeddingPerArtistPerDay: true, fewSpotsThreshold: 2,
 };
 
-describe("staffing rule", () => {
-  it("picks artists needed per number of socials", () => {
-    expect(artistsNeeded(rules, 0)).toBe(1);
-    expect(artistsNeeded(rules, 5)).toBe(2);
-    expect(artistsNeeded(rules, 30)).toBe(3);
-    expect(artistsNeeded([], 10)).toBe(1);
+describe("additional socials: artists of 5–6 socials each", () => {
+  it("one additional artist per 6 socials", () => {
+    expect(socialArtistsNeeded(0, rule)).toBe(0);
+    expect(socialArtistsNeeded(5, rule)).toBe(1);
+    expect(socialArtistsNeeded(6, rule)).toBe(1);
+    expect(socialArtistsNeeded(7, rule)).toBe(2);
+    expect(socialArtistsNeeded(12, rule)).toBe(2);
+    expect(socialArtistsNeeded(13, rule)).toBe(3);
+  });
+  it("each additional artist takes at least the minimum", () => {
+    expect([0, 1, 4, 5, 6, 7, 9, 10, 12, 13, 15].map((n) => extraSocialsAllowed(n, rule))).toEqual([true, false, false, true, true, false, false, true, true, false, true]);
+    expect(extraSocialsAllowed(-1, rule)).toBe(false);
+  });
+  it("lists the numbers a bride can choose, up to the form maximum and the free artists", () => {
+    expect(extraSocialsOptions(rule, 20).map((o) => o.value)).toEqual([0, 5, 6, 10, 11, 12, 15, 16, 17, 18, 20]);
+    expect(extraSocialsOptions(rule, 20, 1)).toEqual([{ value: 0, artists: 0 }, { value: 5, artists: 1 }, { value: 6, artists: 1 }]);
+    expect(extraSocialsOptions(rule, 20, 0)).toEqual([{ value: 0, artists: 0 }]);
+  });
+  it("a minimum above the maximum is read as min = max", () => {
+    expect(extraSocialsOptions({ min: 5, max: 3 }, 12).map((o) => o.value)).toEqual([0, 5, 10]);
   });
 });
 
@@ -47,69 +60,77 @@ describe("bridal window", () => {
     const w = bridalWindow({ weddingDate: date, readyBy: null, serviceMin: 0, travelMin: 0, needsFlight: false, defaultWindow: { start: "06:00", end: "16:00" }, tz: TZ });
     expect(w.start.toISOString()).toBe(zonedDateTime(date, "06:00", TZ).toISOString());
   });
-  it("on-site minutes split socials across artists", () => {
-    expect(onSiteMinutes({ brideMin: 120, socialMin: 45, extraSocials: 5, artists: 2 })).toBe(120 + 3 * 45);
+  it("on site: the bride's artist does the bride and the included socials; additional artists share the rest", () => {
+    expect(onSiteMinutes({ brideMin: 120, socialMin: 45, includedSocials: 2, extraSocials: 0, socialArtists: 0 })).toBe(120 + 2 * 45);
+    expect(onSiteMinutes({ brideMin: 120, socialMin: 45, includedSocials: 0, extraSocials: 12, socialArtists: 2 })).toBe(6 * 45);
+    expect(onSiteMinutes({ brideMin: 120, socialMin: 45, includedSocials: 0, extraSocials: 5, socialArtists: 1 })).toBe(5 * 45);
   });
 });
 
-describe("bridal availability", () => {
+describe("artists free on the date", () => {
   it("everything free on an empty day", () => {
-    const a = bridalAvailability(base);
-    expect(a.ana_paula.available).toBe(true);
-    expect(a.team).toMatchObject({ available: true, needed: 1, freeArtistIds: ["t1", "t2", "t3"] });
-    expect(a.hair.available).toBe(true);
+    const d = bridalDay(base);
+    expect(d.leads).toEqual(["ap", "t1", "t2"]); // t3 is not offered to brides
+    expect(d.any).toEqual({ available: true, fewSpots: false, freeArtistIds: ["t1", "t2"] });
+    expect(d.social.freeArtistIds).toEqual(["t1", "t2", "t3"]); // Ana Paula does not do additional socials
+    expect(d.hair.freeArtistIds).toEqual(["h1", "h2"]);
   });
 
-  it("Ana Paula unavailable once her daily limit of bookings is reached", () => {
-    const a = bridalAvailability({ ...base, bookingsOnDate: [{ id: "b1", option: "ana_paula", artistIds: ["ap"] }] });
-    expect(a.ana_paula).toMatchObject({ available: false, reason: "daily_limit" });
-    expect(a.team.available).toBe(true);
+  it("an artist on another wedding that day is not free", () => {
+    const d = bridalDay({ ...base, bookingsOnDate: [{ id: "b1", artistIds: ["t1", "h1"] }] });
+    expect(d.status.t1).toMatchObject({ free: false, reason: "booked" });
+    expect(d.leads).toEqual(["ap", "t2"]);
+    expect(d.any).toMatchObject({ available: true, fewSpots: true, freeArtistIds: ["t2"] });
+    expect(d.hair.freeArtistIds).toEqual(["h2"]);
   });
 
-  it("Ana Paula with a limit of 2 is still available after one booking", () => {
-    const a = bridalAvailability({ ...base, anaPaulaDailyLimit: 2, bookingsOnDate: [{ id: "b1", option: "ana_paula", artistIds: ["ap"] }] });
-    expect(a.ana_paula.available).toBe(true);
-    expect(a.ana_paula.fewSpots).toBe(true);
+  it("Ana Paula follows her daily limit and yearly limit", () => {
+    const one = [{ id: "b1", artistIds: ["ap"] }];
+    expect(bridalDay({ ...base, bookingsOnDate: one }).status.ap).toMatchObject({ free: false, reason: "daily_limit" });
+    expect(bridalDay({ ...base, anaPaulaDailyLimit: 2, bookingsOnDate: one }).status.ap).toMatchObject({ free: true, fewSpots: true });
+    expect(bridalDay({ ...base, anaPaulaYearFull: true }).status.ap).toMatchObject({ free: false, reason: "yearly_limit" });
   });
 
-  it("time off blocks Ana Paula", () => {
-    const a = bridalAvailability({ ...base, busyByArtist: { ap: [{ start: zonedDateTime(date, "00:00", TZ), end: zonedDateTime("2027-05-16", "00:00", TZ) }] } });
-    expect(a.ana_paula).toMatchObject({ available: false, reason: "busy" });
-  });
-
-  it("team needs enough free makeup artists for the socials", () => {
-    const busy = { t1: [window], t2: [window] };
-    expect(bridalAvailability({ ...base, busyByArtist: busy, extraSocials: 0 }).team.available).toBe(true);
-    expect(bridalAvailability({ ...base, busyByArtist: busy, extraSocials: 5 }).team).toMatchObject({ available: false, needed: 2 });
-  });
-
-  it("artists already on another wedding that day are not free", () => {
-    const a = bridalAvailability({ ...base, bookingsOnDate: [{ id: "b1", option: "team", artistIds: ["t1", "t2", "h1"] }] });
-    expect(a.team.freeArtistIds).toEqual(["t3"]);
-    expect(a.team.fewSpots).toBe(true);
-    expect(a.hair.freeArtistIds).toEqual(["h2"]);
-  });
-
-  it("hair only offered when a hair artist is free", () => {
-    const a = bridalAvailability({ ...base, busyByArtist: { h1: [window], h2: [window] } });
-    expect(a.hair.available).toBe(false);
-  });
-
-  it("appointments outside the window do not block", () => {
+  it("time off or appointments in the window block; outside it they do not", () => {
+    expect(bridalDay({ ...base, busyByArtist: { t2: [window] } }).status.t2).toMatchObject({ free: false, reason: "busy" });
     const evening = { start: zonedDateTime(date, "18:00", TZ), end: zonedDateTime(date, "19:00", TZ) };
-    expect(bridalAvailability({ ...base, busyByArtist: { ap: [evening] } }).ana_paula.available).toBe(true);
+    expect(bridalDay({ ...base, busyByArtist: { t2: [evening] } }).status.t2.free).toBe(true);
   });
 
-  it("picks concrete artists for a booking", () => {
-    const a = bridalAvailability({ ...base, extraSocials: 5 });
-    expect(pickBridalArtists(a, "team", true)).toEqual([
-      { artistId: "t1", role: "lead" },
-      { artistId: "t2", role: "makeup" },
-      { artistId: "h1", role: "hair" },
-    ]);
-    expect(pickBridalArtists(a, "ana_paula", false)).toEqual([
-      { artistId: "ap", role: "lead" },
-      { artistId: "t1", role: "makeup" },
-    ]);
+  it("an open quote does not block, it is shown as pending", () => {
+    const d = bridalDay({ ...base, pending: [{ inquiryId: "i1", artistIds: ["t1", "t3"] }, { inquiryId: "i2", artistIds: ["t1"] }] });
+    expect(d.status.t1).toMatchObject({ free: true, pending: ["i1", "i2"] });
+    expect(d.status.t3.pending).toEqual(["i1"]);
+    expect(d.status.t2.pending).toEqual([]);
+  });
+
+  it("no free artist other than Ana Paula → 'any artist' unavailable", () => {
+    const d = bridalDay({ ...base, busyByArtist: { t1: [window], t2: [window] } });
+    expect(d.any.available).toBe(false);
+    expect(d.leads).toEqual(["ap"]);
+  });
+
+  it("inactive artists are never free", () => {
+    const d = bridalDay({ ...base, artists: artists.map((a) => (a.id === "t1" ? { ...a, active: false } : a)) });
+    expect(d.status.t1).toMatchObject({ free: false, reason: "inactive" });
+  });
+});
+
+describe("the team of one wedding", () => {
+  const day = bridalDay({ ...base, bookingsOnDate: [{ id: "b1", artistIds: ["t3"] }] });
+  it("needs the bride's artist and one artist per 6 additional socials", () => {
+    expect(assignmentIssues({ leadId: null, socialIds: [], hairId: null }, day, 1)).toEqual([{ code: "no_lead" }, { code: "socials_missing", needed: 1, have: 0 }]);
+    expect(assignmentIssues({ leadId: "t1", socialIds: ["t2"], hairId: "h1" }, day, 1)).toEqual([]);
+    expect(assignmentIssues({ leadId: "t1", socialIds: ["t2"], hairId: null }, day, 0)).toEqual([{ code: "too_many_socials", needed: 0, have: 1 }]);
+  });
+  it("rejects an artist who is not free or appears twice", () => {
+    expect(assignmentIssues({ leadId: "t1", socialIds: ["t3"], hairId: null }, day, 1)).toEqual([{ code: "not_free", artistId: "t3", role: "makeup" }]);
+    expect(assignmentIssues({ leadId: "t1", socialIds: ["t1"], hairId: null }, day, 1)).toEqual([{ code: "duplicate", artistId: "t1" }]);
+    expect(assignmentIssues({ leadId: "nobody", socialIds: [], hairId: null }, day, 0)).toEqual([{ code: "not_free", artistId: "nobody", role: "lead" }]);
+  });
+  it("suggests free artists not already on the wedding", () => {
+    expect(suggestSocialArtists(day, 2, ["t1"])).toEqual(["t2"]);
+    expect(pickHairArtist(day, [])).toBe("h1");
+    expect(pickHairArtist(bridalDay({ ...base, busyByArtist: { h1: [window], h2: [window] } }), [])).toBeNull();
   });
 });

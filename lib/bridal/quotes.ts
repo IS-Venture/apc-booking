@@ -2,11 +2,11 @@
 import { completeTasksFor } from "../tasks";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { Executor } from "../db";
-import { bridalInquiries, clients, paymentInstallments, quoteLines, quotes, destinations } from "@/db/schema";
+import { artists, bridalInquiries, clients, paymentInstallments, quoteLines, quotes, destinations } from "@/db/schema";
 import { getSettings } from "../settings";
 import { bridalSchedule } from "../payments/schedule";
 import { createInstallments, payUrl } from "../payments/service";
-import { recomputeQuote, bridalAvailabilityFor } from "./service";
+import { recomputeQuote, inquiryDay, issueText } from "./service";
 import { notifyClient } from "../notifications/notify";
 import { appUrl } from "../actions-shared";
 import { fmtFor } from "../format";
@@ -24,7 +24,9 @@ export async function loadQuote(ex: Executor, by: { id?: string; token?: string 
   const [client] = inq ? await ex.select().from(clients).where(eq(clients.id, inq.clientId)) : [];
   const [dest] = inq?.destinationId ? await ex.select().from(destinations).where(eq(destinations.id, inq.destinationId)) : [];
   const lines = await ex.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id)).orderBy(asc(quoteLines.sort), asc(quoteLines.createdAt));
-  return { q, inq, client, dest, lines };
+  // the bride's artist (her name is on the quote page and the PDF)
+  const [artist] = inq?.artistId ? await ex.select({ id: artists.id, name: artists.name }).from(artists).where(eq(artists.id, inq.artistId)) : [];
+  return { q, inq, client, dest, lines, artist: artist ?? null };
 }
 
 /** Marks the quote as sent, supersedes older open versions and emails the client the link. */
@@ -34,6 +36,9 @@ export async function sendQuote(ex: Executor, quoteId: string, staffId: string |
   if (!d.lines.length) throw new Error("La cotización no tiene conceptos");
   if (d.q.status === "accepted") throw new Error("Esta cotización ya fue aceptada");
   const s = await getSettings(ex);
+  // the bride's artists must be picked and free before she gets a quote
+  const team = await inquiryDay(ex, d.inq, s);
+  if (team.issues.length) throw new Error(issueText(team.issues[0], Object.fromEntries(team.artists.map((a) => [a.id, a.name]))));
   const validUntil = d.q.validUntil && d.q.validUntil >= todayLocal() ? d.q.validUntil : undefined;
   await ex.update(quotes).set({ status: "superseded" }).where(and(eq(quotes.inquiryId, d.q.inquiryId), ne(quotes.id, quoteId), inArray(quotes.status, ["draft", "sent"])));
   const [q] = await ex.update(quotes).set({ status: "sent", sentAt: new Date(), ...(validUntil ? {} : { validUntil: todayAfter(s["quotes.validity_days"]) }) }).where(eq(quotes.id, quoteId)).returning();
@@ -70,9 +75,9 @@ export async function acceptQuote(ex: Executor, token: string, selectedOptional:
   }
   if (q.status !== "sent") throw new QuoteNotAcceptable(q.status === "superseded" ? "quote_superseded" : "quote_unavailable");
   if (q.validUntil && q.validUntil < todayLocal()) throw new QuoteNotAcceptable("quote_expired");
-  const { avail } = await bridalAvailabilityFor(ex, { date: inq.weddingDate, option: inq.option, destinationId: inq.destinationId, readyBy: inq.readyByTime?.slice(0, 5) ?? null, extraSocials: inq.extraSocials });
-  const free = inq.option === "ana_paula" ? avail.ana_paula.available : avail.team.available;
-  if (!free) throw new QuoteNotAcceptable("date_taken");
+  // her artist must still be free (only a deposit blocks a date: another bride may have paid first)
+  const { day } = await inquiryDay(ex, inq);
+  if (!inq.artistId || !day.status[inq.artistId]?.free) throw new QuoteNotAcceptable("date_taken");
 
   for (const l of d.lines.filter((x) => x.optional)) {
     await ex.update(quoteLines).set({ selected: selectedOptional.includes(l.id) }).where(eq(quoteLines.id, l.id));

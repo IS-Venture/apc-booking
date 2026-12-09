@@ -5,7 +5,7 @@ test("editing a sent quote creates a new version; the old link follows it once s
   const d = new Date(Date.now() + (200 + Math.floor(Math.random() * 300)) * 86_400_000).toISOString().slice(0, 10);
   const name = `Novia Versiones ${Date.now().toString(36)}`;
   await page.goto(`/novias?fecha=${d}`);
-  await page.locator("label:has-text('Equipo')").first().click();
+  await page.locator("label:has-text('Daniela')").first().click();
   await page.fill("input[name=fullName]", name);
   await page.fill("input[name=phone]", `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
   await page.fill("input[name=email]", `versiones.${Date.now()}@example.com`);

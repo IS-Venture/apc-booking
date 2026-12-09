@@ -7,7 +7,8 @@ import { asStaff } from "@/lib/db";
 import { bridalInquiries, destinations, quoteLines, quotes, type LineKind, type Stage } from "@/db/schema";
 import { back, friendlyError, isRedirect, str, int, bool } from "@/lib/actions";
 import { parseMoneyToCents } from "@/lib/format";
-import { generateQuote, duplicateQuote, recomputeQuote, bridalAvailabilityFor } from "@/lib/bridal/service";
+import { generateQuote, duplicateQuote, recomputeQuote, inquiryDay, issueText, setAssignment, trimSocialArtists, loadBridalArtists } from "@/lib/bridal/service";
+import { tierFor } from "@/lib/pricing/quote";
 import { sendQuote, loadQuote } from "@/lib/bridal/quotes";
 import { checkQuote } from "@/lib/ai/quote-check";
 import { getSettings } from "@/lib/settings";
@@ -26,7 +27,6 @@ export async function updateInquiry(fd: FormData) {
       const [before] = await tx.select().from(bridalInquiries).where(eq(bridalInquiries.id, id));
       const patch = {
         weddingDate: str(fd, "weddingDate") || before.weddingDate,
-        option: (str(fd, "option") || before.option) as "ana_paula" | "team",
         destinationId: str(fd, "destinationId") || null,
         destinationOther: str(fd, "destinationOther") || null,
         venue: str(fd, "venue") || null,
@@ -39,6 +39,8 @@ export async function updateInquiry(fd: FormData) {
         assignedTo: str(fd, "assignedTo") || null,
       };
       await tx.update(bridalInquiries).set(patch).where(eq(bridalInquiries.id, id));
+      // fewer socials → fewer additional artists
+      await trimSocialArtists(tx, id, patch.extraSocials, await getSettings(tx));
       await audit(tx, staff.id, "inquiry.update", "bridal_inquiries", id, before, patch);
     });
   } catch (e) {
@@ -46,6 +48,27 @@ export async function updateInquiry(fd: FormData) {
     back(inqPath(id), { error: friendlyError(e) });
   }
   back(inqPath(id), { ok: "Datos guardados" });
+}
+
+/** Staff pick the bride's artist, the artists for the additional socials and hair. */
+export async function assignArtists(fd: FormData) {
+  const id = str(fd, "id");
+  const staff = await requireStaff("brides");
+  let clashes: { artist: string; bride: string }[] = [];
+  try {
+    clashes = await asStaff(staff.id, async (tx) => {
+      const before = await tx.select().from(bridalInquiries).where(eq(bridalInquiries.id, id));
+      const a = { leadId: str(fd, "leadId") || null, socialIds: fd.getAll("socialId").map(String).filter(Boolean), hairId: str(fd, "hairId") || null };
+      const r = await setAssignment(tx, id, a);
+      await audit(tx, staff.id, "inquiry.artists", "bridal_inquiries", id, { artistId: before[0]?.artistId ?? null }, a);
+      return r.clashes;
+    });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(inqPath(id), { error: friendlyError(e) });
+  }
+  revalidatePath("/brides");
+  back(inqPath(id), { ok: clashes.length ? `Artistas guardadas. Ojo, cotización pendiente ese día: ${clashes.map((c) => `${c.artist} (${c.bride})`).join(", ")}` : "Artistas guardadas" });
 }
 
 export async function setStage(fd: FormData) {
@@ -169,11 +192,18 @@ export async function checkQuoteAction(fd: FormData) {
       const d = await loadQuote(tx, { id: qid });
       if (!d?.inq) throw new Error("Cotización no encontrada");
       const s = await getSettings(tx);
-      const { avail } = await bridalAvailabilityFor(tx, { date: d.inq.weddingDate, option: d.inq.option, destinationId: d.inq.destinationId, readyBy: d.inq.readyByTime?.slice(0, 5) ?? null, extraSocials: d.inq.extraSocials, settings: s });
+      const day = await inquiryDay(tx, d.inq, s);
+      const name = (id: string | null) => day.artists.find((a) => a.id === id)?.name ?? null;
+      const names = Object.fromEntries(day.artists.map((a) => [a.id, a.name]));
+      const req = d.inq.requestedArtistId;
       const r = await checkQuote({
-        inquiry: { option: d.inq.option, weddingDate: d.inq.weddingDate, extraSocials: d.inq.extraSocials, hairInterest: d.inq.hairInterest, readyByTime: d.inq.readyByTime, destination: d.dest?.name ?? d.inq.destinationOther, requiresTravel: !!d.dest?.requiresTravel, needsFlight: !!d.dest?.needsFlight },
+        inquiry: {
+          artist: name(d.inq.artistId), requestedArtist: name(req), requestedArtistFree: req ? !!day.day.status[req]?.free : null,
+          weddingDate: d.inq.weddingDate, extraSocials: d.inq.extraSocials, hairInterest: d.inq.hairInterest, readyByTime: d.inq.readyByTime, destination: d.dest?.name ?? d.inq.destinationOther, requiresTravel: !!d.dest?.requiresTravel, needsFlight: !!d.dest?.needsFlight,
+        },
         quote: { totalCents: d.q.totalCents, validUntil: d.q.validUntil, flags: d.q.flags }, lines: d.lines, today: todayLocal(),
-        dateAvailable: d.inq.option === "ana_paula" ? avail.ana_paula.available : avail.team.available,
+        dateAvailable: d.inq.artistId ? !!day.day.status[d.inq.artistId]?.free : null,
+        teamIssues: day.issues.filter((i) => i.code !== "not_free" || i.role !== "lead").map((i) => issueText(i, names)),
       }, s["ai.triage_model"]);
       await tx.update(quotes).set({ aiCheck: { issues: r.issues, checkedAt: new Date().toISOString() } }).where(eq(quotes.id, qid));
     });
@@ -198,7 +228,12 @@ export async function createInquiryManual(fd: FormData) {
         const [d] = await tx.select({ id: destinations.id }).from(destinations).where(eq(destinations.id, destId));
         if (!d) throw new Error("Destino inválido");
       }
-      const [inq] = await tx.insert(bridalInquiries).values({ clientId: c.id, weddingDate: date, option: (str(fd, "option") || "team") as "team", destinationId: destId, extraSocials: int(fd, "extraSocials", 0), howFound: str(fd, "howFound") || "Staff" }).returning();
+      // the artist she asks for, or empty for "any artist" (assigned on her page)
+      const artist = str(fd, "artistId") ? (await loadBridalArtists(tx)).find((a) => a.id === str(fd, "artistId") && a.active) : null;
+      const [inq] = await tx.insert(bridalInquiries).values({
+        clientId: c.id, weddingDate: date, option: tierFor(artist?.level), artistId: artist?.id ?? null, requestedArtistId: artist?.id ?? null,
+        destinationId: destId, extraSocials: Math.max(0, int(fd, "extraSocials", 0)), howFound: str(fd, "howFound") || "Staff",
+      }).returning();
       return inq.id;
     });
   } catch (e) {

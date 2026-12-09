@@ -1,26 +1,54 @@
 /**
  * Bridal-date availability: pure functions.
- * A date is never blocked by an inquiry or a quote, only by paid deposits
- * (confirmed bridal bookings), time off and existing appointments.
+ * Every wedding has a specific artist (the bride's artist) plus, when she wants more socials than her
+ * package includes, additional artists who only do socials, and optionally a hair artist.
+ * A date is never blocked by an inquiry or a quote, only by paid deposits (confirmed bridal bookings),
+ * time off and existing appointments. Open quotes are reported per artist ("quote pending") so staff
+ * can see a likely clash before it happens.
  */
 import { overlaps, type Interval } from "./slots";
 import { addDays, timeToMinutes, zonedDateTime, TZ } from "../time";
 import type { ArtistLevel } from "@/db/schema";
 
-export type StaffingRule = { socialsFrom: number; socialsTo: number | null; makeupArtistsNeeded: number };
+// ── socials beyond the package: additional artists ──
 
-export function artistsNeeded(rules: StaffingRule[], extraSocials: number): number {
-  const sorted = [...rules].sort((a, b) => a.socialsFrom - b.socialsFrom);
-  const match = sorted.find((r) => extraSocials >= r.socialsFrom && (r.socialsTo === null || extraSocials <= r.socialsTo));
-  if (match) return Math.max(1, match.makeupArtistsNeeded);
-  // beyond the last rule: use the highest one defined
-  return Math.max(1, sorted.at(-1)?.makeupArtistsNeeded ?? 1);
+/** Each additional artist does at least `min` and at most `max` socials (settings bridal.social_artist_*). */
+export type SocialArtistRule = { min: number; max: number };
+
+function normalRule(r: SocialArtistRule): SocialArtistRule {
+  const min = Math.max(1, Math.floor(r.min) || 1);
+  return { min, max: Math.max(min, Math.floor(r.max) || min) };
 }
+
+/** Additional artists needed for this many additional socials. */
+export function socialArtistsNeeded(extraSocials: number, rule: SocialArtistRule): number {
+  if (extraSocials <= 0) return 0;
+  return Math.ceil(extraSocials / normalRule(rule).max);
+}
+
+/** True when the number of additional socials can be split into artists of min…max socials each. */
+export function extraSocialsAllowed(extraSocials: number, rule: SocialArtistRule): boolean {
+  if (extraSocials === 0) return true;
+  if (extraSocials < 0 || !Number.isInteger(extraSocials)) return false;
+  return socialArtistsNeeded(extraSocials, rule) * normalRule(rule).min <= extraSocials;
+}
+
+/** The numbers a bride can choose: 0, then min…max for one artist, 2·min…2·max for two… */
+export function extraSocialsOptions(rule: SocialArtistRule, maxExtra: number, maxArtists = Infinity): { value: number; artists: number }[] {
+  const out = [{ value: 0, artists: 0 }];
+  for (let n = 1; n <= maxExtra; n++) {
+    const artists = socialArtistsNeeded(n, rule);
+    if (artists <= maxArtists && extraSocialsAllowed(n, rule)) out.push({ value: n, artists });
+  }
+  return out;
+}
+
+// ── time on site ──
 
 export type BridalWindowInput = {
   weddingDate: string;
   readyBy: string | null;           // 'HH:MM' in the studio zone
-  serviceMin: number;               // total time the team works on site
+  serviceMin: number;               // total time the artists work on site
   travelMin: number;                // one-way
   needsFlight: boolean;
   nightBefore?: boolean;
@@ -53,91 +81,126 @@ export function bridalWindow(i: BridalWindowInput): Interval {
   return { start, end };
 }
 
-/** Minutes the team spends on site: bride + socials split across the makeup artists (hair runs in parallel). */
-export function onSiteMinutes(p: { brideMin: number; socialMin: number; extraSocials: number; artists: number }): number {
-  const rounds = Math.ceil(p.extraSocials / Math.max(1, p.artists));
-  return p.brideMin + rounds * p.socialMin;
+/**
+ * Minutes on site: the bride's artist does the bride and the socials her package includes; the
+ * additional artists share the additional socials at the same time (hair runs in parallel).
+ */
+export function onSiteMinutes(p: { brideMin: number; socialMin: number; includedSocials: number; extraSocials: number; socialArtists: number }): number {
+  const lead = p.brideMin + Math.max(0, p.includedSocials) * p.socialMin;
+  const rounds = p.extraSocials > 0 ? Math.ceil(p.extraSocials / Math.max(1, p.socialArtists)) : 0;
+  return Math.max(lead, rounds * p.socialMin);
 }
 
-export type BridalArtist = { id: string; level: ArtistLevel; skills: string[]; active: boolean };
-export type BridalBookingOnDate = { id: string; option: "ana_paula" | "team"; artistIds: string[] };
+// ── who is free ──
 
-export type BridalAvailabilityInput = {
+export type BridalArtist = {
+  id: string; level: ArtistLevel; skills: string[]; active: boolean;
+  /** offered to brides on /novias (artist_bridal.offered) */
+  offered: boolean;
+};
+export type BridalBookingOnDate = { id: string; artistIds: string[] };
+/** An open inquiry (quote not paid yet) on the same date and the artists assigned to it. */
+export type PendingOnDate = { inquiryId: string; artistIds: string[] };
+
+export type BridalDayInput = {
   window: Interval;
-  artists: BridalArtist[];
+  artists: BridalArtist[];               // in display order
   bookingsOnDate: BridalBookingOnDate[];
   busyByArtist: Record<string, Interval[]>; // time off + held/confirmed appointments
+  pending: PendingOnDate[];
   anaPaulaDailyLimit: number;
+  /** Ana Paula reached her yearly limit (worked out by the caller) */
+  anaPaulaYearFull?: boolean;
   oneWeddingPerArtistPerDay: boolean;
-  staffingRules: StaffingRule[];
-  extraSocials: number;
-  fewSpotsThreshold: number; // show "few spots left" when spare team artists < this
+  fewSpotsThreshold: number; // "any artist" shows "few spots left" when fewer free artists than this
 };
 
-export type OptionAvailability = { available: boolean; fewSpots: boolean; reason?: string };
-export type BridalAvailability = {
-  ana_paula: OptionAvailability & { artistId?: string };
-  team: OptionAvailability & { freeArtistIds: string[]; needed: number };
+export type ArtistDayReason = "inactive" | "busy" | "booked" | "daily_limit" | "yearly_limit";
+export type ArtistDayStatus = {
+  free: boolean;
+  reason?: ArtistDayReason;
+  fewSpots: boolean;
+  /** open inquiries that day with this artist assigned: free, but a quote is pending */
+  pending: string[];
+};
+
+export type BridalDay = {
+  status: Record<string, ArtistDayStatus>;
+  /** artists a bride can choose on /novias and that are free */
+  leads: string[];
+  /** "any artist of the team": offered artists other than Ana Paula who do makeup and are free */
+  any: { available: boolean; fewSpots: boolean; freeArtistIds: string[] };
+  /** free makeup artists (not Ana Paula) who can do additional socials */
+  social: { freeArtistIds: string[] };
   hair: { available: boolean; freeArtistIds: string[] };
 };
 
-function isFree(a: BridalArtist, i: BridalAvailabilityInput, allowBookedToday: boolean): boolean {
-  if (!a.active) return false;
-  if (!allowBookedToday && i.oneWeddingPerArtistPerDay && i.bookingsOnDate.some((b) => b.artistIds.includes(a.id))) return false;
-  return !(i.busyByArtist[a.id] ?? []).some((b) => overlaps(b, i.window));
+export const isAnaPaula = (a: { level: ArtistLevel }) => a.level === "ana_paula";
+
+function statusOf(a: BridalArtist, i: BridalDayInput): ArtistDayStatus {
+  const pending = i.pending.filter((p) => p.artistIds.includes(a.id)).map((p) => p.inquiryId);
+  const out = (reason?: ArtistDayReason, fewSpots = false): ArtistDayStatus => ({ free: !reason, reason, fewSpots, pending });
+  if (!a.active) return out("inactive");
+  const weddings = i.bookingsOnDate.filter((b) => b.artistIds.includes(a.id)).length;
+  if (isAnaPaula(a)) {
+    if (i.anaPaulaYearFull) return out("yearly_limit");
+    if (weddings >= i.anaPaulaDailyLimit) return out("daily_limit");
+  } else if (i.oneWeddingPerArtistPerDay && weddings > 0) return out("booked");
+  if ((i.busyByArtist[a.id] ?? []).some((b) => overlaps(b, i.window))) return out("busy");
+  return out(undefined, isAnaPaula(a) && i.anaPaulaDailyLimit > 1 && i.anaPaulaDailyLimit - weddings === 1);
 }
 
-export function bridalAvailability(i: BridalAvailabilityInput): BridalAvailability {
-  const ap = i.artists.find((a) => a.level === "ana_paula" && a.active);
-  let anaPaula: BridalAvailability["ana_paula"];
-  if (!ap) {
-    anaPaula = { available: false, fewSpots: false, reason: "no_artist" };
-  } else {
-    const count = i.bookingsOnDate.filter((b) => b.option === "ana_paula" || b.artistIds.includes(ap.id)).length;
-    if (count >= i.anaPaulaDailyLimit) anaPaula = { available: false, fewSpots: false, reason: "daily_limit", artistId: ap.id };
-    else if (!isFree(ap, i, true)) anaPaula = { available: false, fewSpots: false, reason: "busy", artistId: ap.id };
-    else anaPaula = { available: true, fewSpots: i.anaPaulaDailyLimit - count === 1 && i.anaPaulaDailyLimit > 1, artistId: ap.id };
-  }
-
-  const needed = artistsNeeded(i.staffingRules, i.extraSocials);
-  const pool = i.artists.filter((a) => a.level !== "ana_paula" && a.skills.includes("makeup"));
-  const freeTeam = pool.filter((a) => isFree(a, i, false)).map((a) => a.id);
-  const teamOk = freeTeam.length >= needed;
-  const team: BridalAvailability["team"] = {
-    available: teamOk,
-    fewSpots: teamOk && freeTeam.length - needed < i.fewSpotsThreshold,
-    reason: teamOk ? undefined : "not_enough_artists",
-    freeArtistIds: freeTeam,
-    needed,
+export function bridalDay(i: BridalDayInput): BridalDay {
+  const status = Object.fromEntries(i.artists.map((a) => [a.id, statusOf(a, i)]));
+  const free = (a: BridalArtist) => status[a.id].free;
+  const makeup = (a: BridalArtist) => a.skills.includes("makeup");
+  const anyFree = i.artists.filter((a) => a.offered && makeup(a) && !isAnaPaula(a) && free(a)).map((a) => a.id);
+  const hairFree = i.artists.filter((a) => a.skills.includes("hair") && free(a)).map((a) => a.id);
+  return {
+    status,
+    leads: i.artists.filter((a) => a.offered && makeup(a) && free(a)).map((a) => a.id),
+    any: { available: anyFree.length > 0, fewSpots: anyFree.length > 0 && anyFree.length < i.fewSpotsThreshold, freeArtistIds: anyFree },
+    social: { freeArtistIds: i.artists.filter((a) => makeup(a) && !isAnaPaula(a) && free(a)).map((a) => a.id) },
+    hair: { available: hairFree.length > 0, freeArtistIds: hairFree },
   };
-
-  const hairFree = i.artists.filter((a) => a.skills.includes("hair") && isFree(a, i, false)).map((a) => a.id);
-  return { ana_paula: anaPaula, team, hair: { available: hairFree.length > 0, freeArtistIds: hairFree } };
 }
 
-/** Pick concrete artists for a confirmed bridal booking. */
-export function pickBridalArtists(
-  avail: BridalAvailability,
-  option: "ana_paula" | "team",
-  wantsHair: boolean,
-): { artistId: string; role: "lead" | "makeup" | "hair" }[] | null {
-  const out: { artistId: string; role: "lead" | "makeup" | "hair" }[] = [];
-  if (option === "ana_paula") {
-    if (!avail.ana_paula.available || !avail.ana_paula.artistId) return null;
-    out.push({ artistId: avail.ana_paula.artistId, role: "lead" });
-    // extra socials with Ana Paula are covered by team artists beyond her
-    const helpers = Math.max(0, avail.team.needed - 1);
-    const pool = avail.team.freeArtistIds.slice(0, helpers);
-    pool.forEach((id) => out.push({ artistId: id, role: "makeup" }));
-  } else {
-    if (!avail.team.available) return null;
-    avail.team.freeArtistIds.slice(0, avail.team.needed).forEach((id, n) => out.push({ artistId: id, role: n === 0 ? "lead" : "makeup" }));
-  }
-  if (wantsHair) {
-    const hair = avail.hair.freeArtistIds.find((id) => !out.some((o) => o.artistId === id));
-    if (hair) out.push({ artistId: hair, role: "hair" });
-  }
-  return out;
+// ── the artists on one wedding ──
+
+export type BridalAssignment = { leadId: string | null; socialIds: string[]; hairId: string | null };
+export type AssignmentIssue =
+  | { code: "no_lead" }
+  | { code: "socials_missing"; needed: number; have: number }
+  | { code: "too_many_socials"; needed: number; have: number }
+  | { code: "duplicate"; artistId: string }
+  | { code: "not_free"; artistId: string; role: "lead" | "makeup" | "hair" };
+
+/** What stops this team from being quoted or booked. A pending quote elsewhere is not an issue (only a warning). */
+export function assignmentIssues(a: BridalAssignment, day: BridalDay, socialArtists: number): AssignmentIssue[] {
+  const issues: AssignmentIssue[] = [];
+  if (!a.leadId) issues.push({ code: "no_lead" });
+  if (a.socialIds.length < socialArtists) issues.push({ code: "socials_missing", needed: socialArtists, have: a.socialIds.length });
+  if (a.socialIds.length > socialArtists) issues.push({ code: "too_many_socials", needed: socialArtists, have: a.socialIds.length });
+  const all = [a.leadId, ...a.socialIds, a.hairId].filter((x): x is string => !!x);
+  for (const id of new Set(all.filter((x, n) => all.indexOf(x) !== n))) issues.push({ code: "duplicate", artistId: id });
+  const check = (id: string | null, role: "lead" | "makeup" | "hair") => {
+    if (id && day.status[id] && !day.status[id].free) issues.push({ code: "not_free", artistId: id, role });
+    if (id && !day.status[id]) issues.push({ code: "not_free", artistId: id, role });
+  };
+  check(a.leadId, "lead");
+  a.socialIds.forEach((id) => check(id, "makeup"));
+  check(a.hairId, "hair");
+  return issues;
+}
+
+/** First free hair artist who is not already on this wedding. */
+export function pickHairArtist(day: BridalDay, taken: string[]): string | null {
+  return day.hair.freeArtistIds.find((id) => !taken.includes(id)) ?? null;
+}
+
+/** Suggested free artists for the additional socials (staff confirm or change them). */
+export function suggestSocialArtists(day: BridalDay, count: number, taken: string[]): string[] {
+  return day.social.freeArtistIds.filter((id) => !taken.includes(id)).slice(0, count);
 }
 
 export function readyTimeBefore(ready: string | null, threshold: string | null): boolean {

@@ -33,7 +33,7 @@ export type TopicInput = {
   role: Role;
   locale: Locale;
   tr: (text: string, vars?: Vars) => string;
-  /** the package option's name ("Ana Paula", "Equipo APC") in the staff member's language */
+  /** the package tier's name ("Ana Paula", "Equipo (otras artistas)") in the staff member's language */
   optionLabel: (option: string) => string;
   settings: Settings;
   artists: { id: string; name: string; color: string; active: boolean }[];
@@ -52,8 +52,8 @@ export const TOPIC_OF_GROUP: Record<string, TopicId> = {
 };
 export const TOPIC_OF_ENTITY: Record<EntityKey, TopicId> = {
   artists: "team", staff_users: "studio", services: "booking", service_prices: "booking",
-  packages: "bridal", destinations: "bridal", seasons: "bridal", travel_rates: "bridal", hotel_rules: "bridal",
-  quote_extras: "bridal", staffing_rules: "bridal", faq_entries: "messages", message_templates: "messages", quick_replies: "messages",
+  packages: "bridal", artist_bridal: "bridal", destinations: "bridal", seasons: "bridal", travel_rates: "bridal", hotel_rules: "bridal",
+  quote_extras: "bridal", faq_entries: "messages", message_templates: "messages", quick_replies: "messages",
 };
 export const settingsHref = (topic: TopicId | undefined) => (topic ? `/settings?topic=${topic}` : "/settings");
 
@@ -117,14 +117,16 @@ export function settingsTopics(x: TopicInput): Topic[] {
       id: "bridal", title: "Novias y cotizaciones", summary: tr("{n} paquetes, {m} destinos", { n: pkgs.length, m: n("destinations") }),
       description: "Todo lo que calcula una cotización, en un solo lugar.",
       rows: [
-        ...entity("packages", { hint: "Precio de inicio y lo que incluye", value: pkgs.map((p) => `${x.optionLabel(p.option)} ${money(p.basePriceCents)}`).join(" · ") }),
+        ...entity("artist_bridal", { hint: "Qué artistas ven las novias y el precio de cada una", value: n("artist_bridal") }),
+        ...entity("packages", { hint: "Precio general por nivel, socials incluidos y lo que incluye", value: pkgs.map((p) => `${x.optionLabel(p.option)} ${money(p.basePriceCents)}`).join(" · ") }),
         ...entity("destinations", { hint: "Traslado y vuelo", value: n("destinations") }),
         ...entity("seasons", { hint: "Rangos que se repiten cada año", value: n("seasons") }),
         ...entity("travel_rates", { hint: "Por destino, opción y temporada", value: n("travel_rates") }),
         ...entity("hotel_rules", { label: "Hospedaje", hint: "Noche previa y posterior", value: n("hotel_rules") }),
         ...entity("quote_extras", { hint: "Se agregan solos cuando se cumple la condición", value: n("quote_extras") }),
-        ...entity("staffing_rules", { label: "Personal por boda", hint: "Maquillistas según el número de socials", value: n("staffing_rules") }),
         ...(pricingOk ? [
+          { label: "Socials adicionales", hint: "Socials por cada artista adicional (mínimo y máximo)", value: tr("{min}–{max} por artista", { min: s["bridal.social_artist_min"], max: s["bridal.social_artist_max"] }), href: rule("bridal", "bridal.social_artist_min") },
+          { label: "Cualquier artista del equipo", hint: "Opción en el formulario de novias; asignas a la artista antes de cotizar", value: tr(s["bridal.offer_any_artist"] ? "Activa" : "Apagada"), href: rule("bridal", "bridal.offer_any_artist") },
           { label: "Disponibilidad", hint: "Límites de Ana Paula, ventana nupcial y formulario de novias", value: tr("Ana Paula: {n} por día", { n: s["bridal.ana_paula_daily_limit"] }), href: rule("bridal") },
           { label: "Vigencia y seguimiento", hint: "Días de vigencia, seguimiento y términos", value: tr("{n} días", { n: s["quotes.validity_days"] }), href: rule("quotes") },
         ] : []),
@@ -134,8 +136,8 @@ export function settingsTopics(x: TopicInput): Topic[] {
       id: "payments", title: "Pagos", summary: tr("Anticipo: {d}", { d: deposit(s["payments.deposit_ana_paula"]) }),
       description: "Cuánto se cobra, cuándo y cómo.",
       rows: settingsOk ? [
-        { label: "Anticipo paquete Ana Paula", value: deposit(s["payments.deposit_ana_paula"]), href: rule("payments", "payments.deposit_ana_paula") },
-        { label: "Anticipo paquete Equipo", value: deposit(s["payments.deposit_team"]), href: rule("payments", "payments.deposit_team") },
+        { label: "Anticipo: novia con Ana Paula", value: deposit(s["payments.deposit_ana_paula"]), href: rule("payments", "payments.deposit_ana_paula") },
+        { label: "Anticipo: novia con otra artista", value: deposit(s["payments.deposit_team"]), href: rule("payments", "payments.deposit_team") },
         { label: "Saldo", hint: "Meses antes de la boda", value: tr("{n} meses antes", { n: s["payments.balance_months_before"] }), href: rule("payments", "payments.balance_months_before") },
         { label: "Recordatorios de pago", hint: "Días respecto al vencimiento", value: s["payments.reminder_offsets"].join(", "), href: rule("payments", "payments.reminder_offsets") },
         {
