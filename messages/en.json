@@ -8,6 +8,7 @@
   },
   "paymentBadge": {
     "unpaid": "Unpaid",
+    "due": "Payment pending",
     "deposit": "Deposit paid",
     "paid": "Paid",
     "none": "No deposit required"
@@ -70,6 +71,7 @@
     "card": "Card",
     "spei": "SPEI bank transfer",
     "cash": "Cash",
+    "terminal": "Card terminal",
     "external_transfer": "Bank transfer to the studio",
     "other": "Other"
   },

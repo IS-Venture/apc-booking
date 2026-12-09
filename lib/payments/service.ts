@@ -1,8 +1,9 @@
 /** Installments and payments: creation, recording, status, side effects. */
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Executor } from "../db";
-import { appointments, artists, bridalBookings, bridalInquiries, clients, paymentInstallments, payments, quotes, services } from "@/db/schema";
+import { appointments, artists, bridalBookings, bridalInquiries, clients, paymentInstallments, payments, quotes, services, type PaymentMethod } from "@/db/schema";
 import { installmentStatus, serviceDeposit, type PlannedInstallment } from "./schedule";
+import { appointmentBalance } from "./balance";
 import { todayLocal } from "../time";
 import { appUrl } from "../actions-shared";
 import { money, fmtFor } from "../format";
@@ -63,8 +64,57 @@ export async function requestAppointmentDeposit(ex: Executor, appointmentId: str
   return inst;
 }
 
+/** How the rest of a social appointment was paid at the end of the service. */
+export const BALANCE_COLLECTION = ["cash", "terminal", "link", "later"] as const;
+export type BalanceCollection = (typeof BALANCE_COLLECTION)[number];
+
+/**
+ * End of a social appointment: what is left of its price is recorded as paid in cash or on the
+ * studio's card terminal, or put in a payment link; "later" leaves it owed, so the calendar keeps
+ * the appointment flagged ("due") until someone collects it.
+ * The installments still open are closed first (unpaid ones voided, part-paid ones closed at what
+ * was paid), so the whole remainder sits in one balance installment and no older link stays payable.
+ * `amountCents` defaults to what is due; for an appointment without a price it becomes the price
+ * (on top of anything already paid).
+ */
+export async function collectAppointmentBalance(ex: Executor, appointmentId: string, opts: {
+  how: BalanceCollection; amountCents?: number | null; reference?: string | null; recordedBy?: string | null; send?: boolean;
+}) {
+  const [a] = await ex.select().from(appointments).where(eq(appointments.id, appointmentId));
+  if (!a) throw new Error("Cita no encontrada");
+  if (a.bridalBookingId) throw new Error("Las citas de boda se cobran con los pagos de la boda.");
+  const inst = await installmentsFor(ex, "appointment", a.id);
+  const { paidCents, dueCents } = appointmentBalance(a.priceCents, inst);
+  if (opts.amountCents != null && opts.amountCents < 0) throw new Error("Escribe un monto válido");
+  if (a.priceCents === null && opts.amountCents) {
+    await ex.update(appointments).set({ priceCents: paidCents + opts.amountCents }).where(eq(appointments.id, a.id));
+  }
+  if (opts.how === "later") return { installment: null, amountCents: 0 };
+  const amount = opts.amountCents ?? dueCents;
+  if (!amount) throw new Error("No hay saldo por cobrar; escribe un monto.");
+
+  for (const i of inst) {
+    if (i.status === "void" || i.status === "paid") continue;
+    await ex.update(paymentInstallments)
+      .set(i.paidCents > 0 ? { amountCents: i.paidCents, status: "paid" } : { status: "void" })
+      .where(eq(paymentInstallments.id, i.id));
+  }
+  const [balance] = await createInstallments(ex, { type: "appointment", id: a.id, clientId: a.clientId, currency: a.currency }, [
+    { kind: "balance", labelEs: messages("es").pay.kindBalance, amountCents: amount, dueDate: todayLocal() },
+  ]);
+  if (opts.how === "link") {
+    if (opts.send) await sendPaymentLink(ex, balance.id);
+    return { installment: balance, amountCents: amount };
+  }
+  await recordPayment(ex, {
+    installmentId: balance.id, method: opts.how, amountCents: amount, currency: a.currency,
+    reference: opts.reference ?? null, recordedBy: opts.recordedBy ?? null,
+  });
+  return { installment: balance, amountCents: amount };
+}
+
 export type RecordPaymentInput = {
-  installmentId: string | null; clientId?: string | null; method: "card" | "spei" | "cash" | "external_transfer" | "other";
+  installmentId: string | null; clientId?: string | null; method: PaymentMethod;
   amountCents: number; currency?: string; receivedAt?: Date; stripePaymentIntentId?: string | null; stripeChargeId?: string | null;
   reference?: string | null; receiptFile?: string | null; notes?: string | null; recordedBy?: string | null;
 };

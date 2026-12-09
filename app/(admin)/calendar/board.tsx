@@ -7,7 +7,7 @@ import { T, useTr } from "@/components/staff-lang";
 
 export type CalAppt = {
   id: string; artistId: string; start: string; end: string; title: string; subtitle: string;
-  status: string; payment: "none" | "unpaid" | "deposit" | "paid"; bridal: boolean;
+  status: string; payment: "none" | "unpaid" | "deposit" | "paid" | "due"; bridal: boolean;
 };
 export type CalBlock = { artistId: string; start: string; end: string; label: string };
 export type CalHours = { artistId: string; weekday: number; start: string; end: string };
@@ -23,7 +23,16 @@ const PAY: Record<CalAppt["payment"], { label: string; cls: string }> = {
   unpaid: { label: "Sin anticipo", cls: "bg-bad" },
   deposit: { label: "Anticipo", cls: "bg-warn" },
   paid: { label: "Pagada", cls: "bg-ok" },
+  due: { label: "", cls: "" }, // shown as the "Falta pago" tag instead
 };
+
+/** Completed services: a check when settled, a red tag when money is still missing. */
+function DoneMark({ x }: { x: CalAppt }) {
+  const { tr } = useTr();
+  if (x.payment === "due") return <span className="shrink-0 rounded bg-bad px-1 text-[9px] font-semibold uppercase leading-3.5 text-white" title={tr("Completada, falta pago")}>{tr("Falta pago")}</span>;
+  if (x.status === "completed") return <span className="shrink-0 font-bold text-ok" title={tr("Completada")}>✓</span>;
+  return null;
+}
 
 function localParts(iso: string, tz: string) {
   const f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -62,6 +71,8 @@ export function CalendarBoard(p: BoardProps) {
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-warn" /> <T>Anticipo pagado</T></span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-ok" /> <T>Pagada</T></span>
         <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 border border-dashed border-ink" /> <T>Apartada (esperando pago)</T></span>
+        <span className="flex items-center gap-1"><span className="font-bold text-ok">✓</span> <T>Completada y pagada</T></span>
+        <span className="flex items-center gap-1"><span className="rounded bg-bad px-1 text-[9px] font-semibold uppercase leading-3.5 text-white"><T>Falta pago</T></span> <T>Completada, falta pago</T></span>
         {p.canEdit && <span><T>Arrastra una cita para moverla; haz clic en un espacio vacío para crear una.</T></span>}
       </div>
     </div>
@@ -144,9 +155,10 @@ function DayView(p: ViewProps) {
                     onDragStart={() => p.onDragStart(x.id)}
                     data-testid="appt"
                     className={clsx(
-                      "absolute inset-x-1 overflow-hidden rounded border-l-4 bg-white px-1.5 py-0.5 text-[11px] leading-tight shadow-sm ring-1 ring-line hover:z-10 hover:ring-accent",
+                      "absolute inset-x-1 overflow-hidden rounded border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm hover:z-10 hover:ring-accent",
+                      x.payment === "due" ? "bg-[#fbf1f1] ring-2 ring-bad" : "bg-white ring-1 ring-line",
                       x.status === "held" && "border-dashed ring-dashed",
-                      x.status === "completed" && "opacity-60",
+                      x.status === "completed" && x.payment !== "due" && "opacity-60",
                       x.status === "no_show" && "line-through opacity-60",
                     )}
                     style={{ top: yOf(s) + 1, height: Math.max(ROW_PX - 2, yOf(e) - yOf(s) - 2), borderLeftColor: a.color }}
@@ -154,6 +166,7 @@ function DayView(p: ViewProps) {
                   >
                     <div className="flex items-center gap-1 font-medium">
                       {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full", PAY[x.payment].cls)} title={tr(PAY[x.payment].label)} />}
+                      <DoneMark x={x} />
                       <span className="truncate">{hhmm(localParts(x.start, p.tz).minutes)} {x.title}</span>
                     </div>
                     <div className="truncate text-muted">{x.bridal ? "💍 " : ""}{x.subtitle}</div>
@@ -223,11 +236,12 @@ function WeekView(p: ViewProps) {
                           e.dataTransfer.setData("text/appt-time", hhmm(localParts(x.start, p.tz).minutes));
                           p.onDragStart(x.id);
                         }}
-                        className={clsx("mb-1 flex items-center gap-1 truncate rounded border-l-2 bg-white px-1 py-0.5 ring-1 ring-line hover:ring-accent", x.status === "held" && "border-dashed")}
+                        className={clsx("mb-1 flex items-center gap-1 truncate rounded border-l-2 px-1 py-0.5 hover:ring-accent", x.payment === "due" ? "bg-[#fbf1f1] ring-2 ring-bad" : "bg-white ring-1 ring-line", x.status === "held" && "border-dashed", x.status === "completed" && x.payment !== "due" && "opacity-60")}
                         style={{ borderLeftColor: a.color }}
                         title={`${x.title} · ${x.subtitle}`}
                       >
                         {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full", PAY[x.payment].cls)} />}
+                        <DoneMark x={x} />
                         <span className="font-medium">{hhmm(localParts(x.start, p.tz).minutes)}</span>
                         <span className="truncate">{x.bridal ? "💍 " : ""}{x.title}</span>
                       </a>

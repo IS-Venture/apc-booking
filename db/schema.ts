@@ -369,11 +369,14 @@ export const paymentInstallments = pgTable("payment_installments", {
   ...stamps,
 });
 
+/** "terminal": card on the studio's own terminal; "card"/"spei" arrive through Stripe. */
+export type PaymentMethod = "card" | "spei" | "cash" | "terminal" | "external_transfer" | "other";
+
 export const payments = pgTable("payments", {
   id: id(),
   installmentId: uuid("installment_id"),
   clientId: uuid("client_id"),
-  method: text("method").$type<"card" | "spei" | "cash" | "external_transfer" | "other">().notNull(),
+  method: text("method").$type<PaymentMethod>().notNull(),
   amountCents: integer("amount_cents").notNull(),
   currency: text("currency").notNull().default("MXN"),
   receivedAt: ts("received_at").notNull().defaultNow(),

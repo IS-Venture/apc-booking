@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { bridalSchedule, depositAmount, dueReminders, installmentStatus, serviceDeposit } from "@/lib/payments/schedule";
+import { appointmentBalance, paymentBadge } from "@/lib/payments/balance";
 
 describe("deposit", () => {
   it("fixed and percent, never above total", () => {
@@ -53,5 +54,32 @@ describe("reminders", () => {
     expect(dueReminders({ dueDate: "2027-01-10", today: "2027-01-10", offsets, sent: ["-7"] })).toEqual([0]);
     expect(dueReminders({ dueDate: "2027-01-10", today: "2027-01-13", offsets, sent: ["-7", "0"] })).toEqual([3]);
     expect(dueReminders({ dueDate: "2027-01-10", today: "2027-02-13", offsets, sent: [] })).toEqual([]);
+  });
+});
+
+describe("appointment balance and badge", () => {
+  const paid = (n: number) => ({ status: "paid", paidCents: n });
+  it("counts what was paid, ignoring void installments", () => {
+    expect(appointmentBalance(80_000, [paid(20_000), { status: "void", paidCents: 5_000 }])).toEqual({ paidCents: 20_000, dueCents: 60_000 });
+    expect(appointmentBalance(80_000, [paid(90_000)])).toEqual({ paidCents: 90_000, dueCents: 0 });
+    expect(appointmentBalance(null, [paid(20_000)])).toEqual({ paidCents: 20_000, dueCents: 0 });
+  });
+  it("before the service: none, unpaid, deposit, paid", () => {
+    const a = { status: "confirmed", priceCents: 80_000 };
+    expect(paymentBadge(a, [])).toBe("none");
+    expect(paymentBadge(a, [{ status: "open", paidCents: 0 }])).toBe("unpaid");
+    expect(paymentBadge(a, [paid(20_000)])).toBe("deposit");
+    expect(paymentBadge(a, [paid(20_000), paid(60_000)])).toBe("paid");
+  });
+  it("completed with money missing is flagged until it is collected", () => {
+    const a = { status: "completed", priceCents: 80_000 };
+    expect(paymentBadge(a, [])).toBe("due");
+    expect(paymentBadge(a, [paid(20_000)])).toBe("due");
+    expect(paymentBadge(a, [paid(20_000), { status: "open", paidCents: 0 }])).toBe("due");
+    expect(paymentBadge(a, [paid(20_000), paid(60_000)])).toBe("paid");
+  });
+  it("never flags a completed service without a price, or a bridal-day appointment", () => {
+    expect(paymentBadge({ status: "completed", priceCents: null }, [])).toBe("none");
+    expect(paymentBadge({ status: "completed", priceCents: 80_000, bridal: true }, [])).toBe("none");
   });
 });

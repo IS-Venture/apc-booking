@@ -36,10 +36,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const appts: CalAppt[] = data.appts
     .filter((x) => !sp.category || x.category === sp.category || (sp.category === "bridal" && x.a.bridalBookingId))
     .filter((x) => !sp.bridal || x.a.bridalBookingId)
+    .filter((x) => !sp.due || x.payment === "due")
     .map((x) => ({
       id: x.a.id, artistId: x.a.artistId, start: x.a.startsAt.toISOString(), end: x.a.endsAt.toISOString(),
       title: x.clientName ?? tr(x.a.bridalBookingId ? "Boda" : "Sin cliente"),
-      subtitle: [x.serviceName ?? tr(x.a.bridalBookingId ? "Novia" : "Bloque"), te("appointmentStatus", x.a.status)].join(" · "),
+      subtitle: [x.serviceName ?? tr(x.a.bridalBookingId ? "Novia" : "Bloque"), te("appointmentStatus", x.a.status), x.payment === "due" ? te("paymentBadge", "due") : null].filter(Boolean).join(" · "),
       status: x.a.status, payment: x.payment, bridal: !!x.a.bridalBookingId,
     }));
   const blocks = data.off.map((o) => ({ artistId: o.artistId, start: o.startsAt.toISOString(), end: o.endsAt.toISOString(), label: o.reason || tr({ time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" }[o.kind] || o.kind) }));
@@ -84,6 +85,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <Opt value="social">Social</Opt><Opt value="hair">Peinado</Opt><Opt value="brows">Cejas</Opt><Opt value="bridal">Novias</Opt>
           </select>
           <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="bridal" value="1" defaultChecked={!!sp.bridal} className="accent-ink" /> <T>Sólo bodas</T></label>
+          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="due" value="1" defaultChecked={!!sp.due} className="accent-ink" /> <T>Sólo con pago pendiente</T></label>
           <button className="btn"><T>Filtrar</T></button>
         </form>
       </div>

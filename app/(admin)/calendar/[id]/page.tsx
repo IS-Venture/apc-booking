@@ -8,7 +8,9 @@ import { appointments, artists, clients, services } from "@/db/schema";
 import { PageHeader, Flash, Card, Badge, Dl } from "@/components/ui";
 import { SubmitButton, CopyButton } from "@/components/client";
 import { ApptFields } from "../appt-form";
-import { updateAppt, setApptStatus, requestDeposit } from "../actions";
+import { updateAppt, requestDeposit } from "../actions";
+import { StatusActions, CollectBalanceButton } from "./status-dialog";
+import { appointmentBalance, paymentBadge } from "@/lib/payments/balance";
 import { installmentsFor, payUrl } from "@/lib/payments/service";
 import { money, centsToInput } from "@/lib/format";
 import { localDate, localTime } from "@/lib/time";
@@ -32,7 +34,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
     if (!row) return null;
     return {
       row,
-      inst: can(staff.role, "payments.view") ? await installmentsFor(tx, "appointment", id) : [],
+      inst: await installmentsFor(tx, "appointment", id),
       artists: await tx.select().from(artists).orderBy(asc(artists.sort)),
       services: await tx.select().from(services).orderBy(asc(services.sort)),
     };
@@ -41,13 +43,18 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
   const { row, inst } = data;
   const { a, c } = row;
   const canEdit = can(staff.role, "calendar.edit");
+  const canCollect = can(staff.role, "payments.record");
+  const { paidCents, dueCents } = appointmentBalance(a.priceCents, inst);
+  const badge = paymentBadge({ status: a.status, priceCents: a.priceCents, bridal: !!a.bridalBookingId }, inst);
+  // completing asks how the rest was paid, unless it is a wedding appointment or nothing is owed
+  const askPayment = canCollect && !a.bridalBookingId && (a.priceCents === null || dueCents > 0);
   const statusTone = { held: "warn", confirmed: "ok", completed: "neutral", no_show: "bad", cancelled: "bad" } as const;
   const manage = appUrl(`/manage/${a.manageToken}`);
   return (
     <>
       <PageHeader
         title={`${(row.s ? pick(locale, row.s.nameEs, row.s.nameEn) : null) ?? tr(a.bridalBookingId ? "Boda" : "Cita")} · ${c?.fullName ?? tr("sin cliente")}`}
-        subtitle={<span className="flex items-center gap-2">{fdt(a.startsAt, "EEEE d MMM yyyy, HH:mm")} – {fdt(a.endsAt, "HH:mm")} <T>con</T> {row.artist?.name} <Badge tone={statusTone[a.status]}>{te("appointmentStatus", a.status)}</Badge></span>}
+        subtitle={<span className="flex items-center gap-2">{fdt(a.startsAt, "EEEE d MMM yyyy, HH:mm")} – {fdt(a.endsAt, "HH:mm")} <T>con</T> {row.artist?.name} <Badge tone={statusTone[a.status]}>{te("appointmentStatus", a.status)}</Badge>{badge === "due" && <Badge tone="bad">{te("paymentBadge", "due")}</Badge>}</span>}
         actions={<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn"><T>← Calendario</T></Link>}
       />
       <Flash sp={sp} />
@@ -68,14 +75,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
           )}
           {canEdit && (
             <Card title="Estado">
-              <div className="flex flex-wrap gap-2">
-                {(["confirmed", "completed", "no_show", "cancelled"] as const).filter((s) => s !== a.status).map((s) => (
-                  <form key={s} action={setApptStatus}>
-                    <input type="hidden" name="id" value={a.id} /><input type="hidden" name="status" value={s} />
-                    <SubmitButton className={s === "cancelled" ? "btn-danger" : ""} confirm={s === "cancelled" ? "¿Cancelar la cita?" : undefined}>{te("appointmentStatus", s)}</SubmitButton>
-                  </form>
-                ))}
-              </div>
+              <StatusActions id={a.id} status={a.status} dueCents={a.priceCents === null ? null : dueCents} paidCents={paidCents} askPayment={askPayment} />
               {a.status === "held" && a.holdExpiresAt && <p className="mt-2 text-xs text-muted"><T>Apartada hasta</T> {fdt(a.holdExpiresAt)} <T>esperando el anticipo.</T></p>}
             </Card>
           )}
@@ -87,9 +87,15 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
           </Card>
           {can(staff.role, "payments.view") && (
             <Card title="Pagos">
-              <Dl items={[["Precio", money(a.priceCents)]]} />
+              <Dl items={[["Precio", money(a.priceCents)], ...(a.priceCents !== null && !a.bridalBookingId ? [["Pagado", money(paidCents)] as [string, string]] : [])]} />
+              {badge === "due" && (
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-sm text-bad">
+                  <span>{tr("Servicio completado; falta cobrar {amount}.", { amount: money(dueCents) })}</span>
+                  {canCollect && <CollectBalanceButton id={a.id} dueCents={dueCents} paidCents={paidCents} />}
+                </div>
+              )}
               <ul className="mt-3 space-y-2">
-                {inst.map((i) => (
+                {inst.filter((i) => i.status !== "void" || i.paidCents > 0).map((i) => (
                   <li key={i.id} className="rounded-md border border-line p-2 text-sm">
                     <div className="flex justify-between"><span>{installmentLabel(i, locale)}</span><Badge tone={i.status === "paid" ? "ok" : i.status === "overdue" ? "bad" : "warn"}>{te("installmentStatus", i.status)}</Badge></div>
                     <div className="text-muted">{money(i.paidCents)} <T>de</T> {money(i.amountCents)}</div>
@@ -97,7 +103,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                   </li>
                 ))}
               </ul>
-              {canEdit && !inst.some((i) => i.kind === "deposit") && (
+              {canEdit && a.status !== "completed" && !inst.some((i) => i.kind === "deposit") && (
                 <form action={requestDeposit} className="mt-3 flex gap-2">
                   <input type="hidden" name="id" value={a.id} />
                   <input name="amount" placeholder={tr("Monto (opcional)")} className="input" />
@@ -105,7 +111,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                 </form>
               )}
               {can(staff.role, "payments.record") && inst.length > 0 && (
-                <div className="mt-4"><RecordPaymentForm installments={inst.filter((i) => i.status !== "paid").map((i) => ({ id: i.id, label: `${installmentLabel(i, locale)} (${money(i.amountCents - i.paidCents)})` }))} ret={`/calendar/${a.id}`} /></div>
+                <div className="mt-4"><RecordPaymentForm installments={inst.filter((i) => i.status !== "paid" && i.status !== "void").map((i) => ({ id: i.id, label: `${installmentLabel(i, locale)} (${money(i.amountCents - i.paidCents)})` }))} ret={`/calendar/${a.id}`} /></div>
               )}
             </Card>
           )}

@@ -17,7 +17,7 @@ export async function recordManualPayment(fd: FormData) {
     if (!amountCents || amountCents <= 0) throw new Error("Escribe un monto válido");
     const f = fd.get("receipt");
     const receiptFile = f instanceof File && f.size > 0 ? await saveReceipt(f) : null;
-    const method = (["cash", "external_transfer", "other"].includes(str(fd, "method")) ? str(fd, "method") : "other") as "cash" | "external_transfer" | "other";
+    const method = (["cash", "terminal", "external_transfer", "other"].includes(str(fd, "method")) ? str(fd, "method") : "other") as "cash" | "terminal" | "external_transfer" | "other";
     await asStaff(staff.id, async (tx) => {
       const { payment } = await recordPayment(tx, {
         installmentId: str(fd, "installmentId") || null, method, amountCents,

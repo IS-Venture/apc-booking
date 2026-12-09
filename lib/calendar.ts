@@ -2,9 +2,10 @@
 import { and, asc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
 import type { Executor } from "./db";
 import { servicePrice } from "./pricing/service-price";
+import { paymentBadge, type PaymentBadge } from "./payments/balance";
 import { appointments, artists, clients, paymentInstallments, services, servicePrices, timeOff, workingHours, type AppointmentStatus } from "@/db/schema";
 
-export type PaymentBadge = "none" | "unpaid" | "deposit" | "paid";
+export type { PaymentBadge };
 
 export async function loadCalendar(ex: Executor, p: { from: Date; to: Date; artistIds?: string[] }) {
   const artistRows = await ex.select().from(artists).where(eq(artists.active, true)).orderBy(asc(artists.sort), asc(artists.name));
@@ -19,22 +20,15 @@ export async function loadCalendar(ex: Executor, p: { from: Date; to: Date; arti
     .orderBy(asc(appointments.startsAt));
   const off = await ex.select().from(timeOff).where(and(inArray(timeOff.artistId, ids), lt(timeOff.startsAt, p.to), gt(timeOff.endsAt, p.from)));
   const hours = await ex.select().from(workingHours).where(inArray(workingHours.artistId, ids));
-  const badges = await paymentBadges(ex, appts.map((x) => ({ id: x.a.id, priceCents: x.a.priceCents })));
+  const badges = await paymentBadges(ex, appts.map((x) => x.a));
   return { artists: artistRows, appts: appts.map((x) => ({ ...x, payment: badges[x.a.id] ?? "none" })), off, hours };
 }
 
-export async function paymentBadges(ex: Executor, list: { id: string; priceCents: number | null }[]): Promise<Record<string, PaymentBadge>> {
+export async function paymentBadges(ex: Executor, list: { id: string; priceCents: number | null; status: string; bridalBookingId: string | null }[]): Promise<Record<string, PaymentBadge>> {
   if (!list.length) return {};
   const inst = await ex.select().from(paymentInstallments)
-    .where(and(eq(paymentInstallments.ownerType, "appointment"), inArray(paymentInstallments.ownerId, list.map((l) => l.id)), ne(paymentInstallments.status, "void")));
-  const out: Record<string, PaymentBadge> = {};
-  for (const l of list) {
-    const mine = inst.filter((i) => i.ownerId === l.id);
-    if (!mine.length) { out[l.id] = "none"; continue; }
-    const paid = mine.reduce((a, i) => a + i.paidCents, 0);
-    out[l.id] = l.priceCents && paid >= l.priceCents ? "paid" : paid > 0 ? "deposit" : "unpaid";
-  }
-  return out;
+    .where(and(eq(paymentInstallments.ownerType, "appointment"), inArray(paymentInstallments.ownerId, list.map((l) => l.id))));
+  return Object.fromEntries(list.map((l) => [l.id, paymentBadge({ ...l, bridal: !!l.bridalBookingId }, inst.filter((i) => i.ownerId === l.id))]));
 }
 
 /** Price of a service with this artist: her own price, else her level's, else the base price. */

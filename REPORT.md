@@ -37,8 +37,9 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 
 **Built**
 - Day and week views with a column per artist; filters by artist, service type and "only weddings".
-- Drag and drop to move an appointment; create, edit, change status (held, confirmed, completed, no-show, cancelled).
+- Drag and drop to move an appointment; create, edit, change status (held, confirmed, completed, no-show, cancelled). Every status change opens a confirmation dialog first.
 - Payment badge on each appointment: no deposit, deposit, paid.
+- **End of service** (added after the spec): marking a social appointment *Completada* while part of its price is unpaid asks how the rest was paid: **Efectivo**, **Terminal (tarjeta)** (optional receipt number), **Crear enlace de pago** (a balance link sent to the client) or **Aún no ha pagado**. Cash and terminal are recorded as payments on a "Saldo" installment (open deposit links are closed so they cannot be paid twice). Anything not yet collected keeps the appointment flagged: a red **Falta pago** tag on the calendar (completed and paid ones show a ✓), a "Pago pendiente" badge and a **Cobrar saldo** button on the appointment, a "Sólo con pago pendiente" calendar filter and a line in Hoy → Revisar. Without a price, the amount typed becomes the price. Wedding-day appointments are paid through the wedding's own schedule and only get the confirmation.
 - Working hours per weekday, time off and blocks; wedding days block the assigned artists automatically.
 - Double booking is refused by the database, buffers included. Tested with two simultaneous bookings: exactly one succeeds.
 - Per-artist iCal feed with a secret link.
@@ -51,6 +52,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 3. Calendario → Captura rápida (agendas): paste a few rows (date, time, artist, client, service) and save.
 4. Ajustes → an artist → copy the iCal link and subscribe on a phone.
 5. Log in as carla@example.com: you see only Carla's appointments.
+6. Open a confirmed appointment → **Completada** → choose **Aún no ha pagado** → Confirmar: the calendar shows it with a red **Falta pago** tag. Open it again → **Cobrar saldo** → **Terminal (tarjeta)** → Confirmar: the tag turns into a ✓ and the payment is listed in Pagos as "Terminal (tarjeta)".
 
 ### 2. Clients ✅
 
@@ -104,7 +106,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 - Chats waiting, with overdue ones highlighted.
 - Tasks created by the system: new inquiry, follow-ups, overdue payments, deposit conflicts, partial transfers, reminders that need WhatsApp.
 - Brides needing action and bride balances due within 7 days.
-- A "Revisar" card: draft quotes, unmatched payments, tomorrow's appointments without a deposit.
+- A "Revisar" card: draft quotes, unmatched payments, tomorrow's appointments without a deposit, services completed in the last 60 days with payment still missing.
 - Every item links to where it is resolved.
 
 **Test:** log in as Ines, then as the assistant and as Camila (each sees what her role allows).
@@ -155,7 +157,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
   - The first deposit wins, guarded by a database lock on the date.
   - A second bride on the same date: her inquiry moves to "date taken" and staff get a task to call her.
   - If she still pays, no booking is made and a conflict task is created.
-- Manual payments (cash, transfer to the studio's own account) with a receipt upload, plus matching for payments not yet assigned to an installment.
+- Manual payments (cash, the studio's card terminal, transfer to the studio's own account) with a receipt upload, plus matching for payments not yet assigned to an installment.
 - Pagos tabs: upcoming, overdue, received, unmatched.
 - Reminder emails before, on and after the due date (offsets in settings). Overdue installments create a task.
 - Refunds are made by hand in Stripe; the app alerts staff (the spec's v1 rule).
@@ -318,9 +320,9 @@ There is no "APC team" option any more. Every bride is tied to one artist, becau
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 154 passed |
-| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS, price and deposit per artist, sending a quote closes its task, bridal artists: specific or any artist, socials rule, pending quotes, calendars blocked on deposit, reassignment, quote sections, artist names on the quote, one role per artist, optional hair not booked) | `pnpm test:integration` | 65 passed |
-| End to end (browser: online booking with pay → reschedule → cancel; bride picks Carla with 5 extra socials → staff assign the social artist → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back; studio without email: bride form, quote notice on Hoy, sent from WhatsApp) | `pnpm e2e` | 8 passed |
+| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection, appointment balance and "payment missing" badge) | `pnpm test` | 158 passed |
+| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS, price and deposit per artist, sending a quote closes its task, bridal artists: specific or any artist, socials rule, pending quotes, calendars blocked on deposit, reassignment, quote sections, artist names on the quote, one role per artist, optional hair not booked, end-of-service balance by cash, terminal, link or later) | `pnpm test:integration` | 70 passed |
+| End to end (browser: online booking with pay → reschedule → cancel; bride picks Carla with 5 extra socials → staff assign the social artist → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back; studio without email: bride form, quote notice on Hoy, sent from WhatsApp; completing a service unpaid → flagged → balance collected) | `pnpm e2e` | 9 passed |
 | Typecheck, lint, production build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean |
 
 Problems the tests found and that were fixed along the way:

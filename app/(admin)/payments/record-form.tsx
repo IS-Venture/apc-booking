@@ -3,7 +3,7 @@ import { recordManualPayment } from "./actions";
 import { todayLocal } from "@/lib/time";
 import { T, Opt } from "@/components/staff-lang";
 
-/** Manual payment (cash or a transfer straight to the studio's bank) with an optional receipt. */
+/** Manual payment (cash, the studio's card terminal or a transfer straight to its bank) with an optional receipt. */
 export function RecordPaymentForm({ installments, ret }: { installments: { id: string; label: string }[]; ret: string }) {
   if (!installments.length) return null;
   return (
@@ -19,7 +19,7 @@ export function RecordPaymentForm({ installments, ret }: { installments: { id: s
           <label><span className="label"><T>Fecha</T></span><input type="date" name="receivedOn" defaultValue={todayLocal()} className="input" /></label>
         </div>
         <label><span className="label"><T>Método</T></span>
-          <select name="method" className="input"><Opt value="external_transfer">Transferencia directa</Opt><Opt value="cash">Efectivo</Opt><Opt value="other">Otro</Opt></select>
+          <select name="method" className="input"><Opt value="external_transfer">Transferencia directa</Opt><Opt value="cash">Efectivo</Opt><Opt value="terminal">Terminal (tarjeta)</Opt><Opt value="other">Otro</Opt></select>
         </label>
         <label><span className="label"><T>Referencia</T></span><input name="reference" className="input" /></label>
         <label><span className="label"><T>Comprobante (foto o PDF)</T></span><input type="file" name="receipt" accept="image/*,application/pdf" className="input" /></label>

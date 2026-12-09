@@ -1,6 +1,6 @@
 {
   "appointmentStatus": { "held": "Apartada", "confirmed": "Confirmada", "completed": "Completada", "no_show": "No asistió", "cancelled": "Cancelada" },
-  "paymentBadge": { "unpaid": "Sin pago", "deposit": "Anticipo pagado", "paid": "Pagada", "none": "Sin anticipo requerido" },
+  "paymentBadge": { "unpaid": "Sin pago", "due": "Pago pendiente", "deposit": "Anticipo pagado", "paid": "Pagada", "none": "Sin anticipo requerido" },
   "stage": { "new_inquiry": "Nueva solicitud", "quote_drafted": "Cotización en borrador", "quote_sent": "Cotización enviada", "accepted": "Aceptada", "deposit_paid": "Anticipo pagado", "balance_due": "Saldo pendiente", "paid_in_full": "Pagada", "wedding_done": "Boda realizada", "lost": "Perdida", "date_taken": "Fecha ocupada" },
   "quoteStatus": { "draft": "Borrador", "sent": "Enviada", "accepted": "Aceptada", "expired": "Vencida", "superseded": "Reemplazada" },
   "installmentStatus": { "open": "Pendiente", "partially_paid": "Pago parcial", "paid": "Pagado", "overdue": "Vencido", "void": "Anulado" },
@@ -10,7 +10,7 @@
   "option": { "ana_paula": "Ana Paula", "team": "Artista del equipo" },
   "hair": { "yes": "Sí", "unsure": "Aún no sé", "no": "No" },
   "level": { "ana_paula": "Ana Paula", "senior": "Senior", "team": "Equipo" },
-  "method": { "card": "Tarjeta", "spei": "SPEI", "cash": "Efectivo", "external_transfer": "Transferencia a cuenta del estudio", "other": "Otro" },
+  "method": { "card": "Tarjeta", "spei": "SPEI", "cash": "Efectivo", "terminal": "Terminal (tarjeta)", "external_transfer": "Transferencia a cuenta del estudio", "other": "Otro" },
   "category": { "social": "Social", "hair": "Peinado", "brows": "Cejas", "bridal": "Novia", "other": "Otro" },
   "lineKind": { "package": "Paquete", "socials": "Socials", "hair": "Peinado", "travel": "Traslado", "hotel": "Hospedaje", "travel_expense": "Viáticos", "extra": "Extra", "discount": "Descuento", "other": "Otro" },
   "flag": { "travel_manual": "Traslado por cotizar manualmente", "ready_time_unknown": "Falta la hora de estar lista (hospedaje sin calcular)", "no_package": "No hay paquete activo para esta opción" },

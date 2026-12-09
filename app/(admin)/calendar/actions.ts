@@ -9,7 +9,10 @@ import { createAppointment, moveAppointment } from "@/lib/calendar";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
-import { requestAppointmentDeposit } from "@/lib/payments/service";
+import { BALANCE_COLLECTION, collectAppointmentBalance, requestAppointmentDeposit, type BalanceCollection } from "@/lib/payments/service";
+import { can } from "@/lib/auth/permissions";
+import { parseMoneyToCents } from "@/lib/format";
+import { audit } from "@/lib/audit";
 
 /** Called from the calendar's drag and drop; date/time are local studio time. */
 export async function moveAppt(id: string, artistId: string, date: string, time: string): Promise<{ ok: boolean; error?: string }> {
@@ -93,17 +96,67 @@ export async function updateAppt(fd: FormData) {
   back(ret, { ok: "Cita actualizada" });
 }
 
+const STATUSES = ["confirmed", "completed", "no_show", "cancelled"] as const;
+
+/** The "how was the rest paid" part of the completion dialog (empty when nothing is owed). */
+function collectionFrom(fd: FormData): { how: BalanceCollection; amountCents: number | null } | null {
+  const how = str(fd, "collect");
+  if (!how) return null;
+  if (!(BALANCE_COLLECTION as readonly string[]).includes(how)) throw new Error("Elige cómo se pagó");
+  const amountCents = str(fd, "amount") ? parseMoneyToCents(str(fd, "amount")) : null;
+  if (amountCents !== null && amountCents < 0) throw new Error("Escribe un monto válido");
+  return { how: how as BalanceCollection, amountCents };
+}
+
+const COLLECTED_OK: Record<BalanceCollection, string> = {
+  cash: "Cita completada y pago registrado",
+  terminal: "Cita completada y pago registrado",
+  link: "Cita completada; enlace de pago creado",
+  later: "Cita completada; queda marcada con pago pendiente",
+};
+
 export async function setApptStatus(fd: FormData) {
   const staff = await requireStaff("calendar.edit");
   const id = str(fd, "id");
-  const status = str(fd, "status") as "confirmed" | "completed" | "no_show" | "cancelled";
+  let ok = "Estado actualizado";
   try {
-    await asStaff(staff.id, (tx) => tx.update(appointments).set({ status, holdExpiresAt: null, cancelledReason: status === "cancelled" ? str(fd, "reason") || "staff" : null }).where(eq(appointments.id, id)));
+    const status = str(fd, "status") as (typeof STATUSES)[number];
+    if (!STATUSES.includes(status)) throw new Error("Estado no válido");
+    const collect = status === "completed" ? collectionFrom(fd) : null;
+    if (collect && collect.how !== "later" && !can(staff.role, "payments.record")) throw new Error("No tienes permiso para registrar pagos");
+    await asStaff(staff.id, async (tx) => {
+      await tx.update(appointments).set({ status, holdExpiresAt: null, cancelledReason: status === "cancelled" ? str(fd, "reason") || "staff" : null }).where(eq(appointments.id, id));
+      if (collect) await collectAppointmentBalance(tx, id, { ...collect, reference: strOrNull(fd, "reference"), recordedBy: staff.id, send: true });
+      await audit(tx, staff.id, "appointment.status", "appointments", id, null, { status, collect: collect?.how ?? null, amountCents: collect?.amountCents ?? null });
+    });
+    if (collect) ok = COLLECTED_OK[collect.how];
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(`/calendar/${id}`, { error: friendlyError(e) });
   }
-  back(`/calendar/${id}`, { ok: "Estado actualizado" });
+  revalidatePath("/calendar");
+  back(`/calendar/${id}`, { ok });
+}
+
+/** Collect what is still owed on a completed appointment (cash, card terminal or payment link). */
+export async function collectBalance(fd: FormData) {
+  const staff = await requireStaff("payments.record");
+  const id = str(fd, "id");
+  let ok = "Pago registrado";
+  try {
+    const collect = collectionFrom(fd);
+    if (!collect || collect.how === "later") throw new Error("Elige cómo se pagó");
+    await asStaff(staff.id, async (tx) => {
+      await collectAppointmentBalance(tx, id, { ...collect, reference: strOrNull(fd, "reference"), recordedBy: staff.id, send: true });
+      await audit(tx, staff.id, "appointment.collect", "appointments", id, null, { collect: collect.how, amountCents: collect.amountCents });
+    });
+    if (collect.how === "link") ok = "Enlace de pago creado";
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(`/calendar/${id}`, { error: friendlyError(e) });
+  }
+  revalidatePath("/calendar");
+  back(`/calendar/${id}`, { ok });
 }
 
 export async function requestDeposit(fd: FormData) {

@@ -89,7 +89,7 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 
 - Day and week views with one column per artist; filter by artist, service type, bridal only.
 - Create, edit, move (drag and drop) and cancel appointments; walk-in and phone bookings entered by staff.
-- Appointment status: held, confirmed, completed, no-show, cancelled; payment badge (unpaid, deposit paid, paid in full).
+- Appointment status: held, confirmed, completed, no-show, cancelled; payment badge (unpaid, deposit paid, paid in full, completed with payment missing). Status changes are confirmed in a dialog; completing a social appointment with money still owed asks how the rest was paid (cash, card terminal, payment link, or not yet, which keeps it flagged).
 - Artist working hours per weekday, time off and blocks (training, travel); bridal days block the assigned artists automatically.
 - Database-level protection against double booking of the same artist.
 - Per-artist iCal feed (secret link) so artists see their schedule in their phone calendar.
@@ -149,7 +149,7 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 - Payment schedule per booking: deposit, balance due 4 months before the wedding (configurable), any further installments.
 - Stripe Checkout link per installment with card, meses sin intereses and SPEI bank transfer.
 - Webhooks mark installments paid, update the booking status and lock the date when the deposit arrives.
-- Manual payments (cash, transfer to the studio's own account) recorded with a receipt upload.
+- Manual payments (cash, the studio's card terminal, transfer to the studio's own account) recorded with a receipt upload.
 - Payments view: received, due in the next 30 days, overdue, partially paid; balance per booking.
 
 ### 10. Public booking page (P4)
@@ -202,7 +202,7 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 | `hotel_rules` | destination\_id, ready\_before\_time, night\_before, night\_after, hotel\_cents\_by\_option | Night-before/after logic |
 | **Payments and messaging** |  |  |
 | `payment_installments` | owner\_type (bridal\_booking, appointment), owner\_id, kind (deposit, balance, other), amount\_cents, due\_date, status (open, partially\_paid, paid, overdue, void), paid\_cents, stripe\_checkout\_id, stripe\_payment\_intent\_id | One row per expected payment |
-| `payments` | installment\_id, method (card, spei, cash, external\_transfer), amount\_cents, received\_at, stripe\_charge\_id, receipt\_file, recorded\_by | Actual money received |
+| `payments` | installment\_id, method (card, spei, cash, terminal, external\_transfer), amount\_cents, received\_at, stripe\_charge\_id, receipt\_file, recorded\_by | Actual money received |
 | `conversations` | client\_id, channel (whatsapp, instagram), zernio\_conversation\_id, status (needs\_reply, waiting\_client, closed), assignee\_id, last\_inbound\_at, last\_outbound\_at, inquiry\_id | `last_inbound_at` decides whether the 24-hour window is open |
 | `messages` | conversation\_id, direction, body, attachments, sent\_via (api, app, external), zernio\_message\_id, ai\_draft, created\_at | Messages sent from the phone app arrive through coexistence sync |
 | `tasks` | kind, owner\_type, owner\_id, due\_at, assignee\_id, done\_at | Powers the Today screen together with computed queries |
