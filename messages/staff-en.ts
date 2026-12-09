@@ -1061,4 +1061,10 @@ export const STAFF_EN: Record<string, string> = {
   "La artista de la novia debe hacer maquillaje.": "The bride's artist must do makeup.",
   "{a} no hace maquillaje.": "{a} does not do makeup.",
   "{a} no hace peinado.": "{a} does not do hair.",
+  "Qué incluye": "What's included",
+  "Qué incluye (inglés)": "What's included (English)",
+  "Aparece en letra más clara debajo de su paquete en la cotización y en su tarjeta del formulario. Vacío = el texto del paquete de su nivel.": "Shown in lighter text under her package on the quote and on her card in the bride form. Empty = the text of her tier's package.",
+  "Debajo de su paquete en la cotización, en letra más clara, y en su tarjeta del formulario. Vacío = el texto del paquete.": "Under her package on the quote, in lighter text, and on her card in the bride form. Empty = the package text.",
+  "Para novias en inglés. Vacío = se usa el texto en español.": "For brides in English. Empty = the Spanish text is used.",
+  "Descripción (opcional)": "Description (optional)",
 };

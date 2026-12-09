@@ -112,6 +112,12 @@ export default async function ArtistSettings({ params, searchParams }: { params:
                     <input name="socialPriceCents" inputMode="decimal" defaultValue={bridal?.socialPriceCents != null ? String(bridal.socialPriceCents / 100) : ""} placeholder={pkg ? String(pkg.extraSocialPriceCents / 100) : ""} className="input" />
                   </Field>
                 </div>
+                <Field label="Qué incluye" hint={tr("Debajo de su paquete en la cotización, en letra más clara, y en su tarjeta del formulario. Vacío = el texto del paquete.")}>
+                  <textarea name="includesEs" rows={2} defaultValue={bridal?.includesEs ?? ""} placeholder={pkg?.includesEs ?? ""} className="input" />
+                </Field>
+                <Field label="Qué incluye (inglés)" hint={tr("Para novias en inglés. Vacío = se usa el texto en español.")}>
+                  <textarea name="includesEn" rows={2} defaultValue={bridal?.includesEn ?? ""} placeholder={pkg?.includesEn ?? ""} className="input" />
+                </Field>
                 <p className="text-xs text-muted"><T>Vacío = el precio del paquete de su nivel (Ajustes → Paquetes de novia). Los socials que pase de lo incluido los hacen artistas adicionales que asignas en la página de la novia.</T></p>
                 <SubmitButton className="btn-primary">Guardar</SubmitButton>
               </form>

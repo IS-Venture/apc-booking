@@ -122,7 +122,11 @@ async function main() {
   // who brides can choose on /novias and her own price (empty = her level's package); EXAMPLE prices
   await db.insert(s.artistBridal).values([
     { artistId: A["Ana Paula"].id, offered: true },
-    { artistId: A["Carla"].id, offered: true, priceCents: 2_200_000, includedSocials: 2, socialPriceCents: 200_000 },
+    {
+      artistId: A["Carla"].id, offered: true, priceCents: 2_200_000, includedSocials: 2, socialPriceCents: 200_000,
+      includesEs: "Maquillaje de novia con prueba previa, pestañas de visón y retoque durante la fiesta.",
+      includesEn: "Bridal makeup with a trial, mink lashes and touch-ups during the party.",
+    },
     { artistId: A["Daniela"].id, offered: true },
     { artistId: A["Fernanda"].id, offered: true, priceCents: 1_500_000 },
     { artistId: A["Gabriela"].id, offered: false }, // does additional socials only

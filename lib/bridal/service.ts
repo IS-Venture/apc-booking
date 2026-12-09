@@ -27,6 +27,7 @@ export async function loadBridalArtists(ex: Executor): Promise<ArtistRow[]> {
 export const asBridalArtist = (a: ArtistRow): BridalArtist => ({ id: a.id, level: a.level, skills: a.skills, active: a.active, offered: !!a.bridal?.offered });
 export const asPricingArtist = (a: ArtistRow): PricingArtist => ({
   id: a.id, name: a.name, priceCents: a.bridal?.priceCents ?? null, socialPriceCents: a.bridal?.socialPriceCents ?? null, includedSocials: a.bridal?.includedSocials ?? null,
+  includesEs: a.bridal?.includesEs ?? null, includesEn: a.bridal?.includesEn ?? null,
 });
 
 export const socialRule = (s: Settings) => ({ min: s["bridal.social_artist_min"], max: s["bridal.social_artist_max"] });

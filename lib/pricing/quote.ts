@@ -11,13 +11,17 @@ import { messages, fmt } from "@/messages/public";
 import { pick, type Locale } from "../i18n";
 
 export type PricingPackage = {
-  option: Option; nameEs: string; nameEn?: string | null; basePriceCents: number; includesEs?: string | null;
+  option: Option; nameEs: string; nameEn?: string | null; basePriceCents: number; includesEs?: string | null; includesEn?: string | null;
   extraSocialPriceCents: number; hairBridePriceCents: number; hairSocialPriceCents: number; currency: string;
   /** socials included in the package price (default 0) */
   includedSocials?: number;
 };
 /** The bride's artist and her own bridal prices (artist_bridal); null prices fall back to her tier's package. */
-export type PricingArtist = { id: string; name: string; priceCents: number | null; socialPriceCents: number | null; includedSocials: number | null };
+export type PricingArtist = {
+  id: string; name: string; priceCents: number | null; socialPriceCents: number | null; includedSocials: number | null;
+  /** what her bridal service includes, shown under the package line; empty = the package's text */
+  includesEs?: string | null; includesEn?: string | null;
+};
 export type PricingDestination = { id: string; name: string; requiresTravel: boolean; needsFlight: boolean };
 export type PricingSeason = { id: string; name: string; ranges: { start: string; end: string }[]; priority: number };
 export type PricingTravelRate = { destinationId: string; option: Option; seasonId: string | null; feeCents: number };
@@ -48,6 +52,8 @@ export type PricingSettings = { hairIncludesSocials: boolean };
 export type DraftLine = {
   kind: LineKind; labelEs: string; qty: number; unitCents: number;
   optional: boolean; selected: boolean; sourceRuleId: string | null;
+  /** lighter text under the label (what the package includes) */
+  description: string | null;
 };
 export type QuoteFlag = "travel_manual" | "ready_time_unknown" | "no_package";
 
@@ -93,6 +99,17 @@ export function bridalPrices(pkg: PricingPackage, artist: PricingArtist | null):
   };
 }
 
+/**
+ * What the bride's service includes, in the quote's language: the artist's own text when she has one
+ * (her Spanish text wins over the package's English, which may describe a different service), else the package's.
+ */
+export function bridalIncludes(pkg: Pick<PricingPackage, "includesEs" | "includesEn">, artist: PricingArtist | null, loc: Locale): string | null {
+  const own = artist?.includesEs?.trim();
+  if (own) return pick(loc, own, artist?.includesEn?.trim());
+  const es = pkg.includesEs?.trim();
+  return es ? pick(loc, es, pkg.includesEn?.trim()) : null;
+}
+
 export function buildQuoteDraft(p: {
   inquiry: PricingInquiry;
   pkg: PricingPackage | null;
@@ -112,8 +129,8 @@ export function buildQuoteDraft(p: {
   const L = messages(loc).lines;
   const lines: DraftLine[] = [];
   const flags: QuoteFlag[] = [];
-  const add = (l: Omit<DraftLine, "optional" | "selected" | "sourceRuleId"> & Partial<DraftLine>) =>
-    lines.push({ optional: false, selected: true, sourceRuleId: null, ...l });
+  const add = (l: Omit<DraftLine, "optional" | "selected" | "sourceRuleId" | "description"> & Partial<DraftLine>) =>
+    lines.push({ optional: false, selected: true, sourceRuleId: null, description: null, ...l });
 
   if (!pkg) flags.push("no_package");
   else {
@@ -123,7 +140,7 @@ export function buildQuoteDraft(p: {
     let label = pick(loc, pkg.nameEs, pkg.nameEn);
     if (artist) label = fmt(L.withArtist, { package: label, artist: artist.name });
     if (price.includedSocials > 0) label = `${label} ${fmt(price.includedSocials === 1 ? L.includesSocial : L.includesSocials, { n: price.includedSocials })}`;
-    add({ kind: "package", labelEs: label, qty: 1, unitCents: price.basePriceCents, sourceRuleId: src });
+    add({ kind: "package", labelEs: label, description: bridalIncludes(pkg, artist, loc), qty: 1, unitCents: price.basePriceCents, sourceRuleId: src });
     if (q.extraSocials > 0) {
       add({ kind: "socials", labelEs: L.socials, qty: q.extraSocials, unitCents: price.extraSocialPriceCents, sourceRuleId: `${src}:socials` });
     }

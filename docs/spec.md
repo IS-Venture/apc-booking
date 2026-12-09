@@ -190,11 +190,11 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 | **Bridal** |  |  |
 | `bridal_inquiries` | client\_id, wedding\_date, artist\_id (bride's artist, null until assigned), requested\_artist\_id, option (price tier, from the artist's level), destination\_id, destination\_other, ready\_by\_time, extra\_socials, hair\_interest (yes, unsure, no), travel\_notes, stage, assigned\_to, next\_action\_at, lost\_reason, source\_conversation\_id | `stage` follows the state machine below |
 | `quotes` | inquiry\_id, version, status (draft, sent, accepted, expired, superseded), valid\_until, currency, subtotal\_cents, total\_cents, notes\_es, public\_token, sent\_at, accepted\_at | New version on every change after sending |
-| `quote_lines` | quote\_id, kind (package, socials, hair, travel, hotel, extra, discount), label\_es, qty, unit\_cents, optional, selected, source\_rule\_id | `optional` lines the bride can toggle |
+| `quote_lines` | quote\_id, kind (package, socials, hair, travel, hotel, travel\_expense, extra, discount), label\_es, description (lighter text under the label, e.g. what the package includes), qty, unit\_cents, optional, selected, source\_rule\_id | `optional` lines the bride can toggle |
 | `bridal_bookings` | inquiry\_id, quote\_id, wedding\_date, option, status (confirmed, paid\_in\_full, completed, cancelled) | Created when the deposit arrives; owns the bridal-day appointments |
 | **Pricing rules** |  |  |
 | `packages` | option (ana\_paula, team), base\_price\_cents, included\_socials, includes\_es, extra\_social\_price\_cents, hair\_bride\_price\_cents, hair\_social\_price\_cents | Starting prices shown on the inquiry page come from here |
-| `artist_bridal` | artist\_id, offered, price\_cents, social\_price\_cents, included\_socials | Which artists brides can pick and what each charges; empty = the package of her tier |
+| `artist_bridal` | artist\_id, offered, price\_cents, social\_price\_cents, included\_socials, includes\_es, includes\_en | Which artists brides can pick, what each charges and what her service includes; empty = the package of her tier |
 | `bridal_inquiry_artists` | inquiry\_id, artist\_id, role (makeup, hair) | Social and hair artists assigned to an inquiry; copied to `bridal_booking_artists` on deposit |
 | `destinations` | name (Guadalajara, CDMX, Mérida, Monterrey, Tequila, Chapala…), zone, needs\_flight, airport\_transfer\_min | Open list, editable |
 | `travel_rates` | destination\_id, option, season\_id, fee\_cents | Fixed fee per destination, option and season |

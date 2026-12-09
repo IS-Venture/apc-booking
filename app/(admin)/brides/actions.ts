@@ -143,7 +143,7 @@ export async function saveQuote(fd: FormData) {
         const kind = str(fd, `kind_${oldId}`) as LineKind;
         if (kind === "discount") unit = -Math.abs(unit);
         await tx.update(quoteLines).set({
-          sort: n, kind, labelEs: str(fd, `label_${oldId}`) || "Concepto", qty: Math.max(0, int(fd, `qty_${oldId}`, 1)), unitCents: unit,
+          sort: n, kind, labelEs: str(fd, `label_${oldId}`) || "Concepto", description: str(fd, `desc_${oldId}`).trim() || null, qty: Math.max(0, int(fd, `qty_${oldId}`, 1)), unitCents: unit,
           optional: bool(fd, `opt_${oldId}`), selected: bool(fd, `opt_${oldId}`) ? bool(fd, `sel_${oldId}`) : true,
         }).where(and(eq(quoteLines.id, lid), eq(quoteLines.quoteId, target)));
       }
@@ -151,7 +151,7 @@ export async function saveQuote(fd: FormData) {
         const kind = (str(fd, "new_kind") || "other") as LineKind;
         let unit = parseMoneyToCents(str(fd, "new_unit"));
         if (kind === "discount") unit = -Math.abs(unit);
-        await tx.insert(quoteLines).values({ quoteId: target, sort: ids.length, kind, labelEs: str(fd, "new_label"), qty: Math.max(1, int(fd, "new_qty", 1)), unitCents: unit, optional: bool(fd, "new_opt"), selected: !bool(fd, "new_opt") || bool(fd, "new_sel") });
+        await tx.insert(quoteLines).values({ quoteId: target, sort: ids.length, kind, labelEs: str(fd, "new_label"), description: str(fd, "new_desc").trim() || null, qty: Math.max(1, int(fd, "new_qty", 1)), unitCents: unit, optional: bool(fd, "new_opt"), selected: !bool(fd, "new_opt") || bool(fd, "new_sel") });
       }
       await tx.update(quotes).set({ notesEs: str(fd, "notesEs") || null, termsEs: str(fd, "termsEs") || null, validUntil: str(fd, "validUntil") || null, status: "draft", aiCheck: null }).where(eq(quotes.id, target));
       await recomputeQuote(tx, target);

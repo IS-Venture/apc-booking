@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { LineKind } from "@/db/schema";
 import { quoteSections, sectionOf } from "@/lib/pricing/sections";
-import { bridalPrices, tierFor, buildQuoteDraft, hotelNights, quoteTotals, seasonForDate, sortLines, type PricingArtist, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage } from "@/lib/pricing/quote";
+import { bridalIncludes, bridalPrices, tierFor, buildQuoteDraft, hotelNights, quoteTotals, seasonForDate, sortLines, type PricingArtist, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage } from "@/lib/pricing/quote";
 
 const pkgAP: PricingPackage = { option: "ana_paula", nameEs: "Paquete Ana Paula", basePriceCents: 2_000_000, extraSocialPriceCents: 250_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 150_000, currency: "MXN" };
 const pkgTeam: PricingPackage = { ...pkgAP, option: "team", nameEs: "Paquete Equipo", basePriceCents: 1_000_000, extraSocialPriceCents: 150_000 };
@@ -71,6 +71,22 @@ describe("price per artist", () => {
   it("hair for socials counts the included and the additional socials", () => {
     const d = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes", extraSocials: 5 }), pkg: pkgTeam, artist: carla, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { hairIncludesSocials: true } });
     expect(d.lines.filter((l) => l.kind === "hair").map((l) => l.qty)).toEqual([1, 7]);
+  });
+  it("what the package includes goes under the package line: the artist's own text, else the package's", () => {
+    const pkg = { ...pkgTeam, includesEs: "Maquillaje, prueba y pestañas.", includesEn: "Makeup, trial and lashes." };
+    const build = (artist: PricingArtist | null, locale: "es" | "en" = "es") =>
+      buildQuoteDraft({ inquiry: inq({ option: "team", extraSocials: 5 }), pkg, artist, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings, locale });
+    const own = { ...carla, includesEs: "Maquillaje, prueba, pestañas y retoque en la fiesta.", includesEn: "Makeup, trial, lashes and touch-ups at the party." };
+    expect(build(own).lines[0].description).toBe("Maquillaje, prueba, pestañas y retoque en la fiesta.");
+    expect(build(own, "en").lines[0].description).toBe("Makeup, trial, lashes and touch-ups at the party.");
+    // her own Spanish text wins over the package's English (it may describe a different service)
+    expect(build({ ...own, includesEn: null }, "en").lines[0].description).toBe("Maquillaje, prueba, pestañas y retoque en la fiesta.");
+    expect(build(carla).lines[0].description).toBe("Maquillaje, prueba y pestañas.");
+    expect(build(null, "en").lines[0].description).toBe("Makeup, trial and lashes.");
+    expect(build({ ...carla, includesEs: "  " }).lines[0].description).toBe("Maquillaje, prueba y pestañas.");
+    expect(buildWith(carla).lines[0].description).toBeNull();
+    expect(build(own).lines[1].description ?? null).toBeNull(); // only the package line
+    expect(bridalIncludes(pkg, own, "es")).toBe(own.includesEs);
   });
   it("Ana Paula's level is its own price tier; everyone else is the team tier", () => {
     expect([tierFor("ana_paula"), tierFor("senior"), tierFor("team"), tierFor(null)]).toEqual(["ana_paula", "team", "team", "team"]);

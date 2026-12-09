@@ -9,7 +9,7 @@ import { messages, fmt } from "@/messages/public";
 import type { Locale } from "../i18n";
 import type { LineKind } from "@/db/schema";
 
-type Line = { kind: LineKind; labelEs: string; qty: number; unitCents: number; optional: boolean; selected: boolean };
+type Line = { kind: LineKind; labelEs: string; description?: string | null; qty: number; unitCents: number; optional: boolean; selected: boolean };
 export type QuotePdfData = {
   studio: string; whatsapp: string; instagram: string;
   reference: string; quoteDate: Date | string; version: number; statusLabel: string | null;
@@ -70,6 +70,7 @@ const s = StyleSheet.create({
   sectionTitle: { fontSize: 7.5, fontWeight: 500, letterSpacing: 1.5, color: C.brown },
   sectionTotal: { fontWeight: 500 },
   subLine: { paddingLeft: 12 },
+  description: { marginTop: 2, fontSize: 7.5, lineHeight: 1.45, color: C.brown },
   totals: { marginTop: 21, paddingTop: 12, borderTopWidth: 0.75, borderTopColor: C.rose, alignItems: "flex-end", gap: 4.5 },
   totalRow: { flexDirection: "row", alignItems: "flex-end", gap: 24 },
   totalLabel: { fontSize: 7.5, fontWeight: 500, letterSpacing: 1.5, color: C.brown, paddingBottom: 1 },
@@ -150,6 +151,7 @@ function QuoteDoc({ d }: { d: QuotePdfData }) {
                 <View key={i} style={[s.line, sec.section !== "discounts" ? s.subLine : {}, i === sec.lines.length - 1 ? s.lineLast : {}]} wrap={false}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.lineName}>{l.labelEs}</Text>
+                    {l.description ? <Text style={s.description}>{l.description}</Text> : null}
                     {(detail(l) || l.optional) && <Text style={s.muted}>{[detail(l), l.optional ? `${m.optional} · ${lineCounts(l) ? m.included : m.notIncluded}` : null].filter(Boolean).join(" · ")}</Text>}
                   </View>
                   <Text style={[s.amount, lineCounts(l) ? {} : s.struck]}>{lineAmount(l)}</Text>

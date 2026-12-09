@@ -42,8 +42,8 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
         <form action={saveQuote} className="card space-y-3 p-4">
           <input type="hidden" name="inquiryId" value={id} /><input type="hidden" name="quoteId" value={q.id} />
           <div className="overflow-x-auto">
-            <table className="table min-w-[720px]">
-              <thead><tr><th><T>Tipo</T></th><th><T>Concepto</T></th><th className="w-16"><T>Cant.</T></th><th className="w-32"><T>Precio unit.</T></th><th className="w-28 text-right"><T>Importe</T></th><th title={tr("La novia puede quitarlo o agregarlo")}><T>Opcional</T></th><th title={tr("Incluido por defecto")}><T>Incl.</T></th>{editable && <th><T>Quitar</T></th>}</tr></thead>
+            <table className="table min-w-[860px]">
+              <thead><tr><th className="w-32"><T>Tipo</T></th><th className="min-w-[280px]"><T>Concepto</T></th><th className="w-16"><T>Cant.</T></th><th className="w-32"><T>Precio unit.</T></th><th className="w-28 text-right"><T>Importe</T></th><th title={tr("La novia puede quitarlo o agregarlo")}><T>Opcional</T></th><th title={tr("Incluido por defecto")}><T>Incl.</T></th>{editable && <th><T>Quitar</T></th>}</tr></thead>
               <tbody>
                 {quoteSections(lines).map((sec) => [
                   <tr key={sec.section} className="bg-sand/30">
@@ -54,8 +54,9 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
                   ...sec.lines.map((l) => (
                   <tr key={l.id}>
                     <td><input type="hidden" name="lineId" value={l.id} />
-                      <select name={`kind_${l.id}`} defaultValue={l.kind} disabled={!editable} className="input px-1">{KINDS.map((k) => <option key={k} value={k}>{te("lineKind", k)}</option>)}</select></td>
-                    <td><input name={`label_${l.id}`} defaultValue={l.labelEs} disabled={!editable} className="input" /></td>
+                      <select name={`kind_${l.id}`} defaultValue={l.kind} disabled={!editable} className="input w-full px-1">{KINDS.map((k) => <option key={k} value={k}>{te("lineKind", k)}</option>)}</select></td>
+                    <td><input name={`label_${l.id}`} defaultValue={l.labelEs} disabled={!editable} className="input" />
+                      <textarea name={`desc_${l.id}`} defaultValue={l.description ?? ""} disabled={!editable} rows={l.description ? 3 : 1} placeholder={tr("Descripción (opcional)")} aria-label={tr("Descripción")} className="input mt-1 text-xs text-muted" /></td>
                     <td><input name={`qty_${l.id}`} type="number" min={0} defaultValue={l.qty} disabled={!editable} className="input px-1" /></td>
                     <td><input name={`unit_${l.id}`} defaultValue={centsToInput(l.unitCents)} disabled={!editable} className="input px-1" inputMode="decimal" /></td>
                     <td className="text-right">{money(l.qty * l.unitCents, q.currency)}</td>
@@ -67,8 +68,9 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
                 ])}
                 {editable && (
                   <tr className="border-t-2 border-line">
-                    <td><select name="new_kind" className="input px-1">{KINDS.map((k) => <option key={k} value={k}>{te("lineKind", k)}</option>)}</select></td>
-                    <td><input name="new_label" placeholder={tr("Agregar concepto (o descuento)…")} className="input" /></td>
+                    <td><select name="new_kind" className="input w-full px-1">{KINDS.map((k) => <option key={k} value={k}>{te("lineKind", k)}</option>)}</select></td>
+                    <td><input name="new_label" placeholder={tr("Agregar concepto (o descuento)…")} className="input" />
+                      <textarea name="new_desc" rows={1} placeholder={tr("Descripción (opcional)")} aria-label={tr("Descripción")} className="input mt-1 text-xs text-muted" /></td>
                     <td><input name="new_qty" type="number" min={1} defaultValue={1} className="input px-1" /></td>
                     <td><input name="new_unit" placeholder="0.00" className="input px-1" inputMode="decimal" /></td>
                     <td></td>

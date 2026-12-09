@@ -93,6 +93,8 @@ export const ENTITIES = {
       { key: "priceCents", label: "Precio novia", type: "money", nullable: true, list: true, help: "Vacío = precio del paquete de su nivel." },
       { key: "includedSocials", label: "Socials incluidos", type: "int", nullable: true, list: true, help: "Vacío = los del paquete de su nivel." },
       { key: "socialPriceCents", label: "Precio por social adicional", type: "money", nullable: true, list: true, help: "Vacío = el del paquete de su nivel." },
+      { key: "includesEs", label: "Qué incluye", type: "textarea", nullable: true, help: "Aparece en letra más clara debajo de su paquete en la cotización y en su tarjeta del formulario. Vacío = el texto del paquete de su nivel." },
+      { key: "includesEn", label: "Qué incluye (inglés)", type: "textarea", nullable: true, help: "Para cotizaciones en inglés. Vacío = se usa el texto en español." },
     ],
   },
   destinations: {

@@ -208,6 +208,9 @@ export const artistBridal = pgTable("artist_bridal", {
   priceCents: integer("price_cents"),
   socialPriceCents: integer("social_price_cents"),
   includedSocials: integer("included_socials"),
+  /** what her bridal service includes (quote line description); null = the package text (0011) */
+  includesEs: text("includes_es"),
+  includesEn: text("includes_en"),
   ...stamps,
 });
 
@@ -292,6 +295,8 @@ export const quoteLines = pgTable("quote_lines", {
   unitCents: integer("unit_cents").notNull().default(0),
   optional: boolean("optional").notNull().default(false),
   selected: boolean("selected").notNull().default(true),
+  /** lighter text under the label, e.g. what the package includes (0011) */
+  description: text("description"),
   sourceRuleId: text("source_rule_id"),
   ...stamps,
 });

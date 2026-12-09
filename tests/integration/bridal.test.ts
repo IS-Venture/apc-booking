@@ -51,7 +51,10 @@ describe("bridal flow with a specific artist", () => {
     const q = await quoteOf(inquiry.id);
     expect(q.status).toBe("draft");
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));
-    expect(lines.find((l) => l.kind === "package")).toMatchObject({ labelEs: "Maquillaje de novia con Carla (incluye 2 socials)", unitCents: 2_200_000 });
+    expect(lines.find((l) => l.kind === "package")).toMatchObject({
+      labelEs: "Maquillaje de novia con Carla (incluye 2 socials)", unitCents: 2_200_000,
+      description: "Maquillaje de novia con prueba previa, pestañas de visón y retoque durante la fiesta.", // her own text, set in Ajustes
+    });
     const [i] = await db.select().from(bridalInquiries).where(eq(bridalInquiries.id, inquiry.id));
     expect(i.stage).toBe("quote_drafted");
   });
@@ -60,7 +63,9 @@ describe("bridal flow with a specific artist", () => {
     const { inquiry } = await submit(daysAhead(201), "Novia AP", "Ana Paula");
     expect(inquiry.option).toBe("ana_paula");
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, (await quoteOf(inquiry.id)).id));
-    expect(lines.find((l) => l.kind === "package")).toMatchObject({ labelEs: "Maquillaje de novia con Ana Paula", unitCents: 4_500_000 });
+    const ap = lines.find((l) => l.kind === "package");
+    expect(ap).toMatchObject({ labelEs: "Maquillaje de novia con Ana Paula", unitCents: 4_500_000 });
+    expect(ap?.description).toBeTruthy(); // no text of her own: the package's
   });
 
   it("travel fees: the location fee, hotel and the assistant's expenses are grouped under 'Gastos de viaje'", async () => {

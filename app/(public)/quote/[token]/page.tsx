@@ -50,7 +50,7 @@ export default async function PublicQuote({ params }: { params: Promise<{ token:
       <QuoteView locale={locale} t={m.quote} sections={m.sections}
         token={token} currency={q.currency} status={expired ? "expired" : q.status} notes={q.notesEs} terms={q.termsEs}
         validUntil={q.validUntil ? fmtFor(q.validUntil, "short", locale) : null}
-        lines={lines.map((l) => ({ id: l.id, kind: l.kind, label: l.labelEs, qty: l.qty, unitCents: l.unitCents, optional: l.optional, selected: l.selected }))}
+        lines={lines.map((l) => ({ id: l.id, kind: l.kind, label: l.labelEs, description: l.description, qty: l.qty, unitCents: l.unitCents, optional: l.optional, selected: l.selected }))}
         deposit={{ type: rule.type, value: rule.value }} balanceMonths={s["payments.balance_months_before"]}
         payUrl={dep && dep.status !== "paid" ? withLang(`/pay/${dep.publicToken}`, locale) : null} depositPaid={dep?.status === "paid"}
       />

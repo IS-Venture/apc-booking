@@ -215,7 +215,8 @@ export async function saveArtistBridal(fd: FormData) {
     };
     const included = str(fd, "includedSocials");
     if (included !== "" && !(Number.isInteger(Number(included)) && Number(included) >= 0)) throw new Error("Socials incluidos: número inválido");
-    const row = { offered: fd.get("offered") === "on", priceCents: cents("priceCents"), socialPriceCents: cents("socialPriceCents"), includedSocials: included === "" ? null : Number(included) };
+    const row = { offered: fd.get("offered") === "on", priceCents: cents("priceCents"), socialPriceCents: cents("socialPriceCents"), includedSocials: included === "" ? null : Number(included),
+      includesEs: str(fd, "includesEs").trim() || null, includesEn: str(fd, "includesEn").trim() || null };
     await asStaff(staff.id, async (tx) => {
       const [before] = await tx.select().from(artistBridal).where(eq(artistBridal.artistId, artistId));
       await tx.insert(artistBridal).values({ artistId, ...row }).onConflictDoUpdate({ target: artistBridal.artistId, set: row });

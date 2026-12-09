@@ -6,7 +6,7 @@ import { fmt as fill, type PublicDict } from "@/messages/public";
 import { quoteSections } from "@/lib/pricing/sections";
 import type { LineKind } from "@/db/schema";
 
-type Line = { id: string; kind: LineKind; label: string; qty: number; unitCents: number; optional: boolean; selected: boolean };
+type Line = { id: string; kind: LineKind; label: string; description: string | null; qty: number; unitCents: number; optional: boolean; selected: boolean };
 const fmt = (c: number, cur: string) => new Intl.NumberFormat("es-MX", { style: "currency", currency: cur, maximumFractionDigits: c % 100 === 0 ? 0 : 2 }).format(c / 100);
 /** a line's amount; a discount always shows with a minus sign */
 const lineAmount = (l: Line, cur: string) => (l.kind === "discount" || l.unitCents < 0 ? "−" : "") + fmt(Math.abs(l.qty * l.unitCents), cur);
@@ -43,13 +43,13 @@ export function QuoteView(p: {
               <label key={l.id} className="flex cursor-pointer items-baseline justify-between gap-4 py-1.5 pl-8 pr-5 text-sm">
                 <span className="flex items-center gap-2">
                   <input type="checkbox" name="optional" value={l.id} checked={!!sel[l.id]} disabled={!canAccept} onChange={(e) => setSel((s) => ({ ...s, [l.id]: e.target.checked }))} />
-                  <span>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>} <span className="text-xs text-muted">· {L.optionalTag}</span></span>
+                  <span>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>} <span className="text-xs text-muted">· {L.optionalTag}</span>{l.description && <span className="block whitespace-pre-line text-xs text-muted">{l.description}</span>}</span>
                 </span>
                 <span className={sel[l.id] ? "text-muted" : "text-muted line-through"}>{lineAmount(l, p.currency)}</span>
               </label>
             ) : (
               <div key={l.id} className={`flex items-baseline justify-between gap-4 py-1.5 pr-5 ${sec.section === "discounts" ? "pl-5" : "pl-8 text-sm"}`}>
-                <div>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>}</div>
+                <div>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>}{l.description && <p className="mt-0.5 whitespace-pre-line text-xs text-muted">{l.description}</p>}</div>
                 <div className={`whitespace-nowrap ${sec.section === "discounts" ? "" : "text-muted"}`}>{lineAmount(l, p.currency)}</div>
               </div>
             ))}

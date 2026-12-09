@@ -3,7 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { destinations, packages } from "@/db/schema";
 import { loadBridalArtists, socialRule } from "@/lib/bridal/service";
-import { bridalPrices, tierFor, type PricingPackage } from "@/lib/pricing/quote";
+import { bridalIncludes, bridalPrices, tierFor, type PricingPackage } from "@/lib/pricing/quote";
 import { artistPhotoUrl } from "@/lib/booking";
 import { money } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
@@ -27,13 +27,13 @@ export default async function NoviasPage({ searchParams }: { searchParams: Promi
   // one card per artist offered to brides (her own price, else her tier's package), then "any artist"
   const card = (pkg: (typeof pkgs)[number], artist: Parameters<typeof bridalPrices>[1]) => {
     const pr = bridalPrices(pkg as PricingPackage, artist);
-    return { price: money(pr.basePriceCents, pkg.currency), socialPrice: money(pr.extraSocialPriceCents, pkg.currency), includedSocials: pr.includedSocials, includes: pick(locale, pkg.includesEs, pkg.includesEn) };
+    return { price: money(pr.basePriceCents, pkg.currency), socialPrice: money(pr.extraSocialPriceCents, pkg.currency), includedSocials: pr.includedSocials, includes: bridalIncludes(pkg, artist, locale) };
   };
   const artistCards = (await loadBridalArtists(db))
     .filter((a) => a.active && a.bridal?.offered && a.skills.includes("makeup") && pkgFor(tierFor(a.level)))
     .map((a) => ({
       id: a.id, name: a.name, color: a.color, photoUrl: artistPhotoUrl(a),
-      ...card(pkgFor(tierFor(a.level))!, { id: a.id, name: a.name, priceCents: a.bridal?.priceCents ?? null, socialPriceCents: a.bridal?.socialPriceCents ?? null, includedSocials: a.bridal?.includedSocials ?? null }),
+      ...card(pkgFor(tierFor(a.level))!, { id: a.id, name: a.name, priceCents: a.bridal?.priceCents ?? null, socialPriceCents: a.bridal?.socialPriceCents ?? null, includedSocials: a.bridal?.includedSocials ?? null, includesEs: a.bridal?.includesEs ?? null, includesEn: a.bridal?.includesEn ?? null }),
     }));
   const teamPkg = pkgs.find((p) => p.option === "team");
   const anyCard = s["bridal.offer_any_artist"] && teamPkg ? card(teamPkg, null) : null;
