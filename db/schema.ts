@@ -194,6 +194,8 @@ export const quoteExtras = pgTable("quote_extras", {
   optional: boolean("optional").notNull().default(false),
   active: boolean("active").notNull().default(true),
   sort: integer("sort").notNull().default(0),
+  /** quote section: travel fees (travel expenses) or other extras */
+  section: text("section").$type<"travel" | "extras">().notNull().default("travel"),
   ...stamps,
 });
 
@@ -277,7 +279,8 @@ export const quotes = pgTable("quotes", {
   ...stamps,
 });
 
-export type LineKind = "package" | "socials" | "hair" | "travel" | "hotel" | "extra" | "discount" | "other";
+/** travel_expense = an extra in the "Gastos de viaje" section (0010_quote_sections.sql) */
+export type LineKind = "package" | "socials" | "hair" | "travel" | "hotel" | "travel_expense" | "extra" | "discount" | "other";
 
 export const quoteLines = pgTable("quote_lines", {
   id: id(),

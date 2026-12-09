@@ -6,6 +6,7 @@ import { submitInquiry, type InquiryForm } from "@/lib/bridal/inquiry";
 import { sendQuote, acceptQuote, QuoteNotAcceptable } from "@/lib/bridal/quotes";
 import { bridalDayFor, generateQuote, QuoteNotReady, setAssignment, AssignmentError } from "@/lib/bridal/service";
 import { recordPayment } from "@/lib/payments/service";
+import { quoteSections } from "@/lib/pricing/sections";
 import { artistId, daysAhead } from "./helpers";
 
 const phone = () => `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`;
@@ -60,6 +61,17 @@ describe("bridal flow with a specific artist", () => {
     expect(inquiry.option).toBe("ana_paula");
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, (await quoteOf(inquiry.id)).id));
     expect(lines.find((l) => l.kind === "package")).toMatchObject({ labelEs: "Maquillaje de novia con Ana Paula", unitCents: 4_500_000 });
+  });
+
+  it("travel fees: the location fee, hotel and the assistant's expenses are grouped under 'Gastos de viaje'", async () => {
+    const [pv] = await db.select().from(destinations).where(eq(destinations.name, "Puerto Vallarta"));
+    const { inquiry } = await submit(daysAhead(203), "Novia Viaje", "Ana Paula", { destinationId: pv.id, readyByTime: "09:00", hairInterest: "no" });
+    const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, (await quoteOf(inquiry.id)).id)).orderBy(quoteLines.sort);
+    const travel = quoteSections(lines).find((x) => x.section === "travel")!;
+    expect(travel.lines.map((l) => l.kind)).toEqual(expect.arrayContaining(["travel", "hotel", "travel_expense"]));
+    expect(travel.lines.find((l) => l.kind === "travel_expense")?.labelEs).toBe("Viáticos de asistente (José)");
+    expect(travel.subtotalCents).toBe(travel.lines.reduce((sum, l) => sum + l.qty * l.unitCents, 0));
+    expect(quoteSections(lines)[0]).toMatchObject({ section: "services" });
   });
 
   it("an artist who is not offered to brides cannot be chosen on the form", async () => {

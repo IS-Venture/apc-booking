@@ -121,6 +121,7 @@ const es = {
   quote: {
     heading: "Cotización",
     optionalHeader: "Opcionales: elige lo que quieras incluir",
+    optionalTag: "Opcional",
     total: "Total",
     deposit: "Anticipo para apartar tu fecha",
     balance: "Saldo ({months} meses antes de la boda)",
@@ -147,9 +148,9 @@ const es = {
     city: "Ciudad",
     date: "Fecha",
     tbd: "Por definir",
-    services: "Servicios",
+    services: "Detalle",
     artists: "Artistas",
-    optional: "Opcionales",
+    optional: "Opcional",
     included: "Incluido",
     notIncluded: "No incluido",
     total: "TOTAL",
@@ -161,6 +162,7 @@ const es = {
     file: "cotizacion",
   },
   /** labels of the lines the quote engine writes (in the bride's language) */
+  sections: { services: "Servicios", travel: "Gastos de viaje", extras: "Extras", discounts: "Descuentos" },
   lines: {
     socials: "Maquillaje social adicional",
     withArtist: "{package} con {artist}",
@@ -362,6 +364,7 @@ const en: PublicDict = {
   quote: {
     heading: "Quote",
     optionalHeader: "Optional: choose what you want to include",
+    optionalTag: "Optional",
     total: "Total",
     deposit: "Deposit to reserve your date",
     balance: "Balance ({months} months before the wedding)",
@@ -388,7 +391,7 @@ const en: PublicDict = {
     city: "City",
     date: "Date",
     tbd: "To be confirmed",
-    services: "Services",
+    services: "Details",
     artists: "Artists",
     optional: "Optional",
     included: "Included",
@@ -401,6 +404,7 @@ const en: PublicDict = {
     tagline: "BRIDAL EXPERTS · DESTINATION WEDDINGS",
     file: "quote",
   },
+  sections: { services: "Services", travel: "Travel fees", extras: "Extras", discounts: "Discounts" },
   lines: {
     socials: "Additional guest makeup",
     withArtist: "{package} with {artist}",

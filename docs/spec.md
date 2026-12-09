@@ -227,7 +227,7 @@ When a bride pays, her artists' calendars are blocked (bride's artist, social ar
 
 ### Quote rules
 
-1. Lines are built in a fixed order: package, extra socials, hair, travel, hotel, Ana Paula extras, discounts.
+1. Lines are built in a fixed order: package, extra socials, hair, travel, hotel, Ana Paula extras, discounts. The bride's quote page, the PDF and the staff editor group them in sections, each with its subtotal: Services (package, socials, hair), Travel fees / "Gastos de viaje" (location fee, hotel, and travel expenses such as the assistant's "viáticos"), Extras, then discounts. Each quote extra in Ajustes says whether it belongs under travel fees or extras.
 2. Travel fee = `travel_rates` for destination × tier × season (tier = Ana Paula or any other artist, from the bride's artist level); unknown destination → the quote is flagged "travel to price manually".
 3. Hotel nights from `hotel_rules`: a night before when the ready-by time is earlier than the destination's threshold, a night after when no return flight or drive is possible the same day.
 4. Ana Paula extras (assistant José's travel, checked bag, meals, hotel standard) are added only when the bride's artist is Ana Paula and the destination needs travel.

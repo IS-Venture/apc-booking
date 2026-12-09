@@ -3,14 +3,16 @@ import { useActionState, useMemo, useState } from "react";
 import { submitKeepingValues } from "@/components/keep-values";
 import { acceptQuoteAction } from "./actions";
 import { fmt as fill, type PublicDict } from "@/messages/public";
+import { quoteSections } from "@/lib/pricing/sections";
+import type { LineKind } from "@/db/schema";
 
-type Line = { id: string; kind: string; label: string; qty: number; unitCents: number; optional: boolean; selected: boolean };
+type Line = { id: string; kind: LineKind; label: string; qty: number; unitCents: number; optional: boolean; selected: boolean };
 const fmt = (c: number, cur: string) => new Intl.NumberFormat("es-MX", { style: "currency", currency: cur, maximumFractionDigits: c % 100 === 0 ? 0 : 2 }).format(c / 100);
 /** a line's amount; a discount always shows with a minus sign */
 const lineAmount = (l: Line, cur: string) => (l.kind === "discount" || l.unitCents < 0 ? "−" : "") + fmt(Math.abs(l.qty * l.unitCents), cur);
 
 export function QuoteView(p: {
-  locale: "es" | "en"; t: PublicDict["quote"];
+  locale: "es" | "en"; t: PublicDict["quote"]; sections: PublicDict["sections"];
   token: string; currency: string; status: string; notes: string | null; terms: string | null; validUntil: string | null;
   lines: Line[]; deposit: { type: "fixed" | "percent"; value: number }; balanceMonths: number; payUrl: string | null; depositPaid: boolean;
 }) {
@@ -21,28 +23,37 @@ export function QuoteView(p: {
   const total = useMemo(() => p.lines.reduce((s, l) => s + (counts(l) ? l.qty * l.unitCents : 0), 0), [p.lines, sel]); // eslint-disable-line react-hooks/exhaustive-deps
   const deposit = Math.min(total, p.deposit.type === "fixed" ? p.deposit.value : Math.round((total * p.deposit.value) / 100));
   const canAccept = p.status === "sent";
-  const required = p.lines.filter((l) => !l.optional);
-  const optional = p.lines.filter((l) => l.optional);
+  const hasOptional = p.lines.some((l) => l.optional);
+  const sections = quoteSections(p.lines, counts);
   return (
     <form action={action} onSubmit={submitKeepingValues(action)} className="space-y-4">
       <input type="hidden" name="token" value={p.token} />
       <input type="hidden" name="lang" value={p.locale} />
       <div className="card divide-y divide-line">
-        {required.map((l) => (
-          <div key={l.id} className="flex items-baseline justify-between gap-4 px-5 py-3">
-            <div>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>}</div>
-            <div className="whitespace-nowrap">{lineAmount(l, p.currency)}</div>
-          </div>
-        ))}
-        {optional.length > 0 && <div className="bg-sand/40 px-5 py-2 text-xs font-medium uppercase tracking-wide text-muted">{L.optionalHeader}</div>}
-        {optional.map((l) => (
-          <label key={l.id} className="flex cursor-pointer items-baseline justify-between gap-4 px-5 py-3">
-            <span className="flex items-center gap-2">
-              <input type="checkbox" name="optional" value={l.id} checked={!!sel[l.id]} disabled={!canAccept} onChange={(e) => setSel((s) => ({ ...s, [l.id]: e.target.checked }))} />
-              {l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>}
-            </span>
-            <span className={sel[l.id] ? "" : "text-muted line-through"}>{lineAmount(l, p.currency)}</span>
-          </label>
+        {hasOptional && <p className="px-5 py-2 text-xs text-muted">{L.optionalHeader}</p>}
+        {sections.map((sec) => (
+          <section key={sec.section} aria-label={p.sections[sec.section]} className="py-2">
+            {sec.section !== "discounts" && (
+              <div className="flex items-baseline justify-between gap-4 px-5 py-2 font-medium">
+                <h3>{p.sections[sec.section]}</h3>
+                <span className="whitespace-nowrap">{fmt(sec.subtotalCents, p.currency)}</span>
+              </div>
+            )}
+            {sec.lines.map((l) => l.optional ? (
+              <label key={l.id} className="flex cursor-pointer items-baseline justify-between gap-4 py-1.5 pl-8 pr-5 text-sm">
+                <span className="flex items-center gap-2">
+                  <input type="checkbox" name="optional" value={l.id} checked={!!sel[l.id]} disabled={!canAccept} onChange={(e) => setSel((s) => ({ ...s, [l.id]: e.target.checked }))} />
+                  <span>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>} <span className="text-xs text-muted">· {L.optionalTag}</span></span>
+                </span>
+                <span className={sel[l.id] ? "text-muted" : "text-muted line-through"}>{lineAmount(l, p.currency)}</span>
+              </label>
+            ) : (
+              <div key={l.id} className={`flex items-baseline justify-between gap-4 py-1.5 pr-5 ${sec.section === "discounts" ? "pl-5" : "pl-8 text-sm"}`}>
+                <div>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>}</div>
+                <div className={`whitespace-nowrap ${sec.section === "discounts" ? "" : "text-muted"}`}>{lineAmount(l, p.currency)}</div>
+              </div>
+            ))}
+          </section>
         ))}
         <div className="flex items-baseline justify-between px-5 py-4 text-lg font-semibold"><span>{L.total}</span><span>{fmt(total, p.currency)}</span></div>
       </div>

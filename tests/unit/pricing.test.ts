@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import type { LineKind } from "@/db/schema";
+import { quoteSections, sectionOf } from "@/lib/pricing/sections";
 import { bridalPrices, tierFor, buildQuoteDraft, hotelNights, quoteTotals, seasonForDate, sortLines, type PricingArtist, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage } from "@/lib/pricing/quote";
 
 const pkgAP: PricingPackage = { option: "ana_paula", nameEs: "Paquete Ana Paula", basePriceCents: 2_000_000, extraSocialPriceCents: 250_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 150_000, currency: "MXN" };
@@ -16,10 +18,10 @@ const rates = [
 ];
 const hotelMid: PricingHotelRule = { destinationId: "mid", nightBeforeIfReadyBefore: "11:00", nightAfterMode: "if_ready_after", nightAfterIfReadyAfter: "15:00", hotelCentsAnaPaula: 400_000, hotelCentsTeam: 250_000 };
 const extras: PricingExtra[] = [
-  { id: "jose", nameEs: "Viáticos asistente José", option: "ana_paula", appliesWhen: "requires_travel", pricing: "fixed", amountCents: 350_000, optional: false, active: true, sort: 1 },
-  { id: "bag", nameEs: "Maleta documentada", option: "ana_paula", appliesWhen: "needs_flight", pricing: "fixed", amountCents: 80_000, optional: false, active: true, sort: 2 },
-  { id: "meals", nameEs: "Alimentos", option: "ana_paula", appliesWhen: "has_hotel", pricing: "per_night", amountCents: 60_000, optional: false, active: true, sort: 3 },
-  { id: "off", nameEs: "Inactivo", option: "any", appliesWhen: "always", pricing: "fixed", amountCents: 1, optional: false, active: false, sort: 4 },
+  { id: "jose", nameEs: "Viáticos asistente José", option: "ana_paula", appliesWhen: "requires_travel", pricing: "fixed", amountCents: 350_000, optional: false, active: true, sort: 1, section: "travel" },
+  { id: "bag", nameEs: "Maleta documentada", option: "ana_paula", appliesWhen: "needs_flight", pricing: "fixed", amountCents: 80_000, optional: false, active: true, sort: 2, section: "travel" },
+  { id: "meals", nameEs: "Alimentos", option: "ana_paula", appliesWhen: "has_hotel", pricing: "per_night", amountCents: 60_000, optional: false, active: true, sort: 3, section: "travel" },
+  { id: "off", nameEs: "Inactivo", option: "any", appliesWhen: "always", pricing: "fixed", amountCents: 1, optional: false, active: false, sort: 4, section: "extras" },
 ];
 const inq = (o: Partial<PricingInquiry> = {}): PricingInquiry => ({ option: "ana_paula", weddingDate: "2027-05-15", destinationId: "gdl", readyByTime: "14:00", extraSocials: 0, hairInterest: "no", ...o });
 const settings = { hairIncludesSocials: false };
@@ -29,8 +31,8 @@ const build = (o: Partial<PricingInquiry>, dest = gdl as typeof gdl | null, hote
 describe("rule 1: fixed line order", () => {
   it("package, socials, hair, travel, hotel, extras, discount", () => {
     const d = build({ destinationId: "mid", readyByTime: "09:00", extraSocials: 2, hairInterest: "yes", option: "ana_paula" }, merida, hotelMid);
-    expect(d.lines.map((l) => l.kind)).toEqual(["package", "socials", "hair", "travel", "hotel", "extra", "extra", "extra"]);
-    expect(sortLines([{ kind: "discount" }, { kind: "package" }, { kind: "extra" }] as { kind: "discount" | "package" | "extra" }[]).map((l) => l.kind)).toEqual(["package", "extra", "discount"]);
+    expect(d.lines.map((l) => l.kind)).toEqual(["package", "socials", "hair", "travel", "hotel", "travel_expense", "travel_expense", "travel_expense"]);
+    expect(sortLines([{ kind: "discount" }, { kind: "package" }, { kind: "extra" }, { kind: "travel_expense" }] as { kind: LineKind }[]).map((l) => l.kind)).toEqual(["package", "travel_expense", "extra", "discount"]);
   });
 });
 
@@ -137,14 +139,14 @@ describe("rule 3: hotel nights", () => {
 describe("rule 4: Ana Paula extras", () => {
   it("added only for Ana Paula when the destination needs travel", () => {
     const ap = build({ destinationId: "teq" }, tequila);
-    expect(ap.lines.filter((l) => l.kind === "extra").map((l) => l.labelEs)).toEqual(["Viáticos asistente José"]);
+    expect(ap.lines.filter((l) => l.kind === "travel_expense").map((l) => l.labelEs)).toEqual(["Viáticos asistente José"]);
     const team = build({ destinationId: "teq", option: "team" }, tequila, null, pkgTeam);
-    expect(team.lines.some((l) => l.kind === "extra")).toBe(false);
-    expect(build({}).lines.some((l) => l.kind === "extra")).toBe(false);
+    expect(team.lines.some((l) => l.kind === "travel_expense")).toBe(false);
+    expect(build({}).lines.some((l) => l.kind === "travel_expense")).toBe(false);
   });
   it("flight extras and per-night extras", () => {
     const d = build({ destinationId: "mid", readyByTime: "09:00" }, merida, hotelMid);
-    expect(d.lines.filter((l) => l.kind === "extra").map((l) => [l.labelEs, l.qty])).toEqual([
+    expect(d.lines.filter((l) => l.kind === "travel_expense").map((l) => [l.labelEs, l.qty])).toEqual([
       ["Viáticos asistente José", 1],
       ["Maleta documentada", 1],
       ["Alimentos", 1],
@@ -194,5 +196,34 @@ describe("English quotes", () => {
     expect(d.lines.find((l) => l.kind === "travel")?.labelEs).toBe("Traslado a Valle de Bravo (por cotizar)");
     const e = buildQuoteDraft({ inquiry: inq({ destinationId: null, destinationOther: "Valle de Bravo" }), pkg: pkgAP, destination: null, seasons: [], travelRates: [], hotelRule: null, extras: [], settings, locale: "en" });
     expect(e.lines.find((l) => l.kind === "travel")?.labelEs).toBe("Travel to Valle de Bravo (to be quoted)");
+  });
+});
+
+describe("quote sections", () => {
+  it("an extra goes to the section set in Ajustes: travel expenses or other extras", () => {
+    const lash: PricingExtra = { id: "lash", nameEs: "Pestañas de visón", option: "any", appliesWhen: "always", pricing: "fixed", amountCents: 50_000, optional: true, active: true, sort: 5, section: "extras" };
+    const d = buildQuoteDraft({ inquiry: inq({ destinationId: "teq" }), pkg: pkgAP, destination: tequila, seasons: [high, low], travelRates: rates, hotelRule: null, extras: [...extras, lash], settings });
+    expect(d.lines.map((l) => [l.kind, l.labelEs])).toContainEqual(["travel_expense", "Viáticos asistente José"]);
+    expect(d.lines.map((l) => [l.kind, l.labelEs])).toContainEqual(["extra", "Pestañas de visón"]);
+  });
+  it("maps every line kind to a section", () => {
+    expect((["package", "socials", "hair"] as LineKind[]).map(sectionOf)).toEqual(["services", "services", "services"]);
+    expect((["travel", "hotel", "travel_expense"] as LineKind[]).map(sectionOf)).toEqual(["travel", "travel", "travel"]);
+    expect((["extra", "other"] as LineKind[]).map(sectionOf)).toEqual(["extras", "extras"]);
+    expect(sectionOf("discount")).toBe("discounts");
+  });
+  it("groups lines in section order with a subtotal of the lines that count", () => {
+    const l = (kind: LineKind, qty: number, unitCents: number, optional = false, selected = true) => ({ kind, qty, unitCents, optional, selected });
+    const lines = [l("travel_expense", 1, 350_000), l("package", 1, 2_000_000), l("discount", 1, -100_000), l("travel", 1, 500_000), l("hair", 1, 300_000, true, false), l("hotel", 2, 400_000), l("other", 1, 10_000)];
+    const s = quoteSections(lines);
+    expect(s.map((x) => [x.section, x.lines.map((y) => y.kind), x.subtotalCents])).toEqual([
+      ["services", ["package", "hair"], 2_000_000],
+      ["travel", ["travel_expense", "travel", "hotel"], 1_650_000],
+      ["extras", ["other"], 10_000],
+      ["discounts", ["discount"], -100_000],
+    ]);
+    // a caller can count optional lines by what the bride ticked on the page
+    expect(quoteSections(lines, (x) => !x.optional || x.kind === "hair")[0].subtotalCents).toBe(2_300_000);
+    expect(quoteSections([l("package", 1, 1)]).map((x) => x.section)).toEqual(["services"]);
   });
 });

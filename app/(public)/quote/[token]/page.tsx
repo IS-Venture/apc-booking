@@ -47,7 +47,7 @@ export default async function PublicQuote({ params }: { params: Promise<{ token:
         <p className="mt-1 text-muted">{fmtFor(inq.weddingDate, "long", locale)} · {d.artist?.name ?? t("option", inq.option, locale)}{d.dest ? ` · ${d.dest.name}` : inq.destinationOther ? ` · ${inq.destinationOther}` : ""}</p>
       </div>
       {preview && <p role="status" className="rounded-md border border-warn/30 bg-warn/10 px-4 py-3 text-center text-sm text-warn">{m.quote.draftPreview}</p>}
-      <QuoteView locale={locale} t={m.quote}
+      <QuoteView locale={locale} t={m.quote} sections={m.sections}
         token={token} currency={q.currency} status={expired ? "expired" : q.status} notes={q.notesEs} terms={q.termsEs}
         validUntil={q.validUntil ? fmtFor(q.validUntil, "short", locale) : null}
         lines={lines.map((l) => ({ id: l.id, kind: l.kind, label: l.labelEs, qty: l.qty, unitCents: l.unitCents, optional: l.optional, selected: l.selected }))}

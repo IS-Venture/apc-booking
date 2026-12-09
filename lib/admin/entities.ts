@@ -142,12 +142,13 @@ export const ENTITIES = {
   },
   quote_extras: {
     title: "Extras de cotización", group: "precios", table: s.quoteExtras, perm: "pricing", orderBy: ["sort"], audit: true,
-    description: "Ej. viáticos de José, maleta documentada, alimentos. Se agregan solos cuando se cumple la condición.",
+    description: "Ej. viáticos de José, maleta documentada, alimentos. Se agregan solos cuando se cumple la condición. En la cotización aparecen dentro de \"Gastos de viaje\" o de \"Extras\", según el apartado.",
     fields: [
       { key: "nameEs", label: "Concepto", type: "text", required: true, list: true },
       { key: "nameEn", label: "Concepto (inglés)", type: "text", nullable: true, help: "Para cotizaciones en inglés. Vacío = se usa el texto en español." },
       { key: "option", label: "Para", type: "select", options: [...OPTION, { value: "any", label: "Todas" }], list: true },
       { key: "appliesWhen", label: "Cuándo", type: "select", options: [{ value: "always", label: "Siempre" }, { value: "requires_travel", label: "Destino con traslado" }, { value: "needs_flight", label: "Destino con vuelo" }, { value: "has_hotel", label: "Hay hospedaje" }], list: true },
+      { key: "section", label: "Apartado en la cotización", type: "select", options: [{ value: "travel", label: "Gastos de viaje" }, { value: "extras", label: "Extras" }], list: true, help: "Gastos de viaje agrupa traslado, hospedaje y viáticos con su subtotal." },
       { key: "pricing", label: "Cobro", type: "select", options: [{ value: "fixed", label: "Fijo" }, { value: "per_night", label: "Por noche" }, { value: "per_social", label: "Por social" }], list: true },
       { key: "amountCents", label: "Monto", type: "money", list: true },
       { key: "optional", label: "Opcional (la novia lo elige)", type: "bool" },

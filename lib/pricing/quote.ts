@@ -2,7 +2,8 @@
  * Quote engine: builds a draft quote from a bridal inquiry and the pricing
  * tables. Pure functions; every rule here has a test in tests/unit/pricing.test.ts.
  *
- * Line order: package, extra socials, hair, travel, hotel, extras, discounts.
+ * Line order: package, extra socials, hair, travel, hotel, travel expenses, extras, discounts
+ * (grouped for display by lib/pricing/sections.ts).
  */
 import type { ArtistLevel, LineKind, Option } from "@/db/schema";
 import { timeToMinutes } from "../time";
@@ -31,6 +32,8 @@ export type PricingExtra = {
   id: string; nameEs: string; nameEn?: string | null; option: Option | "any";
   appliesWhen: "always" | "requires_travel" | "needs_flight" | "has_hotel";
   pricing: "fixed" | "per_night" | "per_social"; amountCents: number; optional: boolean; active: boolean; sort: number;
+  /** quote section; missing = travel fees */
+  section?: "travel" | "extras";
 };
 export type PricingInquiry = {
   /** price tier of the bride's artist (lib/pricing/bridal-artist.ts tierFor) */
@@ -50,7 +53,7 @@ export type QuoteFlag = "travel_manual" | "ready_time_unknown" | "no_package";
 
 export type QuoteDraft = { lines: DraftLine[]; flags: QuoteFlag[]; nights: { before: boolean; after: boolean }; seasonId: string | null };
 
-const KIND_ORDER: LineKind[] = ["package", "socials", "hair", "travel", "hotel", "extra", "discount", "other"];
+const KIND_ORDER: LineKind[] = ["package", "socials", "hair", "travel", "hotel", "travel_expense", "extra", "other", "discount"];
 
 /** 'MM-DD' ranges, may wrap the year end (e.g. 12-01 → 01-15). */
 export function seasonForDate(date: string, seasons: PricingSeason[]): PricingSeason | null {
@@ -175,7 +178,7 @@ export function buildQuoteDraft(p: {
     if (!applies) continue;
     const qty = x.pricing === "fixed" ? 1 : x.pricing === "per_night" ? nightCount : q.extraSocials;
     if (qty <= 0) continue;
-    add({ kind: "extra", labelEs: pick(loc, x.nameEs, x.nameEn), qty, unitCents: x.amountCents, optional: x.optional, selected: !x.optional, sourceRuleId: `extra:${x.id}` });
+    add({ kind: x.section === "extras" ? "extra" : "travel_expense", labelEs: pick(loc, x.nameEs, x.nameEn), qty, unitCents: x.amountCents, optional: x.optional, selected: !x.optional, sourceRuleId: `extra:${x.id}` });
   }
 
   return { lines: sortLines(lines), flags, nights, seasonId: season?.id ?? null };

@@ -8,6 +8,7 @@ import { SubmitButton, CopyButton } from "@/components/client";
 import { saveQuote, sendQuoteAction, checkQuoteAction } from "../../../actions";
 import { loadQuote, quoteUrl } from "@/lib/bridal/quotes";
 import { quoteTotals } from "@/lib/pricing/quote";
+import { quoteSections, type QuoteSection } from "@/lib/pricing/sections";
 import { centsToInput, money } from "@/lib/format";
 import { withLang } from "@/lib/i18n";
 import { aiConfigured } from "@/lib/ai/client";
@@ -15,7 +16,8 @@ import { getSettings } from "@/lib/settings";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
 
-const KINDS = ["package", "socials", "hair", "travel", "hotel", "extra", "discount", "other"] as const;
+const KINDS = ["package", "socials", "hair", "travel", "hotel", "travel_expense", "extra", "other", "discount"] as const;
+const SECTION_TITLE: Record<QuoteSection, string> = { services: "Servicios", travel: "Gastos de viaje", extras: "Extras", discounts: "Descuentos" };
 
 export default async function QuoteEditor({ params, searchParams }: { params: Promise<{ id: string; qid: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id, qid } = await params;
@@ -43,7 +45,13 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
             <table className="table min-w-[720px]">
               <thead><tr><th><T>Tipo</T></th><th><T>Concepto</T></th><th className="w-16"><T>Cant.</T></th><th className="w-32"><T>Precio unit.</T></th><th className="w-28 text-right"><T>Importe</T></th><th title={tr("La novia puede quitarlo o agregarlo")}><T>Opcional</T></th><th title={tr("Incluido por defecto")}><T>Incl.</T></th>{editable && <th><T>Quitar</T></th>}</tr></thead>
               <tbody>
-                {lines.map((l) => (
+                {quoteSections(lines).map((sec) => [
+                  <tr key={sec.section} className="bg-sand/30">
+                    <th colSpan={4} scope="rowgroup" className="text-left font-medium"><T>{SECTION_TITLE[sec.section]}</T></th>
+                    <td className="text-right font-medium">{money(sec.subtotalCents, q.currency)}</td>
+                    <td colSpan={editable ? 3 : 2}></td>
+                  </tr>,
+                  ...sec.lines.map((l) => (
                   <tr key={l.id}>
                     <td><input type="hidden" name="lineId" value={l.id} />
                       <select name={`kind_${l.id}`} defaultValue={l.kind} disabled={!editable} className="input px-1">{KINDS.map((k) => <option key={k} value={k}>{te("lineKind", k)}</option>)}</select></td>
@@ -55,9 +63,10 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
                     <td className="text-center"><input type="checkbox" name={`sel_${l.id}`} defaultChecked={l.selected} disabled={!editable} /></td>
                     {editable && <td className="text-center"><input type="checkbox" name={`del_${l.id}`} aria-label={tr("Quitar línea")} /></td>}
                   </tr>
-                ))}
+                  )),
+                ])}
                 {editable && (
-                  <tr className="bg-sand/30">
+                  <tr className="border-t-2 border-line">
                     <td><select name="new_kind" className="input px-1">{KINDS.map((k) => <option key={k} value={k}>{te("lineKind", k)}</option>)}</select></td>
                     <td><input name="new_label" placeholder={tr("Agregar concepto (o descuento)…")} className="input" /></td>
                     <td><input name="new_qty" type="number" min={1} defaultValue={1} className="input px-1" /></td>

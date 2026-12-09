@@ -2,6 +2,7 @@ import "server-only";
 import path from "node:path";
 import { Document, Page, Text, View, Image, StyleSheet, Font, renderToBuffer } from "@react-pdf/renderer";
 import { lineCounts, quoteTotals } from "../pricing/quote";
+import { quoteSections } from "../pricing/sections";
 import { depositAmount, type DepositRule } from "../payments/schedule";
 import { fmtFor } from "../format";
 import { messages, fmt } from "@/messages/public";
@@ -64,7 +65,11 @@ const s = StyleSheet.create({
   muted: { color: C.brown },
   struck: { color: C.underline },
   amount: { textAlign: "right" },
-  optionalHead: { marginTop: 18, marginBottom: 9, fontSize: 7.5, fontWeight: 500, letterSpacing: 1.5, color: C.brown },
+  section: { marginBottom: 15 },
+  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingBottom: 6, marginBottom: 9, borderBottomWidth: 0.75, borderBottomColor: C.rose },
+  sectionTitle: { fontSize: 7.5, fontWeight: 500, letterSpacing: 1.5, color: C.brown },
+  sectionTotal: { fontWeight: 500 },
+  subLine: { paddingLeft: 12 },
   totals: { marginTop: 21, paddingTop: 12, borderTopWidth: 0.75, borderTopColor: C.rose, alignItems: "flex-end", gap: 4.5 },
   totalRow: { flexDirection: "row", alignItems: "flex-end", gap: 24 },
   totalLabel: { fontSize: 7.5, fontWeight: 500, letterSpacing: 1.5, color: C.brown, paddingBottom: 1 },
@@ -89,12 +94,11 @@ function phone(e164: string | null) {
 }
 
 function QuoteDoc({ d }: { d: QuotePdfData }) {
-  const m = messages(d.locale).pdf;
+  const { pdf: m, sections: titles } = messages(d.locale);
   const t = quoteTotals(d.lines);
   const deposit = depositAmount(t.totalCents, d.deposit);
   const pct = (cents: number) => (d.deposit.type === "percent" && t.totalCents > 0 ? ` ${Math.round((cents * 100) / t.totalCents)}%` : "");
-  const required = d.lines.filter((l) => !l.optional);
-  const optional = d.lines.filter((l) => l.optional);
+  const sections = quoteSections(d.lines);
   const lineAmount = (l: Line) => {
     const cents = l.qty * l.unitCents;
     return amount(l.kind === "discount" ? -Math.abs(cents) : cents, d.currency);
@@ -134,31 +138,26 @@ function QuoteDoc({ d }: { d: QuotePdfData }) {
         </View>
 
         <View style={s.lines}>
-          {required.map((l, i) => (
-            <View key={i} style={[s.line, i === required.length - 1 ? s.lineLast : {}]} wrap={false}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.lineName}>{l.labelEs}</Text>
-                {detail(l) && <Text style={s.muted}>{detail(l)}</Text>}
-              </View>
-              <Text style={s.amount}>{lineAmount(l)}</Text>
+          {sections.map((sec) => (
+            <View key={sec.section} style={s.section}>
+              {sec.section !== "discounts" && (
+                <View style={s.sectionHead} wrap={false} minPresenceAhead={36}>
+                  <Text style={s.sectionTitle}>{titles[sec.section].toUpperCase()}</Text>
+                  <Text style={s.sectionTotal}>{amount(sec.subtotalCents, d.currency)}</Text>
+                </View>
+              )}
+              {sec.lines.map((l, i) => (
+                <View key={i} style={[s.line, sec.section !== "discounts" ? s.subLine : {}, i === sec.lines.length - 1 ? s.lineLast : {}]} wrap={false}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.lineName}>{l.labelEs}</Text>
+                    {(detail(l) || l.optional) && <Text style={s.muted}>{[detail(l), l.optional ? `${m.optional} · ${lineCounts(l) ? m.included : m.notIncluded}` : null].filter(Boolean).join(" · ")}</Text>}
+                  </View>
+                  <Text style={[s.amount, lineCounts(l) ? {} : s.struck]}>{lineAmount(l)}</Text>
+                </View>
+              ))}
             </View>
           ))}
         </View>
-
-        {optional.length > 0 && (
-          <View>
-            <Text style={s.optionalHead}>{m.optional.toUpperCase()}</Text>
-            {optional.map((l, i) => (
-              <View key={i} style={[s.line, i === optional.length - 1 ? s.lineLast : {}]} wrap={false}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.lineName}>{l.labelEs}</Text>
-                  <Text style={s.muted}>{[detail(l), lineCounts(l) ? m.included : m.notIncluded].filter(Boolean).join(" · ")}</Text>
-                </View>
-                <Text style={[s.amount, lineCounts(l) ? {} : s.struck]}>{lineAmount(l)}</Text>
-              </View>
-            ))}
-          </View>
-        )}
 
         <View style={s.totals} wrap={false}>
           <View style={s.totalRow}>

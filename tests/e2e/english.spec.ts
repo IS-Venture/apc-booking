@@ -113,6 +113,7 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   await bride.goto(href!);
   await expect(bride.getByText("Deposit to reserve your date")).toBeVisible();
   await expect(bride.getByText("Additional guest makeup")).toBeVisible();
+  await expect(bride.getByRole("heading", { name: "Services" })).toBeVisible(); // lines grouped by section, each with a subtotal
   const pdf = await bride.request.get(`${href}/pdf`);
   expect(pdf.headers()["content-disposition"]).toContain("quote-v1.pdf");
   await bride.getByRole("button", { name: /I accept/ }).click();

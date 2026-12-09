@@ -136,13 +136,14 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 
 **Built**
 - Automatic draft from the inquiry once the artists are assigned, in the spec's order: package with the bride's artist and her price, socials at her price per social, hair (optional when she said "not sure"), travel from the travel table and season, hotel nights from the rules, Ana Paula extras, discounts.
+- The quote is grouped in sections with a subtotal each: **Servicios** (package, socials, hair), **Gastos de viaje / Travel fees** (location fee, hotel, and travel expenses such as "Viáticos de asistente (José)", checked bag, meals) and **Extras**, then discounts. Optional lines sit in their section with a checkbox. The same grouping appears on the bride's page, the PDF and the staff editor. Each quote extra has an "Apartado en la cotización" field (Ajustes → Extras de cotización) to put it under Gastos de viaje or Extras; a line's type "Viáticos" puts a hand-added line under Gastos de viaje.
 - An unknown destination flags "travel to price manually".
 - The editor saves the whole line table. A sent quote is never edited in place: saving changes to it creates a new draft version (or use "Copiar como nueva versión"). The bride keeps seeing the sent version until the new one is sent; after that, her old link opens the newest version.
 - Public quote page with the studio's colors: optional lines she can toggle with a live total, terms, payment schedule, Accept, and a PDF.
 - Accept re-checks that the quote is still valid and the bride's artist still free, creates the deposit and balance, and opens the deposit payment.
 - Expired quotes move to Perdida if the setting says so. Follow-up tasks after X days without an answer.
 
-**Test:** Novias → bride → v1 → edit a line → Guardar cambios → Revisar → "Marcar como enviada" → "Vista de la novia" → toggle the optional hair line → Acepto → pay (simulated). Download the PDF. Then edit a sent quote: a v2 draft appears; send it and open the v1 link: it shows v2.
+**Test:** Novias → bride → v1 → edit a line → Guardar cambios → Revisar → "Marcar como enviada" → "Vista de la novia" → toggle the optional hair line → Acepto → pay (simulated). Download the PDF. Then edit a sent quote: a v2 draft appears; send it and open the v1 link: it shows v2. For the travel section: a bride with Ana Paula in Puerto Vallarta, ready at 09:00, gets "Gastos de viaje" with the location fee, the night before, José's travel expenses, the checked bag and meals, and their subtotal.
 
 ### 9. Payments ✅ demo / ⚠️ real Stripe not yet connected
 
@@ -313,8 +314,8 @@ There is no "APC team" option any more. Every bride is tied to one artist, becau
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 145 passed |
-| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS, price and deposit per artist, sending a quote closes its task, bridal artists: specific or any artist, socials rule, pending quotes, calendars blocked on deposit, reassignment) | `pnpm test:integration` | 60 passed |
+| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role, notice routing, handoff codes and phone detection) | `pnpm test` | 148 passed |
+| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language, notices by chat incl. the 24-hour window and RLS fallback, Instagram → WhatsApp linking, artist payouts incl. owner-only RLS, price and deposit per artist, sending a quote closes its task, bridal artists: specific or any artist, socials rule, pending quotes, calendars blocked on deposit, reassignment, quote sections) | `pnpm test:integration` | 61 passed |
 | End to end (browser: online booking with pay → reschedule → cancel; bride picks Carla with 5 extra socials → staff assign the social artist → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back; studio without email: bride form, quote notice on Hoy, sent from WhatsApp) | `pnpm e2e` | 8 passed |
 | Typecheck, lint, production build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean |
 

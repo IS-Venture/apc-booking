@@ -154,9 +154,9 @@ async function main() {
     ["Puerto Vallarta", "CDMX", "Mérida", "Monterrey"].map((n) => ({ destinationId: D[n].id, nightBeforeIfReadyBefore: "12:00", nightAfterMode: "if_ready_after" as const, nightAfterIfReadyAfter: "16:00", hotelCentsAnaPaula: 450_000, hotelCentsTeam: 300_000 })),
   );
   await db.insert(s.quoteExtras).values([
-    { nameEs: "Viáticos de asistente (José)", nameEn: "Assistant travel expenses (José)", option: "ana_paula", appliesWhen: "requires_travel", pricing: "fixed", amountCents: 350_000, sort: 1 },
-    { nameEs: "Maleta documentada", nameEn: "Checked bag", option: "ana_paula", appliesWhen: "needs_flight", pricing: "fixed", amountCents: 90_000, sort: 2 },
-    { nameEs: "Alimentos (por noche)", nameEn: "Meals (per night)", option: "ana_paula", appliesWhen: "has_hotel", pricing: "per_night", amountCents: 80_000, sort: 3 },
+    { nameEs: "Viáticos de asistente (José)", nameEn: "Assistant travel expenses (José)", option: "ana_paula", appliesWhen: "requires_travel", pricing: "fixed", amountCents: 350_000, sort: 1, section: "travel" },
+    { nameEs: "Maleta documentada", nameEn: "Checked bag", option: "ana_paula", appliesWhen: "needs_flight", pricing: "fixed", amountCents: 90_000, sort: 2, section: "travel" },
+    { nameEs: "Alimentos (por noche)", nameEn: "Meals (per night)", option: "ana_paula", appliesWhen: "has_hotel", pricing: "per_night", amountCents: 80_000, sort: 3, section: "travel" },
   ]);
 
   await db.insert(s.faqEntries).values([
