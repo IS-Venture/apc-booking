@@ -8,8 +8,10 @@ import { PageHeader, Flash, Card, Badge } from "@/components/ui";
 import { SubmitButton, CopyButton } from "@/components/client";
 import { saveHours, deleteTimeOff } from "../../actions";
 import { TimeOffForm } from "../../time-off-form";
-import { fmtDateTime } from "@/lib/format";
+
 import { appUrl } from "@/lib/actions";
+import { T } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
 
 const DAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -18,6 +20,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
   const { id } = await params;
   const sp = await searchParams;
   const staff = await requireStaff("settings");
+  const { tr, fdt } = await getStaffI18n();
   const data = await asStaff(staff.id, async (tx) => {
     const [a] = await tx.select().from(artists).where(eq(artists.id, id));
     if (!a) return null;
@@ -31,29 +34,29 @@ export default async function ArtistSettings({ params, searchParams }: { params:
   const ret = `/settings/artists/${id}`;
   return (
     <>
-      <PageHeader title={a.name} subtitle="Horario semanal, ausencias y calendario del teléfono" actions={<Link href="/settings" className="btn">← Ajustes</Link>} />
+      <PageHeader title={a.name} subtitle="Horario semanal, ausencias y calendario del teléfono" actions={<Link href="/settings" className="btn"><T>← Ajustes</T></Link>} />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Horario semanal">
           <form action={saveHours} className="space-y-2">
             <input type="hidden" name="artistId" value={id} />
-            <p className="text-xs text-muted">Hasta dos turnos por día. Deja vacío el día que no trabaja.</p>
+            <p className="text-xs text-muted"><T>Hasta dos turnos por día. Deja vacío el día que no trabaja.</T></p>
             {ORDER.map((wd) => {
               const day = hours.filter((h) => h.weekday === wd);
               return (
                 <div key={wd} className="grid grid-cols-[90px_1fr_1fr] items-center gap-2">
-                  <span className="text-sm">{DAYS[wd]}</span>
+                  <span className="text-sm">{tr(DAYS[wd])}</span>
                   {[0, 1].map((slot) => (
                     <div key={slot} className="flex items-center gap-1">
-                      <input type="time" name={`d${wd}_${slot}_start`} defaultValue={day[slot]?.startTime.slice(0, 5)} className="input px-1.5" aria-label={`${DAYS[wd]} turno ${slot + 1} inicio`} />
+                      <input type="time" name={`d${wd}_${slot}_start`} defaultValue={day[slot]?.startTime.slice(0, 5)} className="input px-1.5" aria-label={tr("{day} turno {n} inicio", { day: tr(DAYS[wd]), n: slot + 1 })} />
                       <span className="text-muted">–</span>
-                      <input type="time" name={`d${wd}_${slot}_end`} defaultValue={day[slot]?.endTime.slice(0, 5)} className="input px-1.5" aria-label={`${DAYS[wd]} turno ${slot + 1} fin`} />
+                      <input type="time" name={`d${wd}_${slot}_end`} defaultValue={day[slot]?.endTime.slice(0, 5)} className="input px-1.5" aria-label={tr("{day} turno {n} fin", { day: tr(DAYS[wd]), n: slot + 1 })} />
                     </div>
                   ))}
                 </div>
               );
             })}
-            <SubmitButton className="btn-primary">Guardar horario</SubmitButton>
+            <SubmitButton className="btn-primary"><T>Guardar horario</T></SubmitButton>
           </form>
         </Card>
         <div className="space-y-4">
@@ -62,15 +65,15 @@ export default async function ArtistSettings({ params, searchParams }: { params:
             <ul className="mt-4 divide-y divide-line">
               {off.map((o) => (
                 <li key={o.id} className="flex items-center justify-between py-2 text-sm">
-                  <span><Badge>{o.kind}</Badge> {fmtDateTime(o.startsAt)} → {fmtDateTime(o.endsAt)} {o.reason && <span className="text-muted">· {o.reason}</span>}</span>
-                  <form action={deleteTimeOff}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="_return" value={ret} /><SubmitButton className="btn-sm btn-ghost">Quitar</SubmitButton></form>
+                  <span><Badge>{o.kind}</Badge> {fdt(o.startsAt)} → {fdt(o.endsAt)} {o.reason && <span className="text-muted">· {o.reason}</span>}</span>
+                  <form action={deleteTimeOff}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="_return" value={ret} /><SubmitButton className="btn-sm btn-ghost"><T>Quitar</T></SubmitButton></form>
                 </li>
               ))}
-              {!off.length && <li className="py-2 text-sm text-muted">Sin ausencias próximas.</li>}
+              {!off.length && <li className="py-2 text-sm text-muted"><T>Sin ausencias próximas.</T></li>}
             </ul>
           </Card>
           <Card title="Calendario en el teléfono (iCal)">
-            <p className="mb-2 text-sm">Enlace secreto de solo lectura. En iPhone: Ajustes → Calendario → Cuentas → Añadir calendario suscrito. En Google Calendar: Otros calendarios → Desde URL.</p>
+            <p className="mb-2 text-sm"><T>Enlace secreto de solo lectura. En iPhone: Ajustes → Calendario → Cuentas → Añadir calendario suscrito. En Google Calendar: Otros calendarios → Desde URL.</T></p>
             <div className="flex gap-2"><input readOnly value={feed} className="input font-mono text-xs" /><CopyButton text={feed} /></div>
           </Card>
         </div>

@@ -8,6 +8,7 @@ import { SubmitButton } from "@/components/client";
 import { ApptFields } from "../appt-form";
 import { createAppt } from "../actions";
 import { todayLocal } from "@/lib/time";
+import { T, Opt } from "@/components/staff-lang";
 
 export default async function NewAppt({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff("calendar.edit");
@@ -19,21 +20,21 @@ export default async function NewAppt({ searchParams }: { searchParams: Promise<
   }));
   return (
     <>
-      <PageHeader title="Nueva cita" subtitle="Citas por teléfono, sin cita o de WhatsApp. Si la clienta ya existe (mismo WhatsApp o Instagram) se vincula sola." actions={<Link href="/calendar" className="btn">← Calendario</Link>} />
+      <PageHeader title="Nueva cita" subtitle="Citas por teléfono, sin cita o de WhatsApp. Si la clienta ya existe (mismo WhatsApp o Instagram) se vincula sola." actions={<Link href="/calendar" className="btn"><T>← Calendario</T></Link>} />
       <Flash sp={sp} />
       <form action={createAppt} className="card space-y-4 p-5">
-        {client && <p className="text-sm">Clienta: <strong>{client.fullName}</strong><input type="hidden" name="clientId" value={client.id} /></p>}
+        {client && <p className="text-sm"><T>Clienta:</T> <strong>{client.fullName}</strong><input type="hidden" name="clientId" value={client.id} /></p>}
         <ApptFields showClient={!client} artists={a} services={s.map((x) => ({ id: x.id, name: x.nameEs, durationMin: x.durationMin }))} values={{ artistId: sp.artist, date: sp.date ?? todayLocal(), time: sp.time ?? "10:00" }} />
         <div className="flex flex-wrap items-center gap-4">
-          <label className="flex items-center gap-2 text-sm"><span className="label mb-0">Origen</span>
-            <select name="source" className="input w-auto"><option value="staff">Staff</option><option value="phone">Teléfono</option><option value="walk_in">Sin cita</option></select>
+          <label className="flex items-center gap-2 text-sm"><span className="label mb-0"><T>Origen</T></span>
+            <select name="source" className="input w-auto"><Opt value="staff">Staff</Opt><Opt value="phone">Teléfono</Opt><Opt value="walk_in">Sin cita</Opt></select>
           </label>
-          <label className="flex items-center gap-2 text-sm"><span className="label mb-0">Estado</span>
-            <select name="status" className="input w-auto"><option value="confirmed">Confirmada</option><option value="held">Apartada</option></select>
+          <label className="flex items-center gap-2 text-sm"><span className="label mb-0"><T>Estado</T></span>
+            <select name="status" className="input w-auto"><Opt value="confirmed">Confirmada</Opt><Opt value="held">Apartada</Opt></select>
           </label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requestDeposit" className="accent-ink" /> Enviar enlace de anticipo</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requestDeposit" className="accent-ink" /> <T>Enviar enlace de anticipo</T></label>
         </div>
-        <SubmitButton className="btn-primary">Crear cita</SubmitButton>
+        <SubmitButton className="btn-primary"><T>Crear cita</T></SubmitButton>
       </form>
     </>
   );

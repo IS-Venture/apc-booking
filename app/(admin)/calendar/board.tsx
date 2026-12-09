@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import clsx from "clsx";
 import { moveAppt } from "./actions";
+import { T, useTr } from "@/components/staff-lang";
 
 export type CalAppt = {
   id: string; artistId: string; start: string; end: string; title: string; subtitle: string;
@@ -38,6 +39,7 @@ export function CalendarBoard(p: BoardProps) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
+  const { tr } = useTr();
 
   function drop(artistId: string, date: string, time: string) {
     const id = dragId;
@@ -45,7 +47,7 @@ export function CalendarBoard(p: BoardProps) {
     if (!id || !p.canEdit) return;
     start(async () => {
       const r = await moveAppt(id, artistId, date, time);
-      if (!r.ok) setError(r.error ?? "No se pudo mover");
+      if (!r.ok) setError(tr(r.error ?? "No se pudo mover"));
       else setError(null);
       router.refresh();
     });
@@ -56,11 +58,11 @@ export function CalendarBoard(p: BoardProps) {
       {error && <div role="alert" className="mb-3 rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</div>}
       {p.view === "day" ? <DayView {...p} onDragStart={setDragId} onDrop={drop} /> : <WeekView {...p} onDragStart={setDragId} onDrop={drop} />}
       <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
-        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-bad" /> Sin anticipo</span>
-        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-warn" /> Anticipo pagado</span>
-        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-ok" /> Pagada</span>
-        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 border border-dashed border-ink" /> Apartada (esperando pago)</span>
-        {p.canEdit && <span>Arrastra una cita para moverla; haz clic en un espacio vacío para crear una.</span>}
+        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-bad" /> <T>Sin anticipo</T></span>
+        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-warn" /> <T>Anticipo pagado</T></span>
+        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-ok" /> <T>Pagada</T></span>
+        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 border border-dashed border-ink" /> <T>Apartada (esperando pago)</T></span>
+        {p.canEdit && <span><T>Arrastra una cita para moverla; haz clic en un espacio vacío para crear una.</T></span>}
       </div>
     </div>
   );
@@ -70,6 +72,7 @@ type ViewProps = BoardProps & { onDragStart: (id: string) => void; onDrop: (arti
 
 function DayView(p: ViewProps) {
   const router = useRouter();
+  const { tr } = useTr();
   const date = p.days[0];
   const rows = Math.ceil((p.dayEnd - p.dayStart) / p.slotMin);
   const height = rows * ROW_PX;
@@ -150,7 +153,7 @@ function DayView(p: ViewProps) {
                     title={`${x.title} · ${x.subtitle}`}
                   >
                     <div className="flex items-center gap-1 font-medium">
-                      {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full", PAY[x.payment].cls)} title={PAY[x.payment].label} />}
+                      {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full", PAY[x.payment].cls)} title={tr(PAY[x.payment].label)} />}
                       <span className="truncate">{hhmm(localParts(x.start, p.tz).minutes)} {x.title}</span>
                     </div>
                     <div className="truncate text-muted">{x.bridal ? "💍 " : ""}{x.subtitle}</div>
@@ -174,13 +177,14 @@ function clampMin(iso: string, date: string, p: BoardProps, edge: "start" | "end
 
 function WeekView(p: ViewProps) {
   const router = useRouter();
-  const fmt = new Intl.DateTimeFormat("es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const { locale } = useTr();
+  const fmt = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   return (
     <div className="card overflow-x-auto">
       <table className="w-full min-w-[900px] table-fixed border-collapse text-xs">
         <thead>
           <tr>
-            <th className="w-32 border-b border-line p-2 text-left font-medium text-muted">Artista</th>
+            <th className="w-32 border-b border-line p-2 text-left font-medium text-muted"><T>Artista</T></th>
             {p.days.map((d) => (
               <th key={d} className="border-b border-l border-line p-2 text-left font-medium">
                 <a className="link capitalize" href={`/calendar?view=day&date=${d}`}>{fmt.format(new Date(`${d}T12:00:00Z`))}</a>

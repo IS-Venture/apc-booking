@@ -38,6 +38,8 @@ export const staffUsers = pgTable("staff_users", {
   artistId: uuid("artist_id"),
   active: boolean("active").notNull().default(true),
   lastLoginAt: ts("last_login_at"),
+  /** Language of the staff app for this person (0005_staff_language.sql). */
+  language: text("language").$type<"es" | "en">().notNull().default("es"),
   ...stamps,
 });
 
@@ -73,6 +75,8 @@ export const services = pgTable("services", {
   id: id(),
   nameEs: text("name_es").notNull(),
   descriptionEs: text("description_es"),
+  nameEn: text("name_en"),
+  descriptionEn: text("description_en"),
   category: text("category").notNull(),
   skillRequired: text("skill_required").notNull().default("makeup"),
   durationMin: integer("duration_min").notNull(),
@@ -106,6 +110,8 @@ export const clients = pgTable("clients", {
   tags: text("tags").array().$type<string[]>().notNull().default([]),
   source: text("source"),
   stripeCustomerId: text("stripe_customer_id"),
+  /** language for emails, quotes and links to this client: "es" or "en" */
+  language: text("language").$type<"es" | "en">().notNull().default("es"),
   ...stamps,
 });
 
@@ -116,6 +122,8 @@ export const packages = pgTable("packages", {
   basePriceCents: integer("base_price_cents").notNull().default(0),
   currency: text("currency").notNull().default("MXN"),
   includesEs: text("includes_es"),
+  nameEn: text("name_en"),
+  includesEn: text("includes_en"),
   extraSocialPriceCents: integer("extra_social_price_cents").notNull().default(0),
   hairBridePriceCents: integer("hair_bride_price_cents").notNull().default(0),
   hairSocialPriceCents: integer("hair_social_price_cents").notNull().default(0),
@@ -170,6 +178,7 @@ export const hotelRules = pgTable("hotel_rules", {
 export const quoteExtras = pgTable("quote_extras", {
   id: id(),
   nameEs: text("name_es").notNull(),
+  nameEn: text("name_en"),
   option: text("option").$type<Option | "any">().notNull().default("ana_paula"),
   appliesWhen: text("applies_when").$type<"always" | "requires_travel" | "needs_flight" | "has_hotel">().notNull().default("requires_travel"),
   pricing: text("pricing").$type<"fixed" | "per_night" | "per_social">().notNull().default("fixed"),
@@ -229,8 +238,10 @@ export const quotes = pgTable("quotes", {
   currency: text("currency").notNull().default("MXN"),
   subtotalCents: integer("subtotal_cents").notNull().default(0),
   totalCents: integer("total_cents").notNull().default(0),
+  // notes, terms and line labels are written in the quote's language (column names predate English)
   notesEs: text("notes_es"),
   termsEs: text("terms_es"),
+  language: text("language").$type<"es" | "en">().notNull().default("es"),
   flags: jsonb("flags").$type<string[]>().notNull().default([]),
   aiCheck: jsonb("ai_check").$type<{ issues: { severity: string; message: string }[]; checkedAt: string } | null>(),
   publicToken: text("public_token").notNull().default(sql`app.random_token()`),
@@ -428,6 +439,8 @@ export const messageTemplates = pgTable("message_templates", {
   name: text("name").notNull(),
   subjectEs: text("subject_es"),
   bodyEs: text("body_es").notNull(),
+  subjectEn: text("subject_en"),
+  bodyEn: text("body_en"),
   active: boolean("active").notNull().default(true),
   ...stamps,
 });

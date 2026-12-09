@@ -39,6 +39,7 @@ export const SETTING_DEFS = {
   "booking.cancel_cutoff_hours": { label: "Límite para cambiar o cancelar (horas antes)", type: "number", default: 48 },
   "booking.reminder_hours_before": { label: "Recordatorio de cita (horas antes)", type: "number", default: 24 },
   "booking.cancellation_policy_es": { label: "Política de cancelación (texto)", type: "text", default: "Puedes cambiar o cancelar tu cita hasta 48 horas antes. El anticipo no es reembolsable después de ese plazo; escríbenos por WhatsApp." },
+  "booking.cancellation_policy_en": { label: "Política de cancelación (inglés)", help: "Para clientas que usan la página en inglés. Vacío = se muestra el texto en español.", type: "text", default: "You can change or cancel your appointment up to 48 hours before. After that the deposit is non-refundable; message us on WhatsApp." },
   // Bridal
   "bridal.ana_paula_daily_limit": { label: "Máximo de novias de Ana Paula por día", type: "number", default: 1 },
   "bridal.ana_paula_yearly_limit": { label: "Máximo de novias de Ana Paula por año (0 = sin límite)", type: "number", default: 0 },
@@ -50,12 +51,15 @@ export const SETTING_DEFS = {
   "bridal.hair_includes_socials": { label: "Cotizar peinado también para socials", type: "boolean", default: false },
   "bridal.max_extra_socials": { label: "Máximo de socials en el formulario", type: "number", default: 20 },
   "bridal.how_found_options": { label: "Opciones de \"¿Cómo nos conociste?\"", type: "list", default: ["Instagram", "Recomendación", "Wedding planner", "Google", "TikTok", "Otro"] },
+  "bridal.how_found_options_en": { label: "Opciones de \"¿Cómo nos conociste?\" (inglés)", help: "En el mismo orden que la lista en español; se guarda la opción en español para que los reportes no se mezclen.", type: "list", default: ["Instagram", "Recommendation", "Wedding planner", "Google", "TikTok", "Other"] },
   "bridal.inquiry_intro_es": { label: "Texto de bienvenida del formulario de novias", type: "text", default: "Cuéntanos de tu boda y te enviamos una cotización personalizada." },
+  "bridal.inquiry_intro_en": { label: "Texto de bienvenida del formulario de novias (inglés)", type: "text", default: "Tell us about your wedding and we will send you a personalized quote." },
   // Quotes
   "quotes.validity_days": { label: "Vigencia de cotizaciones (días)", type: "number", default: 14 },
   "quotes.followup_days": { label: "Seguimiento a novias sin respuesta (días tras enviar)", type: "number_list", default: [3, 7] },
   "quotes.expire_to_lost": { label: "Cotizaciones vencidas pasan a Perdida", type: "boolean", default: true },
   "quotes.terms_es": { label: "Términos de la cotización", type: "text", default: "La fecha se aparta únicamente con el pago del anticipo. El saldo se liquida 4 meses antes de la boda. Hospedaje estándar: hotel de 4 estrellas o superior, habitación individual por artista." },
+  "quotes.terms_en": { label: "Términos de la cotización (inglés)", help: "Se usan en cotizaciones para novias que escriben en inglés.", type: "text", default: "The date is reserved only once the deposit is paid. The balance is due 4 months before the wedding. Standard lodging: 4-star hotel or better, one room per artist." },
   // Payments
   "payments.deposit_ana_paula": { label: "Anticipo paquete Ana Paula", type: "deposit", default: { type: "percent", value: 50 } },
   "payments.deposit_team": { label: "Anticipo paquete Equipo", type: "deposit", default: { type: "percent", value: 50 } },
@@ -66,6 +70,7 @@ export const SETTING_DEFS = {
   "payments.allow_msi": { label: "Ofrecer meses sin intereses (Stripe)", type: "boolean", default: true },
   "payments.allow_spei": { label: "Ofrecer transferencia SPEI (Stripe)", type: "boolean", default: true },
   "payments.bank_details_es": { label: "Datos para transferencia directa al estudio", type: "text", default: "" },
+  "payments.bank_details_en": { label: "Datos para transferencia directa al estudio (inglés)", type: "text", default: "" },
   // Inbox
   "inbox.reply_threshold_min": { label: "Minutos sin respuesta para marcar atrasado", type: "number", default: 60 },
   "inbox.tags": { label: "Etiquetas de conversación", type: "list", default: ["novia", "social", "pregunta de precio", "otro"] },
@@ -101,6 +106,13 @@ export const SETTING_GROUPS: { prefix: string; title: string }[] = [
 
 export function defaults(): Settings {
   return Object.fromEntries(Object.entries(SETTING_DEFS).map(([k, d]) => [k, d.default])) as Settings;
+}
+
+/** A "¿Cómo nos conociste?" answer (saved in Spanish) in the reader's language, via the English list in the same order. */
+export function howFoundLabel(s: Settings, value: string, locale: "es" | "en"): string {
+  if (locale !== "en") return value;
+  const i = s["bridal.how_found_options"].indexOf(value);
+  return (i >= 0 && s["bridal.how_found_options_en"][i]?.trim()) || value;
 }
 
 export async function getSettings(ex: Executor): Promise<Settings> {

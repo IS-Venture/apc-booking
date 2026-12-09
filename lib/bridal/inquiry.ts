@@ -6,16 +6,18 @@ import { findOrCreateClient } from "../clients/match";
 import { generateQuote, OPEN_STAGES } from "./service";
 import { sendTemplateEmail, alertStaff } from "../notifications/email";
 import { addTask } from "../tasks";
-import { fmtDate } from "../format";
+import { fmtDate, fmtFor } from "../format";
+import { asLocale, type Locale } from "../i18n";
 
 export type InquiryForm = {
   fullName: string; phone: string; instagram?: string; email?: string; weddingDate: string; option: Option;
   destinationId?: string | null; destinationOther?: string | null; venue?: string | null; readyByTime?: string | null;
   extraSocials: number; hairInterest: "yes" | "unsure" | "no"; howFound?: string | null; notes?: string | null; answers?: Record<string, unknown>;
+  language?: Locale;
 };
 
 export async function submitInquiry(ex: Executor, f: InquiryForm) {
-  const client = await findOrCreateClient(ex, { fullName: f.fullName, phone: f.phone, instagram: f.instagram, email: f.email, source: "bridal_form" });
+  const client = await findOrCreateClient(ex, { fullName: f.fullName, phone: f.phone, instagram: f.instagram, email: f.email, source: "bridal_form", language: f.language });
   // same bride, same date, still open → update instead of duplicating
   const [existing] = await ex.select().from(bridalInquiries).where(and(eq(bridalInquiries.clientId, client.id), eq(bridalInquiries.weddingDate, f.weddingDate), inArray(bridalInquiries.stage, [...OPEN_STAGES])));
   const values = {
@@ -28,8 +30,9 @@ export async function submitInquiry(ex: Executor, f: InquiryForm) {
     : await ex.insert(bridalInquiries).values(values).returning();
   const [pkg] = await ex.select({ id: packages.id }).from(packages).where(and(eq(packages.option, f.option), eq(packages.active, true))).limit(1);
   if (pkg) await generateQuote(ex, inq.id, null);
+  const lang = asLocale(client.language);
   await addTask(ex, { kind: "new_inquiry", title: `Nueva novia: ${client.fullName} (${fmtDate(f.weddingDate)}). Revisa y envía la cotización.`, link: `/brides/${inq.id}`, ownerType: "inquiry", ownerId: inq.id, dedupeKey: `new_inquiry:${inq.id}:${inq.updatedAt.getTime()}` });
-  await sendTemplateEmail("inquiry_received", client.email, { name: client.fullName.split(" ")[0], wedding_date: fmtDate(f.weddingDate, "d 'de' MMMM yyyy") });
+  await sendTemplateEmail("inquiry_received", client.email, { name: client.fullName.split(" ")[0], wedding_date: fmtFor(f.weddingDate, "short", lang) }, lang);
   await alertStaff("Nueva solicitud de novia", `${client.fullName} · ${fmtDate(f.weddingDate)} · ${f.option === "ana_paula" ? "Ana Paula" : "Equipo"} · ${f.extraSocials} socials.`);
   return { inquiry: inq, client, updated: !!existing };
 }

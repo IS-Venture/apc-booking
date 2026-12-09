@@ -3,7 +3,7 @@ import type { Executor } from "../db";
 import { appointments, bridalBookings, bridalInquiries, clients, conversations, paymentInstallments, payments } from "@/db/schema";
 import { normalizeEmail, normalizeHandle, normalizePhone } from "./normalize";
 
-export type ClientInput = { fullName?: string | null; phone?: string | null; instagram?: string | null; email?: string | null; whatsappBsuid?: string | null; source?: string | null };
+export type ClientInput = { fullName?: string | null; phone?: string | null; instagram?: string | null; email?: string | null; whatsappBsuid?: string | null; source?: string | null; language?: "es" | "en" | null };
 
 /** Find a client by phone, Instagram handle, WhatsApp id or email; fill in missing details. */
 export async function findClient(ex: Executor, input: ClientInput) {
@@ -37,6 +37,7 @@ export async function findOrCreateClient(ex: Executor, input: ClientInput) {
     if (!existing.instagramHandle && ig) patch.instagramHandle = ig;
     if (!existing.email && email) patch.email = email;
     if (!existing.whatsappBsuid && input.whatsappBsuid) patch.whatsappBsuid = input.whatsappBsuid;
+    if (input.language && existing.language !== input.language) patch.language = input.language; // last language the client used on a form
     if ((!existing.fullName || existing.fullName.startsWith("+") || existing.fullName.startsWith("@")) && input.fullName) patch.fullName = input.fullName;
     if (Object.keys(patch).length) {
       try {
@@ -51,6 +52,7 @@ export async function findOrCreateClient(ex: Executor, input: ClientInput) {
   const [created] = await ex.insert(clients).values({
     fullName: input.fullName?.trim() || (phone ?? (ig ? `@${ig}` : email ?? "Sin nombre")),
     phoneE164: phone, instagramHandle: ig, email, whatsappBsuid: input.whatsappBsuid ?? null, source: input.source ?? null,
+    language: input.language ?? "es",
   }).returning();
   return created;
 }

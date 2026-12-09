@@ -1,6 +1,6 @@
 # Build report
 
-Status on 9 December 2026. All 12 modules of `docs/spec.md` are built and run end to end in demo mode. **No real outside service was called**: Stripe, Zernio, Claude and Resend were built from their current documentation and tested with mock or synthetic data, because no keys were available. Your first job is to connect them in test mode (SETUP.md steps 5–8) and run the checks there.
+Status on 9 December 2026. All 12 modules of `docs/spec.md` are built and run end to end in demo mode. Client-facing pages, emails, quotes and payments also work in English, and each staff member can switch the staff app to English (module 13). **No real outside service was called**: Stripe, Zernio, Claude and Resend were built from their current documentation and tested with mock or synthetic data, because no keys were available. Your first job is to connect them in test mode (SETUP.md steps 5–8) and run the checks there.
 
 ## Contents
 
@@ -205,15 +205,60 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 
 **Test:** change a package price, then create a new inquiry: its quote uses the new price, and the change shows in the audit log. Reportes → change dates.
 
+### 13. English version ✅
+
+Everything a client sees works in Spanish and English, and so does the staff app.
+
+**Built**
+- **Language switch** ("Español | English") at the top of every public page: `/novias`, `/reservar`, `/quote/…`, `/pay/…`, `/manage/…`, and the thank-you page.
+  - The first visit follows the browser language (English browser → English page). After that, the visitor's choice is remembered.
+  - Short English addresses for Instagram bios and ads: `/bridal` (opens `/novias` in English) and `/book` (opens `/reservar` in English). Any public link also accepts `?lang=en` or `?lang=es`.
+- **The client's language is saved**: the bridal form or online booking she filled in sets it, and so does triage when she writes in English in the inbox. Staff can change it on the client page ("Idioma para correos y cotizaciones"). An English bride shows an **Inglés** badge on her page.
+- **Everything sent to an English-speaking client is in English**:
+  - emails: the English version of each template;
+  - quotes: line labels, terms, PDF, file name;
+  - payment labels (Deposit, Balance, Payment 2);
+  - Stripe Checkout;
+  - dates ("Saturday, March 13, 2027") and times (2:30 PM);
+  - every link carries `?lang=en`, so the page opens in English;
+  - the AI draft in the inbox, and the rule-based draft when AI is off;
+  - the WhatsApp texts on the bride page.
+- **Error messages** (slot just taken, quote expired, too late to change, etc.) are shown in the visitor's language.
+- **Studio texts get an English field next to the Spanish one**. An empty English field falls back to the Spanish text. The English fields are:
+  - Ajustes → Servicios: name, description;
+  - Paquetes de novia: name, includes;
+  - Extras Ana Paula: name;
+  - Plantillas de mensajes: subject, body;
+  - Reglas y políticas: cancellation policy, bridal intro text, quote terms, bank details, "How did you hear about us" options.
+- The demo data has English versions of every email template, service, package and extra.
+
+**Test**
+1. Open `/book`: the page is in English with AM/PM times. Book "Brow design", simulate the card payment, and change and cancel the appointment. Everything is in English.
+2. Ajustes → Correos enviados shows the English cancellation email, and its link ends in `?lang=en`.
+3. Click **Español** at the top: the page switches, and the choice is remembered on the next page.
+4. With an English browser (or `/bridal`), fill in the bride form. As staff, open her: she has the **Inglés** badge, and her draft quote reads "Additional guest makeup", "Bridal hair"… Send it, then open "Vista de la novia" and the PDF: both are in English.
+
+**Staff app in English**
+- Every staff member chooses **Español | English** at the top of the sidebar (in the top bar on a phone). The choice is saved on their user, so it follows them to any device, and the login page uses it after they sign out.
+- Everything the app writes is translated: menus, pages, buttons, forms, flash messages, errors, settings and the table editors in Ajustes, status labels, dates (Sat, May 22, 2027 · 4:00 PM) and reports. Task titles and "next actions" saved in Spanish (e.g. "Nueva novia: … Revisa y envía la cotización.") are shown in English, including the dates inside them.
+- **What stays as written** is your data: client names and messages, service and package names, message templates, and the emails sent to Spanish-speaking clients. A Spanish-speaking client still gets Spanish; the staff member's language never changes what a client receives.
+- Test: sign in, click **English** in the sidebar: "Hoy" becomes "Today", and Pagos, Ajustes, the calendar and the quote pages are in English. Open another page or sign in again: still English. Click **Español** to go back. Every other staff member still sees Spanish.
+- The English texts are in `messages/staff-en.ts`. A unit test fails if any staff text in the code has no English, so new screens cannot ship half-translated.
+
+**Not translated**
+- Destination names: place names are the same in both languages.
+- FAQ answers. The AI translates them in its draft; the rule-based draft (AI off) quotes them in Spanish.
+- Prices are always pesos in Mexican format ($1,800); English pages add "Prices in Mexican pesos (MXN)".
+
 ---
 
 ## 3. Automated tests
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit (pricing, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks) | `pnpm test` | 83 passed |
-| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking) | `pnpm test:integration` | 34 passed |
-| End to end (browser: online booking with pay → reschedule → cancel; bride form → quote → accept → pay → booked, PDF; quote versions and old links) | `pnpm e2e` | 3 passed |
+| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English) | `pnpm test` | 104 passed |
+| Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language) | `pnpm test:integration` | 39 passed |
+| End to end (browser: online booking with pay → reschedule → cancel; bride form → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back) | `pnpm e2e` | 7 passed |
 | Typecheck, lint, production build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean |
 
 Problems the tests found and that were fixed along the way:
@@ -247,6 +292,7 @@ Problems the tests found and that were fixed along the way:
 - FAQ entries and quick replies: the drafts are only as good as these.
 - The inbox overdue minutes and who answers chats.
 - Privacy notice URL.
+- **English texts**: the demo English versions are a starting point. Have someone fluent review them, then write the English fields for your real services, packages, policies and bank details (Ajustes; see SETUP step 4.8). An empty English field shows the Spanish text to English visitors. The staff app's English (`messages/staff-en.ts`) is worth the same review if English-speaking staff will use it.
 
 ### Not built yet
 - **Automated WhatsApp messages** (approved Meta templates for reminders and booking confirmations). Today WhatsApp is staff-sent via wa.me links; reminders are by email, and a task is created when there is no email. Building it needs approved templates in Meta and Zernio's template-send endpoint.

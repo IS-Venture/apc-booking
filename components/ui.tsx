@@ -1,5 +1,9 @@
 import Link from "next/link";
 import clsx from "clsx";
+import { T } from "./staff-lang";
+
+/** Plain strings passed to these components are staff texts: shown in the staff member's language. */
+const tx = (n: React.ReactNode) => (typeof n === "string" ? <T>{n}</T> : n);
 
 export { clsx };
 
@@ -7,8 +11,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-3xl font-semibold leading-tight">{title}</h1>
-        {subtitle && <div className="mt-1 text-sm text-muted">{subtitle}</div>}
+        <h1 className="text-3xl font-semibold leading-tight">{tx(title)}</h1>
+        {subtitle && <div className="mt-1 text-sm text-muted">{tx(subtitle)}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -20,7 +24,7 @@ export function Card({ title, actions, children, className }: { title?: React.Re
     <section className={clsx("card", className)}>
       {(title || actions) && (
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-          <h2 className="font-sans text-sm font-semibold">{title}</h2>
+          <h2 className="font-sans text-sm font-semibold">{tx(title)}</h2>
           {actions}
         </div>
       )}
@@ -40,21 +44,21 @@ const TONES = {
 export type Tone = keyof typeof TONES;
 
 export function Badge({ tone = "neutral", children, title }: { tone?: Tone; children: React.ReactNode; title?: string }) {
-  return <span title={title} className={clsx("badge", TONES[tone])}>{children}</span>;
+  return <span title={title} className={clsx("badge", TONES[tone])}>{tx(children)}</span>;
 }
 
 export function Field({ label, children, hint, className }: { label: string; children: React.ReactNode; hint?: React.ReactNode; className?: string }) {
   return (
     <label className={clsx("block", className)}>
-      <span className="label">{label}</span>
+      <span className="label">{tx(label)}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-muted">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-muted">{tx(hint)}</span>}
     </label>
   );
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-md border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{children}</div>;
+  return <div className="rounded-md border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{tx(children)}</div>;
 }
 
 export function Flash({ sp }: { sp: Record<string, string | string[] | undefined> }) {
@@ -63,7 +67,7 @@ export function Flash({ sp }: { sp: Record<string, string | string[] | undefined
   if (!ok && !err) return null;
   return (
     <div role={err ? "alert" : "status"} className={clsx("mb-4 rounded-md border px-3 py-2 text-sm", err ? "border-bad/30 bg-bad/10 text-bad" : "border-ok/30 bg-ok/10 text-ok")}>
-      {err ?? ok}
+      {tx(err ?? ok)}
     </div>
   );
 }
@@ -73,7 +77,7 @@ export function Tabs({ items, active }: { items: { href: string; label: React.Re
     <div className="mb-4 flex flex-wrap gap-1 border-b border-line">
       {items.map((i) => (
         <Link key={i.key} href={i.href} className={clsx("-mb-px border-b-2 px-3 py-1.5 text-sm", i.key === active ? "border-ink font-medium" : "border-transparent text-muted hover:text-ink")}>
-          {i.label}
+          {tx(i.label)}
         </Link>
       ))}
     </div>
@@ -83,9 +87,9 @@ export function Tabs({ items, active }: { items: { href: string; label: React.Re
 export function Stat({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: "bad" | "ok" }) {
   return (
     <div className="card px-4 py-3">
-      <div className="text-xs text-muted">{label}</div>
+      <div className="text-xs text-muted">{tx(label)}</div>
       <div className={clsx("mt-1 text-2xl font-semibold", tone === "bad" && "text-bad", tone === "ok" && "text-ok")}>{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
+      {hint && <div className="mt-0.5 text-xs text-muted">{tx(hint)}</div>}
     </div>
   );
 }
@@ -95,7 +99,7 @@ export function Dl({ items }: { items: [string, React.ReactNode][] }) {
     <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
       {items.map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="text-muted">{k}</dt>
+          <dt className="text-muted">{tx(k)}</dt>
           <dd className="min-w-0 break-words">{v ?? "—"}</dd>
         </div>
       ))}

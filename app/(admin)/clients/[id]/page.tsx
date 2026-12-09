@@ -8,14 +8,16 @@ import { appointments, artists, bridalInquiries, clients, conversations, payment
 import { PageHeader, Flash, Card, Badge, Empty } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { saveClient, mergeClient } from "../actions";
-import { fmtDate, fmtDateTime, money } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { money } from "@/lib/format";
 import { waLink, igLink } from "@/lib/messaging/rules";
+import { T, Opt } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id } = await params;
   const sp = await searchParams;
   const staff = await requireStaff("clients");
+  const { tr, te, fd, fdt } = await getStaffI18n();
   const d = await asStaff(staff.id, async (tx) => {
     const [c] = await tx.select().from(clients).where(eq(clients.id, id));
     if (!c) return null;
@@ -38,38 +40,39 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const owed = d.inst.filter((i) => i.status !== "void").reduce((s, i) => s + i.amountCents - i.paidCents, 0);
   return (
     <>
-      <PageHeader title={c.fullName} subtitle={`Desde ${fmtDate(c.createdAt)}${c.source ? ` · origen: ${c.source}` : ""}`} actions={<Link className="btn" href="/clients">← Clientes</Link>} />
+      <PageHeader title={c.fullName} subtitle={`Desde ${fd(c.createdAt)}${c.source ? ` · origen: ${c.source}` : ""}`} actions={<Link className="btn" href="/clients"><T>← Clientes</T></Link>} />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
         <div className="space-y-4">
           <Card title="Datos">
             <form action={saveClient} className="grid gap-2">
               <input type="hidden" name="id" value={c.id} />
-              <label><span className="label">Nombre</span><input name="fullName" defaultValue={c.fullName} className="input" /></label>
+              <label><span className="label"><T>Nombre</T></span><input name="fullName" defaultValue={c.fullName} className="input" /></label>
               <label><span className="label">WhatsApp</span><input name="phone" defaultValue={c.phoneE164 ?? ""} className="input" /></label>
               <label><span className="label">Instagram</span><input name="instagram" defaultValue={c.instagramHandle ? `@${c.instagramHandle}` : ""} className="input" /></label>
-              <label><span className="label">Correo</span><input name="email" type="email" defaultValue={c.email ?? ""} className="input" /></label>
-              <label><span className="label">Etiquetas (separadas por coma)</span><input name="tags" defaultValue={c.tags.join(", ")} className="input" /></label>
-              <label><span className="label">Notas (alergias, tipo de piel, preferencias)</span><textarea name="notes" rows={4} defaultValue={c.notes ?? ""} className="input" /></label>
-              <SubmitButton className="btn-primary">Guardar</SubmitButton>
+              <label><span className="label"><T>Correo</T></span><input name="email" type="email" defaultValue={c.email ?? ""} className="input" /></label>
+              <label><span className="label"><T>Etiquetas (separadas por coma)</T></span><input name="tags" defaultValue={c.tags.join(", ")} className="input" /></label>
+              <label><span className="label"><T>Idioma para correos y cotizaciones</T></span><select name="language" defaultValue={c.language} className="input"><Opt value="es">Español</Opt><Opt value="en">Inglés</Opt></select></label>
+              <label><span className="label"><T>Notas (alergias, tipo de piel, preferencias)</T></span><textarea name="notes" rows={4} defaultValue={c.notes ?? ""} className="input" /></label>
+              <SubmitButton className="btn-primary"><T>Guardar</T></SubmitButton>
             </form>
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               {c.phoneE164 && <a className="btn btn-sm" href={waLink(c.phoneE164)} target="_blank">WhatsApp</a>}
               {c.instagramHandle && <a className="btn btn-sm" href={igLink(c.instagramHandle)} target="_blank">Instagram</a>}
-              {can(staff.role, "calendar.edit") && <Link className="btn btn-sm" href={`/calendar/new?client=${c.id}`}>Nueva cita</Link>}
+              {can(staff.role, "calendar.edit") && <Link className="btn btn-sm" href={`/calendar/new?client=${c.id}`}><T>Nueva cita</T></Link>}
             </div>
           </Card>
           <Card title="Unir duplicado">
-            <p className="mb-2 text-xs text-muted">Si la misma persona tiene dos fichas (p. ej. una de Instagram y otra de WhatsApp), búscala y únela a esta. Todo su historial pasa aquí.</p>
-            <form className="flex gap-2"><input name="dup" defaultValue={sp.dup} placeholder="Nombre, teléfono o @" className="input" /><button className="btn">Buscar</button></form>
+            <p className="mb-2 text-xs text-muted"><T>Si la misma persona tiene dos fichas (p. ej. una de Instagram y otra de WhatsApp), búscala y únela a esta. Todo su historial pasa aquí.</T></p>
+            <form className="flex gap-2"><input name="dup" defaultValue={sp.dup} placeholder={tr("Nombre, teléfono o @")} className="input" /><button className="btn"><T>Buscar</T></button></form>
             <ul className="mt-2 divide-y divide-line">
               {d.dupCandidates.map((x) => (
                 <li key={x.id} className="flex items-center justify-between py-2 text-sm">
                   <span>{x.fullName} <span className="text-muted">{x.phoneE164 ?? ""} {x.instagramHandle ? `@${x.instagramHandle}` : ""}</span></span>
-                  <form action={mergeClient}><input type="hidden" name="into" value={c.id} /><input type="hidden" name="from" value={x.id} /><SubmitButton className="btn-sm" confirm={`¿Unir a ${x.fullName} en esta ficha? No se puede deshacer.`}>Unir aquí</SubmitButton></form>
+                  <form action={mergeClient}><input type="hidden" name="into" value={c.id} /><input type="hidden" name="from" value={x.id} /><SubmitButton className="btn-sm" confirm={tr("¿Unir a {name} en esta ficha? No se puede deshacer.", { name: x.fullName })}><T>Unir aquí</T></SubmitButton></form>
                 </li>
               ))}
-              {sp.dup && !d.dupCandidates.length && <li className="py-2 text-sm text-muted">Sin coincidencias.</li>}
+              {sp.dup && !d.dupCandidates.length && <li className="py-2 text-sm text-muted"><T>Sin coincidencias.</T></li>}
             </ul>
           </Card>
         </div>
@@ -79,8 +82,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               <ul className="divide-y divide-line">
                 {d.inquiries.map((i) => (
                   <li key={i.id} className="flex items-center justify-between py-2 text-sm">
-                    <Link className="link" href={`/brides/${i.id}`}>{fmtDate(i.weddingDate)} · {t("option", i.option)}</Link>
-                    <Badge tone="accent">{t("stage", i.stage)}</Badge>
+                    <Link className="link" href={`/brides/${i.id}`}>{fd(i.weddingDate)} · {te("option", i.option)}</Link>
+                    <Badge tone="accent">{te("stage", i.stage)}</Badge>
                   </li>
                 ))}
               </ul>
@@ -91,25 +94,25 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               <table className="table"><tbody>
                 {d.appts.map(({ a, s, artist }) => (
                   <tr key={a.id}>
-                    <td><Link className="link" href={`/calendar/${a.id}`}>{fmtDateTime(a.startsAt)}</Link></td>
-                    <td>{a.bridalBookingId ? "Boda" : s ?? "—"}</td><td>{artist}</td>
-                    <td><Badge tone={a.status === "cancelled" || a.status === "no_show" ? "bad" : a.status === "held" ? "warn" : "ok"}>{t("appointmentStatus", a.status)}</Badge></td>
+                    <td><Link className="link" href={`/calendar/${a.id}`}>{fdt(a.startsAt)}</Link></td>
+                    <td>{a.bridalBookingId ? <T>Boda</T> : s ?? "—"}</td><td>{artist}</td>
+                    <td><Badge tone={a.status === "cancelled" || a.status === "no_show" ? "bad" : a.status === "held" ? "warn" : "ok"}>{te("appointmentStatus", a.status)}</Badge></td>
                     <td className="max-w-xs truncate text-muted">{a.notes}</td>
                   </tr>
                 ))}
               </tbody></table>
-            ) : <Empty>Sin citas.</Empty>}
+            ) : <Empty><T>Sin citas.</T></Empty>}
           </Card>
           {can(staff.role, "payments.view") && (
             <Card title={`Pagos · recibido ${money(paid)} · pendiente ${money(owed)}`}>
               {d.pays.length ? (
                 <table className="table"><tbody>
                   {d.pays.map((p) => (
-                    <tr key={p.id}><td>{fmtDate(p.receivedAt)}</td><td>{money(p.amountCents, p.currency)}</td><td>{t("method", p.method)}</td><td className="text-muted">{p.reference}</td>
-                      <td>{p.receiptFile && <a className="link" href={`/api/receipts/${p.receiptFile}`} target="_blank">comprobante</a>}</td></tr>
+                    <tr key={p.id}><td>{fd(p.receivedAt)}</td><td>{money(p.amountCents, p.currency)}</td><td>{te("method", p.method)}</td><td className="text-muted">{p.reference}</td>
+                      <td>{p.receiptFile && <a className="link" href={`/api/receipts/${p.receiptFile}`} target="_blank"><T>comprobante</T></a>}</td></tr>
                   ))}
                 </tbody></table>
-              ) : <Empty>Sin pagos.</Empty>}
+              ) : <Empty><T>Sin pagos.</T></Empty>}
             </Card>
           )}
           {can(staff.role, "inbox") && (
@@ -119,11 +122,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   {d.convs.map((v) => (
                     <li key={v.id} className="flex items-center justify-between py-2 text-sm">
                       <Link className="link" href={`/inbox/${v.id}`}>{v.channel === "whatsapp" ? "WhatsApp" : "Instagram"} · {v.lastMessagePreview}</Link>
-                      <span className="text-muted">{v.lastInboundAt ? fmtDateTime(v.lastInboundAt) : ""}</span>
+                      <span className="text-muted">{v.lastInboundAt ? fdt(v.lastInboundAt) : ""}</span>
                     </li>
                   ))}
                 </ul>
-              ) : <Empty>Sin conversaciones.</Empty>}
+              ) : <Empty><T>Sin conversaciones.</T></Empty>}
             </Card>
           )}
         </div>

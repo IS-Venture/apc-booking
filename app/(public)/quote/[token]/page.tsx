@@ -5,12 +5,17 @@ import { db } from "@/lib/db";
 import { paymentInstallments, quotes } from "@/db/schema";
 import { loadQuote } from "@/lib/bridal/quotes";
 import { getSettings } from "@/lib/settings";
-import { fmtDate } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { fmtFor } from "@/lib/format";
+import { t, withLang } from "@/lib/i18n";
+import { getMessages } from "@/lib/locale";
+import { fmt } from "@/messages/public";
 import { todayLocal } from "@/lib/time";
 import { QuoteView } from "./view";
 
-export const metadata: Metadata = { title: "Tu cotización", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { m } = await getMessages();
+  return { title: m.meta.quote, robots: { index: false, follow: false } };
+}
 
 export default async function PublicQuote({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -24,6 +29,8 @@ export default async function PublicQuote({ params }: { params: Promise<{ token:
     if (latest && latest.token !== token) redirect(`/quote/${latest.token}`);
   }
   const s = await getSettings(db);
+  // page texts follow the visitor's language; the lines, notes and terms are written in the quote's language
+  const { locale, m } = await getMessages();
   const { q, inq, lines } = d;
   const expired = q.status === "expired" || (q.status === "sent" && !!q.validUntil && q.validUntil < todayLocal());
   const [dep] = q.status === "accepted" ? await db.select().from(paymentInstallments).where(and(eq(paymentInstallments.ownerId, q.id), eq(paymentInstallments.kind, "deposit"))) : [];
@@ -31,19 +38,19 @@ export default async function PublicQuote({ params }: { params: Promise<{ token:
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <p className="text-sm uppercase tracking-widest text-muted">Cotización</p>
+        <p className="text-sm uppercase tracking-widest text-muted">{m.quote.heading}</p>
         <h1 className="text-4xl">{d.client?.fullName}</h1>
-        <p className="mt-1 text-muted">{fmtDate(inq.weddingDate, "EEEE d 'de' MMMM yyyy")} · {t("option", inq.option)}{d.dest ? ` · ${d.dest.name}` : inq.destinationOther ? ` · ${inq.destinationOther}` : ""}</p>
+        <p className="mt-1 text-muted">{fmtFor(inq.weddingDate, "long", locale)} · {t("option", inq.option, locale)}{d.dest ? ` · ${d.dest.name}` : inq.destinationOther ? ` · ${inq.destinationOther}` : ""}</p>
       </div>
-      <QuoteView
+      <QuoteView locale={locale} t={m.quote}
         token={token} currency={q.currency} status={expired ? "expired" : q.status} notes={q.notesEs} terms={q.termsEs}
-        validUntil={q.validUntil ? fmtDate(q.validUntil, "d 'de' MMMM yyyy") : null}
+        validUntil={q.validUntil ? fmtFor(q.validUntil, "short", locale) : null}
         lines={lines.map((l) => ({ id: l.id, kind: l.kind, label: l.labelEs, qty: l.qty, unitCents: l.unitCents, optional: l.optional, selected: l.selected }))}
         deposit={{ type: rule.type, value: rule.value }} balanceMonths={s["payments.balance_months_before"]}
-        payUrl={dep && dep.status !== "paid" ? `/pay/${dep.publicToken}` : null} depositPaid={dep?.status === "paid"}
+        payUrl={dep && dep.status !== "paid" ? withLang(`/pay/${dep.publicToken}`, locale) : null} depositPaid={dep?.status === "paid"}
       />
-      <p className="text-center text-xs text-muted">Versión {q.version} · {s["studio.legal_name"] || s["studio.name"]}</p>
-      <div className="text-center"><a className="link text-sm" href={`/quote/${token}/pdf`} target="_blank">Descargar PDF</a></div>
+      <p className="text-center text-xs text-muted">{fmt(m.quote.version, { n: q.version })} · {s["studio.legal_name"] || s["studio.name"]}</p>
+      <div className="text-center"><a className="link text-sm" href={`/quote/${token}/pdf?lang=${locale}`} target="_blank">{m.quote.pdf}</a></div>
     </div>
   );
 }

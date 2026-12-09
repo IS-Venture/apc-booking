@@ -3,14 +3,16 @@ import { and, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { Executor } from "../db";
 import { appointments, artists, bridalBookings, bridalInquiries, clients, paymentInstallments, quotes, services } from "@/db/schema";
 import { releaseExpiredHolds } from "../calendar";
-import { recomputeInstallment, payUrl } from "../payments/service";
+import { recomputeInstallment, payUrl, manageUrl } from "../payments/service";
+import { installmentLabel } from "../payments/labels";
+import { asLocale, pick } from "../i18n";
+import { messages } from "@/messages/public";
 import { dueReminders } from "../payments/schedule";
 import { getSettings } from "../settings";
 import { sendTemplateEmail, alertStaff } from "../notifications/email";
 import { addTask } from "../tasks";
 import { diffDays, todayLocal } from "../time";
-import { fmtDate, fmtDateTime, money } from "../format";
-import { appUrl } from "../actions-shared";
+import { fmtDate, fmtFor, money } from "../format";
 
 export async function jobHolds(ex: Executor) {
   const released = await releaseExpiredHolds(ex);
@@ -36,10 +38,11 @@ export async function jobPayments(ex: Executor, today = todayLocal()) {
     const due = dueReminders({ dueDate: i.dueDate, today, offsets: s["payments.reminder_offsets"], sent: i.remindersSent });
     if (!due.length || !i.clientId) continue;
     const [c] = await ex.select().from(clients).where(eq(clients.id, i.clientId));
+    const lang = asLocale(c?.language);
     const res = await sendTemplateEmail("balance_reminder", c?.email, {
-      name: c?.fullName?.split(" ")[0], label: i.labelEs ?? "pago", amount: money(i.amountCents - i.paidCents, i.currency), due_date: fmtDate(i.dueDate, "d 'de' MMMM"),
-      remaining: money(i.amountCents - i.paidCents, i.currency), pay_url: payUrl(i.publicToken),
-    });
+      name: c?.fullName?.split(" ")[0], label: installmentLabel(i, lang), amount: money(i.amountCents - i.paidCents, i.currency), due_date: fmtFor(i.dueDate, "dayMonth", lang),
+      remaining: money(i.amountCents - i.paidCents, i.currency), pay_url: payUrl(i.publicToken, lang),
+    }, lang);
     await ex.update(paymentInstallments).set({ remindersSent: [...i.remindersSent, ...due.map(String)] }).where(eq(paymentInstallments.id, i.id));
     if (!res.ok) await addTask(ex, { kind: "reminder_manual", title: `Recordar pago por WhatsApp a ${c?.fullName ?? "clienta"} (${i.labelEs}, vence ${fmtDate(i.dueDate)})`, link: "/payments", ownerType: "installment", ownerId: i.id, dedupeKey: `remind:${i.id}:${due.join(",")}` });
     reminders++;
@@ -75,11 +78,12 @@ export async function jobQuotes(ex: Executor, today = todayLocal()) {
 export async function jobAppointmentReminders(ex: Executor, now = new Date()) {
   const s = await getSettings(ex);
   const until = new Date(+now + s["booking.reminder_hours_before"] * 3_600_000);
-  const rows = await ex.select({ a: appointments, c: clients, s: services.nameEs, artist: artists.name }).from(appointments)
+  const rows = await ex.select({ a: appointments, c: clients, s: services.nameEs, sEn: services.nameEn, artist: artists.name }).from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
     .where(and(eq(appointments.status, "confirmed"), isNull(appointments.reminderSentAt), isNull(appointments.bridalBookingId), gte(appointments.startsAt, now), lte(appointments.startsAt, until)));
-  for (const { a, c, s: svc, artist } of rows) {
-    await sendTemplateEmail("appointment_reminder", c.email, { name: c.fullName.split(" ")[0], service: svc ?? "cita", artist, date: fmtDate(a.startsAt, "EEEE d 'de' MMMM"), time: fmtDateTime(a.startsAt, "HH:mm"), manage_url: appUrl(`/manage/${a.manageToken}`) });
+  for (const { a, c, s: svc, sEn, artist } of rows) {
+    const lang = asLocale(c.language);
+    await sendTemplateEmail("appointment_reminder", c.email, { name: c.fullName.split(" ")[0], service: pick(lang, svc, sEn) ?? messages(lang).pay.appointment, artist, date: fmtFor(a.startsAt, "dayMonth", lang), time: fmtFor(a.startsAt, "time", lang), manage_url: manageUrl(a.manageToken, lang) }, lang);
     await ex.update(appointments).set({ reminderSentAt: now }).where(eq(appointments.id, a.id));
   }
   return { reminders: rows.length };

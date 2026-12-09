@@ -4,26 +4,30 @@ import { db } from "@/lib/db";
 import { bookOnline, BookingError } from "@/lib/booking";
 import { isOverlapViolation } from "@/lib/db";
 import { normalizePhone } from "@/lib/clients/normalize";
+import { asLocale, withLang } from "@/lib/i18n";
+import { messages } from "@/messages/public";
 
 export async function bookAction(_prev: { error?: string }, fd: FormData): Promise<{ error?: string }> {
   const g = (k: string) => String(fd.get(k) ?? "").trim();
+  const language = asLocale(g("lang"));
+  const m = messages(language).errors;
   if (g("website")) redirect("/reservar");
-  if (!g("fullName")) return { error: "Escribe tu nombre." };
-  if (!normalizePhone(g("phone"))) return { error: "Escribe un WhatsApp válido." };
-  if (!g("email").includes("@")) return { error: "Escribe tu correo para enviarte la confirmación." };
-  if (g("policy") !== "on") return { error: "Acepta la política de cancelación para continuar." };
+  if (!g("fullName")) return { error: m.name };
+  if (!normalizePhone(g("phone"))) return { error: m.phone };
+  if (!g("email").includes("@")) return { error: m.emailBooking };
+  if (g("policy") !== "on") return { error: m.policy };
   let dest = "";
   try {
     const r = await db.transaction((tx) => bookOnline(tx, {
       serviceId: g("serviceId"), date: g("date"), time: g("time"), artistId: g("artistId") || null,
-      fullName: g("fullName"), phone: g("phone"), email: g("email"), instagram: g("instagram"), notes: g("notes"),
+      fullName: g("fullName"), phone: g("phone"), email: g("email"), instagram: g("instagram"), notes: g("notes"), language,
     }));
-    dest = r.payToken ? `/pay/${r.payToken}` : `/manage/${r.manageToken}?new=1`;
+    dest = withLang(r.payToken ? `/pay/${r.payToken}` : `/manage/${r.manageToken}?new=1`, language);
   } catch (e) {
-    if (e instanceof BookingError) return { error: e.message };
-    if (isOverlapViolation(e)) return { error: "Alguien acaba de tomar ese horario. Elige otro, por favor." };
+    if (e instanceof BookingError) return { error: e.text(language) };
+    if (isOverlapViolation(e)) return { error: m.slotTakenNow };
     console.error("booking failed", (e as Error).message);
-    return { error: "No pudimos completar la reserva. Intenta de nuevo." };
+    return { error: m.bookingFailed };
   }
   redirect(dest);
 }

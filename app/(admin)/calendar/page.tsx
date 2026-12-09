@@ -5,15 +5,19 @@ import { asStaff } from "@/lib/db";
 import { loadCalendar } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
 import { addDays, timeToMinutes, todayLocal, weekdayOf, zonedDateTime, TZ } from "@/lib/time";
-import { fmtDate } from "@/lib/format";
+
 import { PageHeader, Flash } from "@/components/ui";
 import { CalendarBoard, type CalAppt } from "./board";
-import { t } from "@/lib/i18n";
+import { T, Opt } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
 
-export const metadata = { title: "Calendario" };
+export async function generateMetadata() {
+  return { title: (await getStaffI18n()).tr("Calendario") };
+}
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff();
+  const { tr, te, fd } = await getStaffI18n();
   if (!can(staff.role, "calendar.view") && !can(staff.role, "calendar.own")) return null;
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date : todayLocal();
@@ -34,11 +38,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     .filter((x) => !sp.bridal || x.a.bridalBookingId)
     .map((x) => ({
       id: x.a.id, artistId: x.a.artistId, start: x.a.startsAt.toISOString(), end: x.a.endsAt.toISOString(),
-      title: x.clientName ?? (x.a.bridalBookingId ? "Boda" : "Sin cliente"),
-      subtitle: [x.serviceName ?? (x.a.bridalBookingId ? "Novia" : "Bloque"), t("appointmentStatus", x.a.status)].join(" · "),
+      title: x.clientName ?? tr(x.a.bridalBookingId ? "Boda" : "Sin cliente"),
+      subtitle: [x.serviceName ?? tr(x.a.bridalBookingId ? "Novia" : "Bloque"), te("appointmentStatus", x.a.status)].join(" · "),
       status: x.a.status, payment: x.payment, bridal: !!x.a.bridalBookingId,
     }));
-  const blocks = data.off.map((o) => ({ artistId: o.artistId, start: o.startsAt.toISOString(), end: o.endsAt.toISOString(), label: o.reason || { time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" }[o.kind] || o.kind }));
+  const blocks = data.off.map((o) => ({ artistId: o.artistId, start: o.startsAt.toISOString(), end: o.endsAt.toISOString(), label: o.reason || tr({ time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" }[o.kind] || o.kind) }));
   const hours = data.hours.map((h) => ({ artistId: h.artistId, weekday: h.weekday, start: h.startTime, end: h.endTime }));
 
   const nav = (d: string, v = view) => `/calendar?${new URLSearchParams({ ...sp, date: d, view: v })}`;
@@ -48,39 +52,39 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader
         title="Calendario"
-        subtitle={view === "day" ? fmtDate(date, "EEEE d 'de' MMMM yyyy") : `Semana del ${fmtDate(days[0], "d MMM")} al ${fmtDate(days[6], "d MMM yyyy")}`}
+        subtitle={view === "day" ? fd(date, "EEEE d 'de' MMMM yyyy") : tr("Semana del {from} al {to}", { from: fd(days[0], "d MMM"), to: fd(days[6], "d MMM yyyy") })}
         actions={
           <>
-            {canEdit && <Link href={`/calendar/new?date=${date}`} className="btn btn-primary">Nueva cita</Link>}
-            {canEdit && <Link href="/calendar/bulk" className="btn">Captura rápida (agendas)</Link>}
-            {staff.artistId && <Link href="/calendar/time-off" className="btn">Bloquear mi tiempo</Link>}
+            {canEdit && <Link href={`/calendar/new?date=${date}`} className="btn btn-primary"><T>Nueva cita</T></Link>}
+            {canEdit && <Link href="/calendar/bulk" className="btn"><T>Captura rápida (agendas)</T></Link>}
+            {staff.artistId && <Link href="/calendar/time-off" className="btn"><T>Bloquear mi tiempo</T></Link>}
           </>
         }
       />
       <Flash sp={sp} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Link className="btn" href={nav(addDays(date, -step))} aria-label="Anterior">←</Link>
-        <Link className="btn" href={nav(todayLocal())}>Hoy</Link>
-        <Link className="btn" href={nav(addDays(date, step))} aria-label="Siguiente">→</Link>
+        <Link className="btn" href={nav(addDays(date, -step))} aria-label={tr("Anterior")}>←</Link>
+        <Link className="btn" href={nav(todayLocal())}><T>Hoy</T></Link>
+        <Link className="btn" href={nav(addDays(date, step))} aria-label={tr("Siguiente")}>→</Link>
         <div className="ml-2 inline-flex overflow-hidden rounded-md border border-line">
-          <Link href={nav(date, "day")} className={`px-3 py-1.5 text-sm ${view === "day" ? "bg-ink text-white" : "bg-white"}`}>Día</Link>
-          <Link href={nav(date, "week")} className={`px-3 py-1.5 text-sm ${view === "week" ? "bg-ink text-white" : "bg-white"}`}>Semana</Link>
+          <Link href={nav(date, "day")} className={`px-3 py-1.5 text-sm ${view === "day" ? "bg-ink text-white" : "bg-white"}`}><T>Día</T></Link>
+          <Link href={nav(date, "week")} className={`px-3 py-1.5 text-sm ${view === "week" ? "bg-ink text-white" : "bg-white"}`}><T>Semana</T></Link>
         </div>
         <form className="ml-auto flex flex-wrap items-center gap-2">
           <input type="hidden" name="view" value={view} />
           <input type="date" name="date" defaultValue={date} className="input w-auto" />
           {!onlyOwn && (
             <select name="artist" defaultValue={sp.artist ?? ""} className="input w-auto">
-              <option value="">Todas las artistas</option>
+              <Opt value="">Todas las artistas</Opt>
               {data.artists.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           )}
           <select name="category" defaultValue={sp.category ?? ""} className="input w-auto">
-            <option value="">Todos los servicios</option>
-            <option value="social">Social</option><option value="hair">Peinado</option><option value="brows">Cejas</option><option value="bridal">Novias</option>
+            <Opt value="">Todos los servicios</Opt>
+            <Opt value="social">Social</Opt><Opt value="hair">Peinado</Opt><Opt value="brows">Cejas</Opt><Opt value="bridal">Novias</Opt>
           </select>
-          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="bridal" value="1" defaultChecked={!!sp.bridal} className="accent-ink" /> Sólo bodas</label>
-          <button className="btn">Filtrar</button>
+          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="bridal" value="1" defaultChecked={!!sp.bridal} className="accent-ink" /> <T>Sólo bodas</T></label>
+          <button className="btn"><T>Filtrar</T></button>
         </form>
       </div>
       <CalendarBoard

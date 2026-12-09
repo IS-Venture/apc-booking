@@ -9,6 +9,8 @@ import { PageHeader, Flash, Card, Badge } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { saveEntity, deleteEntity } from "../../actions";
 import { money, centsToInput } from "@/lib/format";
+import { T } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
 
 type Row = Record<string, unknown> & { id: string };
 
@@ -19,7 +21,9 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
   const key = entity as EntityKey;
   const def = ENTITIES[key];
   const staff = await requireStaff(def.perm);
-  const fields = def.fields as FieldDef[];
+  const { tr } = await getStaffI18n();
+  // labels, help and option names are written in Spanish in lib/admin/entities.ts
+  const fields = (def.fields as FieldDef[]).map((f) => ({ ...f, label: tr(f.label), help: f.help && tr(f.help), options: f.options?.map((o) => ({ ...o, label: tr(o.label) })) }));
 
   const { rows, refs } = await asStaff(staff.id, async (tx) => {
     const t = def.table as unknown as PgTable & Record<string, never>;
@@ -38,7 +42,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
   const ret = `/settings/e/${key}`;
   return (
     <>
-      <PageHeader title={def.title} subtitle={"description" in def ? def.description : undefined} actions={<Link href="/settings" className="btn">← Ajustes</Link>} />
+      <PageHeader title={def.title} subtitle={"description" in def ? def.description : undefined /* PageHeader translates both */} actions={<Link href="/settings" className="btn"><T>← Ajustes</T></Link>} />
       <Flash sp={sp} />
       <Card title="Agregar" className="mb-4">
         <EntityForm entity={key} fields={fields} refs={refs} ret={ret} />
@@ -54,27 +58,27 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
                 {listFields.map((f) => <td key={f.key}>{display(f, r[f.key], refs)}</td>)}
                 <td className="text-right">
                   <details className="group">
-                    <summary className="btn btn-sm cursor-pointer list-none">Editar</summary>
+                    <summary className="btn btn-sm cursor-pointer list-none"><T>Editar</T></summary>
                     <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-ink/30 p-6 group-open:flex">
                       <div className="card w-full max-w-2xl p-5 text-left">
                         <div className="mb-3 flex items-center justify-between">
-                          <h3 className="text-xl">Editar</h3>
+                          <h3 className="text-xl"><T>Editar</T></h3>
                           <form action={deleteEntity}>
                             <input type="hidden" name="_entity" value={key} />
                             <input type="hidden" name="_id" value={r.id} />
                             <input type="hidden" name="_return" value={ret} />
-                            <SubmitButton className="btn-danger btn-sm" confirm="¿Borrar este registro?">Borrar</SubmitButton>
+                            <SubmitButton className="btn-danger btn-sm" confirm="¿Borrar este registro?"><T>Borrar</T></SubmitButton>
                           </form>
                         </div>
                         <EntityForm entity={key} fields={fields} refs={refs} ret={ret} row={r} />
-                        <a href={ret} className="link mt-3 inline-block text-xs">Cerrar</a>
+                        <a href={ret} className="link mt-3 inline-block text-xs"><T>Cerrar</T></a>
                       </div>
                     </div>
                   </details>
                 </td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={listFields.length + 1} className="text-center text-muted">Sin registros todavía.</td></tr>}
+            {!rows.length && <tr><td colSpan={listFields.length + 1} className="text-center text-muted"><T>Sin registros todavía.</T></td></tr>}
           </tbody>
         </table>
       </div>
@@ -85,7 +89,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
 function display(f: FieldDef, v: unknown, refs: Record<string, { id: string; label: string }[]>) {
   if (v === null || v === undefined || v === "") return <span className="text-muted">—</span>;
   switch (f.type) {
-    case "bool": return v ? <Badge tone="ok">Sí</Badge> : <Badge>No</Badge>;
+    case "bool": return v ? <Badge tone="ok"><T>Sí</T></Badge> : <Badge><T>No</T></Badge>;
     case "money": return money(v as number);
     case "color": return <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-full" style={{ background: String(v) }} />{String(v)}</span>;
     case "select": return f.options?.find((o) => o.value === v)?.label ?? String(v);
@@ -116,7 +120,7 @@ function EntityForm({ entity, fields, refs, ret, row }: { entity: string; fields
         );
       })}
       <div className="sm:col-span-2 lg:col-span-3">
-        <SubmitButton className="btn-primary">{row ? "Guardar cambios" : "Agregar"}</SubmitButton>
+        <SubmitButton className="btn-primary">{row ? <T>Guardar cambios</T> : <T>Agregar</T>}</SubmitButton>
       </div>
     </form>
   );

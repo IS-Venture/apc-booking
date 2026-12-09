@@ -6,6 +6,7 @@ import { artists, services } from "@/db/schema";
 import { PageHeader } from "@/components/ui";
 import { BulkGrid } from "./grid";
 import { todayLocal } from "@/lib/time";
+import { T } from "@/components/staff-lang";
 
 export default async function BulkPage() {
   const staff = await requireStaff("calendar.edit");
@@ -15,7 +16,7 @@ export default async function BulkPage() {
   }));
   return (
     <>
-      <PageHeader title="Captura rápida de agendas" subtitle="Para pasar las agendas de papel. Escribe fila por fila o pega desde Excel/Sheets (columnas: fecha, hora, artista, servicio, duración, clienta, teléfono, notas)." actions={<Link href="/calendar" className="btn">← Calendario</Link>} />
+      <PageHeader title="Captura rápida de agendas" subtitle="Para pasar las agendas de papel. Escribe fila por fila o pega desde Excel/Sheets (columnas: fecha, hora, artista, servicio, duración, clienta, teléfono, notas)." actions={<Link href="/calendar" className="btn"><T>← Calendario</T></Link>} />
       <BulkGrid artists={a} services={s} today={todayLocal()} />
     </>
   );

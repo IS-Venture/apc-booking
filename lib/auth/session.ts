@@ -18,7 +18,7 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export type Staff = { id: string; name: string; email: string; role: Role; artistId: string | null };
+export type Staff = { id: string; name: string; email: string; role: Role; artistId: string | null; language: "es" | "en" };
 
 export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -64,7 +64,7 @@ export async function loginByEmail(email: string): Promise<Staff | null> {
 }
 
 function toStaff(u: typeof staffUsers.$inferSelect): Staff {
-  return { id: u.id, name: u.name, email: u.email, role: u.role, artistId: u.artistId };
+  return { id: u.id, name: u.name, email: u.email, role: u.role, artistId: u.artistId, language: u.language === "en" ? "en" : "es" };
 }
 
 export async function getStaff(): Promise<Staff | null> {

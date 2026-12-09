@@ -1,7 +1,9 @@
 import "server-only";
 import { Document, Page, Text, View, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { lineCounts, quoteTotals } from "../pricing/quote";
-import { fmtDate, money } from "../format";
+import { fmtFor, money } from "../format";
+import { messages, fmt } from "@/messages/public";
+import type { Locale } from "../i18n";
 
 import type { LineKind } from "@/db/schema";
 type Line = { kind: LineKind; labelEs: string; qty: number; unitCents: number; optional: boolean; selected: boolean };
@@ -9,6 +11,7 @@ export type QuotePdfData = {
   studio: string; legal: string; address: string; whatsapp: string; primary: string;
   client: string; weddingDate: string; option: string; destination: string | null; version: number; currency: string;
   validUntil: string | null; notes: string | null; terms: string | null; lines: Line[]; statusLabel: string;
+  locale: Locale;
 };
 
 const s = StyleSheet.create({
@@ -26,24 +29,25 @@ function QuoteDoc({ d }: { d: QuotePdfData }) {
   const t = quoteTotals(d.lines);
   const required = d.lines.filter((l) => !l.optional);
   const optional = d.lines.filter((l) => l.optional);
+  const m = messages(d.locale).pdf;
   const amount = (l: Line) => `${l.kind === "discount" ? "−" : ""}${money(Math.abs(l.qty * l.unitCents), d.currency)}`;
   return (
-    <Document title={`Cotización ${d.client}`} author={d.studio}>
+    <Document title={fmt(m.docTitle, { client: d.client })} author={d.studio} language={d.locale}>
       <Page size="LETTER" style={s.page}>
         <Text style={[s.brand, { color: d.primary }]}>{d.studio}</Text>
         <Text style={s.muted}>{d.address} · WhatsApp {d.whatsapp}</Text>
-        <Text style={s.h1}>Cotización para {d.client}</Text>
-        <Text>{fmtDate(d.weddingDate, "EEEE d 'de' MMMM yyyy")} · {d.option}{d.destination ? ` · ${d.destination}` : ""}</Text>
-        <Text style={s.muted}>Versión {d.version} · {d.statusLabel}{d.validUntil ? ` · vigente hasta ${fmtDate(d.validUntil)}` : ""}</Text>
+        <Text style={s.h1}>{fmt(m.for, { client: d.client })}</Text>
+        <Text>{fmtFor(d.weddingDate, "long", d.locale)} · {d.option}{d.destination ? ` · ${d.destination}` : ""}</Text>
+        <Text style={s.muted}>{fmt(m.version, { n: d.version })} · {d.statusLabel}{d.validUntil ? ` · ${fmt(m.validUntil, { date: fmtFor(d.validUntil, "short", d.locale) })}` : ""}</Text>
         <View style={{ marginTop: 16 }}>
           {required.map((l, i) => (
             <View key={i} style={s.row}><Text>{l.labelEs}{l.qty > 1 ? ` × ${l.qty}` : ""}</Text><Text>{amount(l)}</Text></View>
           ))}
-          {optional.length > 0 && <Text style={s.section}>Opcionales</Text>}
+          {optional.length > 0 && <Text style={s.section}>{m.optional}</Text>}
           {optional.map((l, i) => (
             <View key={`o${i}`} style={s.row}><Text>{lineCounts(l) ? "✓ " : "○ "}{l.labelEs}{l.qty > 1 ? ` × ${l.qty}` : ""}</Text><Text style={lineCounts(l) ? {} : s.muted}>{amount(l)}</Text></View>
           ))}
-          <View style={s.total}><Text>Total</Text><Text>{money(t.totalCents, d.currency)}</Text></View>
+          <View style={s.total}><Text>{m.total}</Text><Text>{money(t.totalCents, d.currency)}</Text></View>
         </View>
         {d.notes ? <Text style={{ marginTop: 8, lineHeight: 1.4 }}>{d.notes}</Text> : null}
         {d.terms ? <Text style={s.small}>{d.terms}</Text> : null}

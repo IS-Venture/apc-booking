@@ -5,11 +5,16 @@ import { appointments, artists, bridalBookings, bridalInquiries, clients, paymen
 import { installmentStatus, serviceDeposit, type PlannedInstallment } from "./schedule";
 import { todayLocal } from "../time";
 import { appUrl } from "../actions-shared";
-import { money, fmtDate, fmtDateTime } from "../format";
+import { money, fmtFor } from "../format";
 import { sendTemplateEmail, alertStaff } from "../notifications/email";
 import { getSettings } from "../settings";
+import { asLocale, pick, withLang, type Locale } from "../i18n";
+import { installmentLabel } from "./labels";
+import { messages, fmt } from "@/messages/public";
 
-export const payUrl = (token: string) => appUrl(`/pay/${token}`);
+export const payUrl = (token: string, locale: Locale = "es") => withLang(appUrl(`/pay/${token}`), locale);
+export const manageUrl = (token: string, locale: Locale = "es") => withLang(appUrl(`/manage/${token}`), locale);
+export const bookingUrl = (locale: Locale = "es") => withLang(appUrl("/reservar"), locale);
 
 export async function createInstallments(ex: Executor, owner: { type: "bridal_booking" | "appointment" | "quote"; id: string; clientId: string | null; currency?: string }, planned: PlannedInstallment[]) {
   if (!planned.length) return [];
@@ -29,9 +34,10 @@ export async function sendPaymentLink(ex: Executor, installmentId: string) {
   const [i] = await ex.select().from(paymentInstallments).where(eq(paymentInstallments.id, installmentId));
   if (!i?.clientId) return;
   const [c] = await ex.select().from(clients).where(eq(clients.id, i.clientId));
+  const lang = asLocale(c?.language);
   await sendTemplateEmail("payment_link", c?.email, {
-    name: c?.fullName, label: i.labelEs ?? "pago", amount: money(i.amountCents - i.paidCents, i.currency), pay_url: payUrl(i.publicToken), due_date: fmtDate(i.dueDate),
-  });
+    name: c?.fullName, label: installmentLabel(i, lang), amount: money(i.amountCents - i.paidCents, i.currency), pay_url: payUrl(i.publicToken, lang), due_date: fmtFor(i.dueDate, "short", lang),
+  }, lang);
 }
 
 /** Deposit installment for a social appointment, from the service's deposit rule (or a given amount). */
@@ -103,13 +109,15 @@ async function afterInstallmentChange(ex: Executor, installmentId: string, lastA
   if (!r) return;
   const { before, after } = r;
   const [c] = after.clientId ? await ex.select().from(clients).where(eq(clients.id, after.clientId)) : [];
-  let extra = after.status === "paid" ? "" : `Saldo pendiente de este pago: ${money(after.amountCents - after.paidCents, after.currency)}.`;
+  const lang = asLocale(c?.language);
+  const pm = messages(lang).pay;
+  let extra = after.status === "paid" ? "" : fmt(pm.remainingOfThis, { amount: money(after.amountCents - after.paidCents, after.currency) });
 
   if (after.ownerType === "appointment" && after.kind === "deposit" && after.paidCents > 0 && before.paidCents === 0) {
     const [a] = await ex.update(appointments).set({ status: "confirmed", holdExpiresAt: null })
       .where(and(eq(appointments.id, after.ownerId), inArray(appointments.status, ["held", "confirmed"]))).returning();
     if (a) await sendAppointmentConfirmation(ex, a.id);
-    else extra += " Tu apartado había vencido; te escribiremos para reagendar.";
+    else extra = `${extra} ${pm.holdExpiredPaid}`.trim();
     if (!a) await alertStaff("Pago recibido para una cita vencida", `${c?.fullName ?? "Clienta"} pagó ${money(lastAmount)} pero su apartado ya había vencido. Revisa Pagos.`);
   }
   if (after.ownerType === "quote" && after.kind === "deposit" && after.paidCents > 0 && before.paidCents === 0) {
@@ -119,7 +127,7 @@ async function afterInstallmentChange(ex: Executor, installmentId: string, lastA
   if (after.ownerType === "bridal_booking") await refreshBookingPaymentState(ex, after.ownerId);
 
   if (after.paidCents > before.paidCents) {
-    await sendTemplateEmail("payment_received", c?.email, { name: c?.fullName, amount: money(after.paidCents - before.paidCents, after.currency), label: after.labelEs ?? "pago", extra });
+    await sendTemplateEmail("payment_received", c?.email, { name: c?.fullName, amount: money(after.paidCents - before.paidCents, after.currency), label: installmentLabel(after, lang), extra }, lang);
     await alertStaff("Pago recibido", `${c?.fullName ?? "Clienta"}: ${money(after.paidCents - before.paidCents, after.currency)} (${after.labelEs ?? after.kind}).`);
   }
 }
@@ -144,10 +152,13 @@ export async function sendAppointmentConfirmation(ex: Executor, appointmentId: s
     .where(eq(appointments.id, appointmentId));
   if (!row) return;
   const s = await getSettings(ex);
+  const lang = asLocale(row.c?.language);
   await sendTemplateEmail(template, row.c?.email, {
-    name: row.c?.fullName, service: row.s?.nameEs ?? "cita", artist: row.artist, date: fmtDate(row.a.startsAt, "EEEE d 'de' MMMM"), time: fmtDateTime(row.a.startsAt, "HH:mm"),
-    address: row.a.address ?? s["studio.address"], manage_url: appUrl(`/manage/${row.a.manageToken}`), policy: s["booking.cancellation_policy_es"], booking_url: appUrl("/reservar"),
-  });
+    name: row.c?.fullName, service: row.s ? pick(lang, row.s.nameEs, row.s.nameEn) : messages(lang).pay.appointment, artist: row.artist,
+    date: fmtFor(row.a.startsAt, "dayMonth", lang), time: fmtFor(row.a.startsAt, "time", lang),
+    address: row.a.address ?? s["studio.address"], manage_url: manageUrl(row.a.manageToken, lang),
+    policy: pick(lang, s["booking.cancellation_policy_es"], s["booking.cancellation_policy_en"]), booking_url: bookingUrl(lang),
+  }, lang);
 }
 
 /** Unmatched payment (transfer to the studio's own account) assigned to an installment later. */

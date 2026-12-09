@@ -11,13 +11,18 @@ import { paymentBadges } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
 import { dayBounds, todayLocal, addDays } from "@/lib/time";
 import { isOverdue, waitingMinutes } from "@/lib/messaging/rules";
-import { fmtDate, fmtDateTime, fmtDuration, money } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { money } from "@/lib/format";
+import { T } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
+import { installmentLabel } from "@/lib/payments/labels";
 
-export const metadata = { title: "Hoy" };
+export async function generateMetadata() {
+  return { title: (await getStaffI18n()).tr("Hoy") };
+}
 
 export default async function TodayPage() {
   const staff = await requireStaff("today");
+  const { tr, te, fd, fdt, dur, locale } = await getStaffI18n();
   const today = todayLocal();
   const { start, end } = dayBounds(today);
   const d = await asStaff(staff.id, async (tx) => {
@@ -52,44 +57,44 @@ export default async function TodayPage() {
   const late = d.inbox.filter(({ c }) => isOverdue(c, threshold)).length;
   return (
     <>
-      <PageHeader title={`Hola, ${staff.name.split(" ")[0]}`} subtitle={fmtDate(today, "EEEE d 'de' MMMM yyyy")} />
+      <PageHeader title={tr("Hola, {name}", { name: staff.name.split(" ")[0] })} subtitle={fd(today, "EEEE d 'de' MMMM yyyy")} />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Stat label="Citas hoy" value={d.todays.length} />
-        {can(staff.role, "inbox") && <Stat label="Por responder" value={d.inbox.length} hint={late ? `${late} atrasadas` : undefined} tone={late ? "bad" : undefined} />}
+        {can(staff.role, "inbox") && <Stat label="Por responder" value={d.inbox.length} hint={late ? tr("{n} atrasadas", { n: late }) : undefined} tone={late ? "bad" : undefined} />}
         {can(staff.role, "brides") && <Stat label="Novias con acción" value={d.brides.length} />}
         <Stat label="Pendientes" value={d.tasks.length} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Citas de hoy" actions={<Link className="link text-xs" href="/calendar">Calendario</Link>}>
+        <Card title="Citas de hoy" actions={<Link className="link text-xs" href="/calendar"><T>Calendario</T></Link>}>
           {d.todays.length ? (
             <ul className="divide-y divide-line">
               {d.todays.map(({ a, c, s, artist, color }) => {
                 const b = d.badges[a.id];
                 return (
                   <li key={a.id}><Link href={`/calendar/${a.id}`} className="flex items-center gap-3 py-2 text-sm hover:bg-sand/30">
-                    <span className="w-12 font-medium">{fmtDateTime(a.startsAt, "HH:mm")}</span>
+                    <span className="w-16 shrink-0 whitespace-nowrap font-medium">{fdt(a.startsAt, "HH:mm")}</span>
                     <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
-                    <span className="flex-1">{c ?? "—"} <span className="text-muted">· {a.bridalBookingId ? "Boda" : s ?? "bloque"} · {artist}</span></span>
-                    {a.status === "held" && <Badge tone="warn">apartada</Badge>}
-                    {b && b !== "none" && <Badge tone={b === "paid" ? "ok" : b === "deposit" ? "accent" : "bad"}>{t("paymentBadge", b)}</Badge>}
+                    <span className="flex-1">{c ?? "—"} <span className="text-muted">· {a.bridalBookingId ? <T>Boda</T> : s ?? <T>bloque</T>} · {artist}</span></span>
+                    {a.status === "held" && <Badge tone="warn"><T>apartada</T></Badge>}
+                    {b && b !== "none" && <Badge tone={b === "paid" ? "ok" : b === "deposit" ? "accent" : "bad"}>{te("paymentBadge", b)}</Badge>}
                   </Link></li>
                 );
               })}
             </ul>
-          ) : <Empty>Sin citas hoy.</Empty>}
+          ) : <Empty><T>Sin citas hoy.</T></Empty>}
         </Card>
         {can(staff.role, "inbox") && (
-          <Card title="Inbox: por responder" actions={<Link className="link text-xs" href="/inbox">Abrir Inbox</Link>}>
+          <Card title="Inbox: por responder" actions={<Link className="link text-xs" href="/inbox"><T>Abrir Inbox</T></Link>}>
             {d.inbox.length ? (
               <ul className="divide-y divide-line">{d.inbox.map(({ c, name }) => {
                 const w = waitingMinutes(c);
                 return <li key={c.id}><Link href={`/inbox/${c.id}`} className="flex items-center gap-2 py-2 text-sm hover:bg-sand/30">
-                  <Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{c.channel === "whatsapp" ? "WA" : "IG"}</Badge>
+                  <Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{c.channel === "whatsapp" ? <T>WA</T> : <T>IG</T>}</Badge>
                   <span className="flex-1 truncate">{name ?? c.participantName} <span className="text-muted">· {c.lastMessagePreview}</span></span>
-                  {w !== null && <span className={isOverdue(c, threshold) ? "text-xs font-semibold text-bad" : "text-xs text-muted"}>{fmtDuration(w)}</span>}
+                  {w !== null && <span className={isOverdue(c, threshold) ? "text-xs font-semibold text-bad" : "text-xs text-muted"}>{dur(w)}</span>}
                 </Link></li>;
               })}</ul>
-            ) : <Empty>Todo respondido.</Empty>}
+            ) : <Empty><T>Todo respondido.</T></Empty>}
           </Card>
         )}
         <Card title="Pendientes">
@@ -97,38 +102,38 @@ export default async function TodayPage() {
             <ul className="divide-y divide-line">{d.tasks.map((x) => (
               <li key={x.id} className="flex items-center gap-2 py-2 text-sm">
                 <form action={doneTask}><input type="hidden" name="id" value={x.id} /><SubmitButton className="btn-sm btn-ghost" pendingText="…">✓</SubmitButton></form>
-                {x.link ? <Link className="flex-1 link" href={x.link}>{x.title}</Link> : <span className="flex-1">{x.title}</span>}
+                {x.link ? <Link className="flex-1 link" href={x.link}><T>{x.title}</T></Link> : <span className="flex-1"><T>{x.title}</T></span>}
               </li>
             ))}</ul>
-          ) : <Empty>Nada pendiente.</Empty>}
+          ) : <Empty><T>Nada pendiente.</T></Empty>}
         </Card>
         {can(staff.role, "brides") && (
-          <Card title="Novias" actions={<Link className="link text-xs" href="/brides">Tablero</Link>}>
+          <Card title="Novias" actions={<Link className="link text-xs" href="/brides"><T>Tablero</T></Link>}>
             {d.brides.length ? (
               <ul className="divide-y divide-line">{d.brides.map(({ i, name }) => (
                 <li key={i.id}><Link href={`/brides/${i.id}`} className="flex items-center gap-2 py-2 text-sm hover:bg-sand/30">
-                  <span className="flex-1">{name} <span className="text-muted">· {fmtDate(i.weddingDate)}</span></span>
-                  <span className="text-xs">{i.nextAction ?? t("stage", i.stage)}</span>
+                  <span className="flex-1">{name} <span className="text-muted">· {fd(i.weddingDate)}</span></span>
+                  <span className="text-xs">{i.nextAction ? <T>{i.nextAction}</T> : te("stage", i.stage)}</span>
                 </Link></li>
               ))}</ul>
-            ) : <Empty>Sin acciones de novias hoy.</Empty>}
+            ) : <Empty><T>Sin acciones de novias hoy.</T></Empty>}
           </Card>
         )}
         {(d.noDeposit.length > 0 || d.unmatched > 0 || d.draftQuotes > 0) && (
           <Card title="Revisar">
             <ul className="divide-y divide-line text-sm">
-              {d.draftQuotes > 0 && <li className="py-2"><Link className="link" href="/brides">{d.draftQuotes} cotización(es) en borrador por revisar y enviar</Link></li>}
-              {d.unmatched > 0 && <li className="py-2"><Link className="link" href="/payments?tab=unmatched">{d.unmatched} pago(s) sin asignar a una clienta</Link></li>}
+              {d.draftQuotes > 0 && <li className="py-2"><Link className="link" href="/brides">{d.draftQuotes} <T>cotización(es) en borrador por revisar y enviar</T></Link></li>}
+              {d.unmatched > 0 && <li className="py-2"><Link className="link" href="/payments?tab=unmatched">{d.unmatched} <T>pago(s) sin asignar a una clienta</T></Link></li>}
               {d.noDeposit.map(({ a, c, s }) => (
-                <li key={a.id} className="py-2"><Link className="link" href={`/calendar/${a.id}`}>Mañana {fmtDateTime(a.startsAt, "HH:mm")} · {c ?? "—"} · {s ?? "cita"}: sin anticipo</Link></li>
+                <li key={a.id} className="py-2"><Link className="link" href={`/calendar/${a.id}`}><T>Mañana</T> {fdt(a.startsAt, "HH:mm")} · {c ?? "—"} · {s ?? <T>cita</T>}<T>: sin anticipo</T></Link></li>
               ))}
             </ul>
           </Card>
         )}
         {can(staff.role, "payments.view") && d.due.length > 0 && (
-          <Card title="Saldos de novias (7 días)" actions={<Link className="link text-xs" href="/payments">Pagos</Link>}>
+          <Card title="Saldos de novias (7 días)" actions={<Link className="link text-xs" href="/payments"><T>Pagos</T></Link>}>
             <ul className="divide-y divide-line">{d.due.map(({ i, name }) => (
-              <li key={i.id} className="flex justify-between py-2 text-sm"><span>{name} · {i.labelEs}</span><span className={i.status === "overdue" ? "text-bad" : ""}>{money(i.amountCents - i.paidCents)} · {fmtDate(i.dueDate)}</span></li>
+              <li key={i.id} className="flex justify-between py-2 text-sm"><span>{name} · {installmentLabel(i, locale)}</span><span className={i.status === "overdue" ? "text-bad" : ""}>{money(i.amountCents - i.paidCents)} · {fd(i.dueDate)}</span></li>
             ))}</ul>
           </Card>
         )}

@@ -2,13 +2,18 @@
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { submitKeepingValues } from "@/components/keep-values";
 import { submitBridalForm, type FormState } from "./actions";
+import type { PublicDict } from "@/messages/public";
 
 type Avail = { ana_paula: { available: boolean; fewSpots: boolean }; team: { available: boolean; fewSpots: boolean } };
 
+type Opt = { value: string; label: string };
+
 export function BridalForm(p: {
+  locale: "es" | "en"; t: PublicDict["bridal"];
   destinations: { id: string; name: string }[]; packages: { option: string; name: string; includes: string | null }[];
-  howFound: string[]; maxSocials: number; minDate: string; initialDate: string; privacyUrl: string;
+  howFound: Opt[]; hair: Opt[]; maxSocials: number; minDate: string; initialDate: string; privacyUrl: string;
 }) {
+  const t = p.t;
   const [date, setDate] = useState(p.initialDate);
   const [result, setResult] = useState<{ date: string; avail: Avail | null } | null>(null);
   const [chosen, setOption] = useState<"" | "ana_paula" | "team">("");
@@ -33,22 +38,23 @@ export function BridalForm(p: {
   const option = chosen && avail && !avail[chosen].available ? "" : chosen;
 
   const pkg = (o: string) => p.packages.find((x) => x.option === o);
-  const shareUrl = origin && date ? `${origin}/novias?fecha=${date}` : "";
+  const shareUrl = origin && date ? `${origin}/novias?fecha=${date}${p.locale === "en" ? "&lang=en" : ""}` : "";
 
   return (
     <form action={action} onSubmit={submitKeepingValues(action)} className="space-y-6">
       <input type="hidden" name="t0" ref={t0} />
+      <input type="hidden" name="lang" value={p.locale} />
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
       <section className="card p-5">
-        <h2 className="mb-3 text-xl">1. ¿Cuándo es tu boda?</h2>
-        <input type="date" name="weddingDate" min={p.minDate} value={date} onChange={(e) => setDate(e.target.value)} required className="input max-w-xs text-base" aria-label="Fecha de la boda" />
-        {loading && <p className="mt-2 text-sm text-muted">Revisando disponibilidad…</p>}
-        {shareUrl && <p className="mt-2 text-xs text-muted">¿Quieres compartir esta fecha con tu mamá o tu planner? <button type="button" className="link" onClick={() => navigator.clipboard?.writeText(shareUrl)}>Copiar enlace</button></p>}
+        <h2 className="mb-3 text-xl">{t.step1}</h2>
+        <input type="date" name="weddingDate" min={p.minDate} value={date} onChange={(e) => setDate(e.target.value)} required className="input max-w-xs text-base" aria-label={t.dateLabel} />
+        {loading && <p className="mt-2 text-sm text-muted">{t.checking}</p>}
+        {shareUrl && <p className="mt-2 text-xs text-muted">{t.share} <button type="button" className="link" onClick={() => navigator.clipboard?.writeText(shareUrl)}>{t.copyLink}</button></p>}
       </section>
 
       {avail && (
         <section className="card p-5">
-          <h2 className="mb-3 text-xl">2. Elige tu opción</h2>
+          <h2 className="mb-3 text-xl">{t.step2}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {(["ana_paula", "team"] as const).map((o) => {
               const a = avail[o];
@@ -56,42 +62,42 @@ export function BridalForm(p: {
               return (
                 <label key={o} className={`card block cursor-pointer p-4 ${!a.available ? "opacity-50" : option === o ? "border-ink ring-2 ring-ink/20" : "hover:border-ink/40"}`}>
                   <input type="radio" name="option" value={o} disabled={!a.available} checked={option === o} onChange={() => setOption(o)} className="sr-only" />
-                  <div className="serif text-xl">{info?.name ?? (o === "ana_paula" ? "Con Ana Paula" : "Equipo APC")}</div>
+                  <div className="serif text-xl">{info?.name ?? (o === "ana_paula" ? t.fallbackAnaPaula : t.fallbackTeam)}</div>
                   {info?.includes && <p className="mt-1 text-sm text-muted">{info.includes}</p>}
                   <div className="mt-2 text-sm font-medium">
-                    {!a.available ? <span className="text-bad">No disponible en esta fecha</span> : a.fewSpots ? <span className="text-warn">Disponible · quedan pocos lugares</span> : <span className="text-ok">Disponible</span>}
+                    {!a.available ? <span className="text-bad">{t.unavailable}</span> : a.fewSpots ? <span className="text-warn">{t.fewSpots}</span> : <span className="text-ok">{t.available}</span>}
                   </div>
                 </label>
               );
             })}
           </div>
-          {!avail.ana_paula.available && !avail.team.available && <p className="mt-3 text-sm">Esta fecha ya está completa. Escríbenos por WhatsApp y vemos alternativas.</p>}
-          <p className="mt-3 text-xs text-muted">La disponibilidad es informativa: la fecha se aparta únicamente con el pago del anticipo.</p>
+          {!avail.ana_paula.available && !avail.team.available && <p className="mt-3 text-sm">{t.full}</p>}
+          <p className="mt-3 text-xs text-muted">{t.availabilityNote}</p>
         </section>
       )}
 
       {avail && option && (
         <section className="card space-y-3 p-5">
-          <h2 className="text-xl">3. Cuéntanos de tu boda</h2>
+          <h2 className="text-xl">{t.step3}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label><span className="label">Tu nombre *</span><input name="fullName" required className="input" autoComplete="name" /></label>
-            <label><span className="label">WhatsApp *</span><input name="phone" required inputMode="tel" className="input" placeholder="33 1234 5678" autoComplete="tel" /></label>
-            <label><span className="label">Correo *</span><input name="email" type="email" required className="input" autoComplete="email" /></label>
-            <label><span className="label">Instagram</span><input name="instagram" className="input" placeholder="@usuario" /></label>
-            <label><span className="label">¿Dónde es la boda?</span>
-              <select name="destinationId" value={dest} onChange={(e) => setDest(e.target.value)} className="input"><option value="">Elige…</option>{p.destinations.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}<option value="other">Otro lugar</option></select>
+            <label><span className="label">{t.name}</span><input name="fullName" required className="input" autoComplete="name" /></label>
+            <label><span className="label">{t.whatsapp}</span><input name="phone" required inputMode="tel" className="input" placeholder={t.phonePlaceholder} autoComplete="tel" /></label>
+            <label><span className="label">{t.email}</span><input name="email" type="email" required className="input" autoComplete="email" /></label>
+            <label><span className="label">{t.instagram}</span><input name="instagram" className="input" placeholder={t.instagramPlaceholder} /></label>
+            <label><span className="label">{t.where}</span>
+              <select name="destinationId" value={dest} onChange={(e) => setDest(e.target.value)} className="input"><option value="">{t.choose}</option>{p.destinations.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}<option value="other">{t.otherPlace}</option></select>
             </label>
-            {dest === "other" && <label><span className="label">¿Cuál?</span><input name="destinationOther" className="input" /></label>}
-            <label><span className="label">Lugar / venue</span><input name="venue" className="input" /></label>
-            <label><span className="label">¿A qué hora necesitas estar lista?</span><input type="time" name="readyByTime" className="input" /><span className="text-[11px] text-muted">Si aún no sabes, déjalo vacío.</span></label>
-            <label><span className="label">¿Cuántas personas además de ti? (mamá, damas…)</span><input type="number" name="extraSocials" min={0} max={p.maxSocials} defaultValue={0} className="input" /></label>
-            <label><span className="label">¿Te interesa peinado?</span><select name="hairInterest" className="input"><option value="yes">Sí</option><option value="unsure">Aún no sé</option><option value="no">No</option></select></label>
-            <label><span className="label">¿Cómo nos conociste?</span><select name="howFound" className="input"><option value="">—</option>{p.howFound.map((h) => <option key={h}>{h}</option>)}</select></label>
-            <label className="sm:col-span-2"><span className="label">Algo más que debamos saber</span><textarea name="notes" rows={3} className="input" /></label>
+            {dest === "other" && <label><span className="label">{t.which}</span><input name="destinationOther" className="input" /></label>}
+            <label><span className="label">{t.venue}</span><input name="venue" className="input" /></label>
+            <label><span className="label">{t.readyBy}</span><input type="time" name="readyByTime" className="input" /><span className="text-[11px] text-muted">{t.readyByHelp}</span></label>
+            <label><span className="label">{t.socials}</span><input type="number" name="extraSocials" min={0} max={p.maxSocials} defaultValue={0} className="input" /></label>
+            <label><span className="label">{t.hair}</span><select name="hairInterest" className="input">{p.hair.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select></label>
+            <label><span className="label">{t.howFound}</span><select name="howFound" className="input"><option value="">—</option>{p.howFound.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select></label>
+            <label className="sm:col-span-2"><span className="label">{t.notes}</span><textarea name="notes" rows={3} className="input" /></label>
           </div>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="privacy" required className="mt-1" /> <span>Acepto el <a href={p.privacyUrl} target="_blank" className="link">aviso de privacidad</a> y que me contacten por WhatsApp y correo sobre mi cotización.</span></label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="privacy" required className="mt-1" /> <span>{t.privacyBefore} <a href={p.privacyUrl} target="_blank" className="link">{t.privacyLink}</a> {t.privacyAfter}</span></label>
           {state.error && <p role="alert" className="text-sm text-bad">{state.error}</p>}
-          <button className="btn btn-primary w-full py-2.5 text-base" disabled={pending}>{pending ? "Enviando…" : "Quiero mi cotización"}</button>
+          <button className="btn btn-primary w-full py-2.5 text-base" disabled={pending}>{pending ? t.sending : t.submit}</button>
         </section>
       )}
     </form>

@@ -6,10 +6,13 @@ import { clients } from "@/db/schema";
 import { PageHeader, Flash, Empty, Badge } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { createClient } from "./actions";
-import { fmtDate } from "@/lib/format";
+
+import { T } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
 
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff("clients");
+  const { tr, fd } = await getStaffI18n();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   const digits = q.replace(/\D/g, "");
@@ -31,22 +34,22 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       <PageHeader title="Clientes" subtitle="Una ficha por persona. Se vinculan solas por WhatsApp, Instagram o correo." />
       <Flash sp={sp} />
       <div className="mb-4 flex flex-wrap items-start gap-3">
-        <form className="flex flex-1 gap-2"><input name="q" defaultValue={q} placeholder="Buscar por nombre, teléfono, @instagram o correo" className="input" autoFocus /><button className="btn">Buscar</button></form>
+        <form className="flex flex-1 gap-2"><input name="q" defaultValue={q} placeholder={tr("Buscar por nombre, teléfono, @instagram o correo")} className="input" autoFocus /><button className="btn"><T>Buscar</T></button></form>
         <details className="card p-3">
-          <summary className="cursor-pointer text-sm font-medium">+ Nueva clienta</summary>
+          <summary className="cursor-pointer text-sm font-medium"><T>+ Nueva clienta</T></summary>
           <form action={createClient} className="mt-2 grid w-80 gap-2">
-            <input name="fullName" placeholder="Nombre" required className="input" />
+            <input name="fullName" placeholder={tr("Nombre")} required className="input" />
             <input name="phone" placeholder="WhatsApp" className="input" />
             <input name="instagram" placeholder="@instagram" className="input" />
-            <input name="email" type="email" placeholder="Correo" className="input" />
-            <SubmitButton className="btn-primary">Crear</SubmitButton>
+            <input name="email" type="email" placeholder={tr("Correo")} className="input" />
+            <SubmitButton className="btn-primary"><T>Crear</T></SubmitButton>
           </form>
         </details>
       </div>
       {rows.length ? (
         <div className="card overflow-x-auto">
           <table className="table">
-            <thead><tr><th>Nombre</th><th>WhatsApp</th><th>Instagram</th><th>Correo</th><th>Citas</th><th>Última</th><th></th></tr></thead>
+            <thead><tr><th><T>Nombre</T></th><th>WhatsApp</th><th>Instagram</th><th><T>Correo</T></th><th><T>Citas</T></th><th><T>Última</T></th><th></th></tr></thead>
             <tbody>
               {rows.map(({ c, appts, last, bridal }) => (
                 <tr key={c.id}>
@@ -55,14 +58,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                   <td>{c.instagramHandle && `@${c.instagramHandle}`}</td>
                   <td>{c.email}</td>
                   <td>{appts}</td>
-                  <td>{last ? fmtDate(new Date(last)) : "—"}</td>
-                  <td className="space-x-1">{bridal && <Badge tone="accent">novia</Badge>}{c.tags.map((t) => <Badge key={t}>{t}</Badge>)}</td>
+                  <td>{last ? fd(new Date(last)) : "—"}</td>
+                  <td className="space-x-1">{bridal && <Badge tone="accent"><T>novia</T></Badge>}{c.tags.map((t) => <Badge key={t}>{t}</Badge>)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      ) : <Empty>{q ? "Sin resultados." : "Aún no hay clientas."}</Empty>}
+      ) : <Empty>{q ? <T>Sin resultados.</T> : <T>Aún no hay clientas.</T>}</Empty>}
     </>
   );
 }

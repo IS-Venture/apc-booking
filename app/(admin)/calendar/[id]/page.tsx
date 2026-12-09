@@ -10,17 +10,21 @@ import { SubmitButton, CopyButton } from "@/components/client";
 import { ApptFields } from "../appt-form";
 import { updateAppt, setApptStatus, requestDeposit } from "../actions";
 import { installmentsFor, payUrl } from "@/lib/payments/service";
-import { money, fmtDateTime, centsToInput } from "@/lib/format";
+import { money, centsToInput } from "@/lib/format";
 import { localDate, localTime } from "@/lib/time";
-import { t } from "@/lib/i18n";
 import { appUrl } from "@/lib/actions";
 import { waLink } from "@/lib/messaging/rules";
 import { RecordPaymentForm } from "../../payments/record-form";
+import { T } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
+import { pick } from "@/lib/i18n";
+import { installmentLabel } from "@/lib/payments/labels";
 
 export default async function ApptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id } = await params;
   const sp = await searchParams;
   const staff = await requireStaff();
+  const { tr, te, fdt, locale } = await getStaffI18n();
   const data = await asStaff(staff.id, async (tx) => {
     const [row] = await tx.select({ a: appointments, c: clients, s: services, artist: artists }).from(appointments)
       .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
@@ -42,9 +46,9 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
   return (
     <>
       <PageHeader
-        title={`${row.s?.nameEs ?? (a.bridalBookingId ? "Boda" : "Cita")} · ${c?.fullName ?? "sin cliente"}`}
-        subtitle={<span className="flex items-center gap-2">{fmtDateTime(a.startsAt, "EEEE d MMM yyyy, HH:mm")} – {fmtDateTime(a.endsAt, "HH:mm")} con {row.artist?.name} <Badge tone={statusTone[a.status]}>{t("appointmentStatus", a.status)}</Badge></span>}
-        actions={<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn">← Calendario</Link>}
+        title={`${(row.s ? pick(locale, row.s.nameEs, row.s.nameEn) : null) ?? tr(a.bridalBookingId ? "Boda" : "Cita")} · ${c?.fullName ?? tr("sin cliente")}`}
+        subtitle={<span className="flex items-center gap-2">{fdt(a.startsAt, "EEEE d MMM yyyy, HH:mm")} – {fdt(a.endsAt, "HH:mm")} <T>con</T> {row.artist?.name} <Badge tone={statusTone[a.status]}>{te("appointmentStatus", a.status)}</Badge></span>}
+        actions={<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn"><T>← Calendario</T></Link>}
       />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
@@ -56,11 +60,11 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                 <input type="hidden" name="clientId" value={a.clientId ?? ""} />
                 <ApptFields showClient={false} artists={data.artists} services={data.services.map((x) => ({ id: x.id, name: x.nameEs, durationMin: x.durationMin }))}
                   values={{ artistId: a.artistId, serviceId: a.serviceId ?? "", date: localDate(a.startsAt), time: localTime(a.startsAt), durationMin: Math.round((+a.endsAt - +a.startsAt) / 60000), location: a.location, address: a.address ?? "", notes: a.notes ?? "", price: centsToInput(a.priceCents) }} />
-                <SubmitButton className="btn-primary">Guardar</SubmitButton>
+                <SubmitButton className="btn-primary"><T>Guardar</T></SubmitButton>
               </form>
             </Card>
           ) : (
-            <Card title="Detalle"><Dl items={[["Notas", a.notes], ["Lugar", t("location", a.location)], ["Dirección", a.address]]} /></Card>
+            <Card title="Detalle"><Dl items={[["Notas", a.notes], ["Lugar", te("location", a.location)], ["Dirección", a.address]]} /></Card>
           )}
           {canEdit && (
             <Card title="Estado">
@@ -68,17 +72,17 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                 {(["confirmed", "completed", "no_show", "cancelled"] as const).filter((s) => s !== a.status).map((s) => (
                   <form key={s} action={setApptStatus}>
                     <input type="hidden" name="id" value={a.id} /><input type="hidden" name="status" value={s} />
-                    <SubmitButton className={s === "cancelled" ? "btn-danger" : ""} confirm={s === "cancelled" ? "¿Cancelar la cita?" : undefined}>{t("appointmentStatus", s)}</SubmitButton>
+                    <SubmitButton className={s === "cancelled" ? "btn-danger" : ""} confirm={s === "cancelled" ? "¿Cancelar la cita?" : undefined}>{te("appointmentStatus", s)}</SubmitButton>
                   </form>
                 ))}
               </div>
-              {a.status === "held" && a.holdExpiresAt && <p className="mt-2 text-xs text-muted">Apartada hasta {fmtDateTime(a.holdExpiresAt)} esperando el anticipo.</p>}
+              {a.status === "held" && a.holdExpiresAt && <p className="mt-2 text-xs text-muted"><T>Apartada hasta</T> {fdt(a.holdExpiresAt)} <T>esperando el anticipo.</T></p>}
             </Card>
           )}
         </div>
         <div className="space-y-4">
-          <Card title="Clienta" actions={c && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${c.id}`}>Ficha</Link>}>
-            {c ? <Dl items={[["Nombre", c.fullName], ["WhatsApp", c.phoneE164 && <a className="link" href={waLink(c.phoneE164)} target="_blank">{c.phoneE164}</a>], ["Instagram", c.instagramHandle && `@${c.instagramHandle}`], ["Correo", c.email]]} /> : <p className="text-sm text-muted">Sin clienta vinculada.</p>}
+          <Card title="Clienta" actions={c && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${c.id}`}><T>Ficha</T></Link>}>
+            {c ? <Dl items={[["Nombre", c.fullName], ["WhatsApp", c.phoneE164 && <a className="link" href={waLink(c.phoneE164)} target="_blank">{c.phoneE164}</a>], ["Instagram", c.instagramHandle && `@${c.instagramHandle}`], ["Correo", c.email]]} /> : <p className="text-sm text-muted"><T>Sin clienta vinculada.</T></p>}
             <div className="mt-3 flex gap-2"><CopyButton text={manage} label="Copiar enlace para cambiar/cancelar" className="btn-sm" /></div>
           </Card>
           {can(staff.role, "payments.view") && (
@@ -87,8 +91,8 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
               <ul className="mt-3 space-y-2">
                 {inst.map((i) => (
                   <li key={i.id} className="rounded-md border border-line p-2 text-sm">
-                    <div className="flex justify-between"><span>{i.labelEs}</span><Badge tone={i.status === "paid" ? "ok" : i.status === "overdue" ? "bad" : "warn"}>{t("installmentStatus", i.status)}</Badge></div>
-                    <div className="text-muted">{money(i.paidCents)} de {money(i.amountCents)}</div>
+                    <div className="flex justify-between"><span>{installmentLabel(i, locale)}</span><Badge tone={i.status === "paid" ? "ok" : i.status === "overdue" ? "bad" : "warn"}>{te("installmentStatus", i.status)}</Badge></div>
+                    <div className="text-muted">{money(i.paidCents)} <T>de</T> {money(i.amountCents)}</div>
                     {i.status !== "paid" && <div className="mt-1"><CopyButton text={payUrl(i.publicToken)} label="Copiar enlace de pago" className="btn-sm" /></div>}
                   </li>
                 ))}
@@ -96,12 +100,12 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
               {canEdit && !inst.some((i) => i.kind === "deposit") && (
                 <form action={requestDeposit} className="mt-3 flex gap-2">
                   <input type="hidden" name="id" value={a.id} />
-                  <input name="amount" placeholder="Monto (opcional)" className="input" />
-                  <SubmitButton>Pedir anticipo</SubmitButton>
+                  <input name="amount" placeholder={tr("Monto (opcional)")} className="input" />
+                  <SubmitButton><T>Pedir anticipo</T></SubmitButton>
                 </form>
               )}
               {can(staff.role, "payments.record") && inst.length > 0 && (
-                <div className="mt-4"><RecordPaymentForm installments={inst.filter((i) => i.status !== "paid").map((i) => ({ id: i.id, label: `${i.labelEs} (${money(i.amountCents - i.paidCents)})` }))} ret={`/calendar/${a.id}`} /></div>
+                <div className="mt-4"><RecordPaymentForm installments={inst.filter((i) => i.status !== "paid").map((i) => ({ id: i.id, label: `${installmentLabel(i, locale)} (${money(i.amountCents - i.paidCents)})` }))} ret={`/calendar/${a.id}`} /></div>
               )}
             </Card>
           )}

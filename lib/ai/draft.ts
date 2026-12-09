@@ -8,11 +8,13 @@ export type DraftContext = {
   faq: { q: string; a: string }[];
   facts: string[]; // live facts we computed (e.g. availability for a date) the model may rely on
   intent?: string | null;
+  /** Language of the reply: the client's language. Default Spanish. */
+  language?: "es" | "en";
 };
 
 const SYSTEM = (c: DraftContext) => `You draft replies for the staff of ${c.studio.name}, a bridal and social makeup & hair studio in Guadalajara, Mexico. A person always reviews and sends your draft; you never send anything yourself.
 
-Write in Mexican Spanish. Tone: ${c.tone}
+${c.language === "en" ? "The client writes in English: write the reply in English (the tone description below is in Spanish; apply it in English)." : "Write in Mexican Spanish."} Tone: ${c.tone}
 Rules:
 - Answer only with facts from the FAQ, the studio details and the live facts below. If something is not covered (a price, a policy, availability), say the team will confirm; never invent it.
 - Never say a date or time is booked or reserved. Dates are reserved only once the deposit is paid.
@@ -49,11 +51,13 @@ export function draftByRules(c: DraftContext): string {
     if (score > (best?.score ?? 0)) best = { a: f.a, score };
   }
   const first = c.client.name && !/^[+@]/.test(c.client.name) ? c.client.name.split(" ")[0] : "";
-  const hi = `¡Hola${first ? ` ${first}` : ""}! Gracias por escribirnos.`;
-  if (c.intent === "bridal_inquiry") return `${hi} Para enviarte una cotización personalizada, ¿nos ayudas llenando este formulario? ${c.studio.bridalUrl}`;
+  const en = c.language === "en";
+  const hi = en ? `Hi${first ? ` ${first}` : ""}! Thank you for writing to us.` : `¡Hola${first ? ` ${first}` : ""}! Gracias por escribirnos.`;
+  if (c.intent === "bridal_inquiry") return en ? `${hi} To send you a personalized quote, could you fill in this form? ${c.studio.bridalUrl}` : `${hi} Para enviarte una cotización personalizada, ¿nos ayudas llenando este formulario? ${c.studio.bridalUrl}`;
+  // FAQ answers are written in Spanish; in English the staff member translates or edits before sending
   if (best && best.score >= 2) return `${hi} ${best.a}`;
-  if (c.intent === "booking") return `${hi} Puedes ver horarios y reservar en línea aquí: ${c.studio.bookingUrl}`;
-  return `${hi} En un momento te respondemos.`;
+  if (c.intent === "booking") return en ? `${hi} You can see available times and book online here: ${c.studio.bookingUrl}` : `${hi} Puedes ver horarios y reservar en línea aquí: ${c.studio.bookingUrl}`;
+  return en ? `${hi} We will get back to you in a moment.` : `${hi} En un momento te respondemos.`;
 }
 
 export async function draftReply(c: DraftContext): Promise<{ text: string; source: "ai" | "rules" }> {

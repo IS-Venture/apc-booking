@@ -5,6 +5,7 @@ import { db } from "../db";
 import { emailLog, messageTemplates } from "@/db/schema";
 import { renderTemplate } from "../templates";
 import { getSettings } from "../settings";
+import { pick, type Locale } from "../i18n";
 
 export type EmailInput = { to: string; subject: string; text: string; templateKey?: string };
 
@@ -55,13 +56,15 @@ function toHtml(text: string, color: string, studio: string) {
 }
 
 /** Renders a message template (Ajustes → Plantillas) and emails it. Missing/inactive templates are skipped. */
-export async function sendTemplateEmail(key: string, to: string | null | undefined, vars: Record<string, string | number | null | undefined>) {
+export async function sendTemplateEmail(key: string, to: string | null | undefined, vars: Record<string, string | number | null | undefined>, locale: Locale = "es") {
   if (!to) return { ok: false, error: "no_email" };
   const [tpl] = await db.select().from(messageTemplates).where(eq(messageTemplates.key, key));
   if (!tpl || !tpl.active) return { ok: false, error: "template_missing" };
   const s = await getSettings(db);
   const all = { studio: s["studio.name"], studio_whatsapp: s["studio.whatsapp_e164"], ...vars };
-  return sendEmail({ to, subject: renderTemplate(tpl.subjectEs ?? tpl.name, all), text: renderTemplate(tpl.bodyEs, all), templateKey: key });
+  // English clients get the English text when one was written in Ajustes → Plantillas; otherwise Spanish.
+  const subject = pick(locale, tpl.subjectEs ?? tpl.name, tpl.subjectEn);
+  return sendEmail({ to, subject: renderTemplate(subject, all), text: renderTemplate(pick(locale, tpl.bodyEs, tpl.bodyEn), all), templateKey: key });
 }
 
 export async function alertStaff(subject: string, text: string) {

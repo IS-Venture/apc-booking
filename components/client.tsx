@@ -2,11 +2,13 @@
 import { useFormStatus } from "react-dom";
 import { useState } from "react";
 import clsx from "clsx";
+import { useTr } from "./staff-lang";
 
 export function SubmitButton({ children, className, pendingText, name, value, confirm }: {
   children: React.ReactNode; className?: string; pendingText?: string; name?: string; value?: string; confirm?: string;
 }) {
   const { pending } = useFormStatus();
+  const { tr } = useTr();
   return (
     <button
       type="submit"
@@ -15,16 +17,17 @@ export function SubmitButton({ children, className, pendingText, name, value, co
       disabled={pending}
       className={clsx("btn", className)}
       onClick={(e) => {
-        if (confirm && !window.confirm(confirm)) e.preventDefault();
+        if (confirm && !window.confirm(tr(confirm))) e.preventDefault();
       }}
     >
-      {pending ? pendingText ?? "Guardando…" : children}
+      {pending ? tr(pendingText ?? "Guardando…") : typeof children === "string" ? tr(children) : children}
     </button>
   );
 }
 
 export function CopyButton({ text, label = "Copiar", className, openUrl }: { text: string; label?: string; className?: string; openUrl?: string }) {
   const [done, setDone] = useState(false);
+  const { tr } = useTr();
   return (
     <button
       type="button"
@@ -40,7 +43,7 @@ export function CopyButton({ text, label = "Copiar", className, openUrl }: { tex
         if (openUrl) window.open(openUrl, "_blank", "noopener");
       }}
     >
-      {done ? "Copiado ✓" : label}
+      {done ? tr("Copiado ✓") : tr(label)}
     </button>
   );
 }

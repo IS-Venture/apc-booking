@@ -11,14 +11,16 @@ import { Composer } from "../composer";
 import { saveNote, updateConversation, regenerateDraft, createInquiryFromConversation } from "../actions";
 import { getSettings } from "@/lib/settings";
 import { replyMode, windowClosesAt, windowOpen } from "@/lib/messaging/rules";
-import { fmtDate, fmtDateTime } from "@/lib/format";
-import { t } from "@/lib/i18n";
+
 import { aiConfigured } from "@/lib/ai/client";
+import { T, Opt } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
 
 export default async function ConversationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id } = await params;
   const sp = await searchParams;
   const staff = await requireStaff("inbox");
+  const { tr, te, fd, fdt } = await getStaffI18n();
   const d = await asStaff(staff.id, async (tx) => {
     const [c] = await tx.select().from(conversations).where(eq(conversations.id, id));
     if (!c) return null;
@@ -46,8 +48,8 @@ export default async function ConversationPage({ params, searchParams }: { param
     <>
       <PageHeader
         title={client?.fullName ?? c.participantName ?? "Conversación"}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{t("channel", c.channel)}</Badge><Badge>{t("conversationStatus", c.status)}</Badge>{triage?.summary_es && <span>{triage.urgent ? "⚠️ " : ""}{triage.summary_es}</span>}{triage?.location && <Badge>📍 {triage.location}</Badge>}{triage?.language === "en" && <Badge>English</Badge>}</span>}
-        actions={<Link href="/inbox" className="btn">← Inbox</Link>}
+        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{te("channel", c.channel)}</Badge><Badge>{te("conversationStatus", c.status)}</Badge>{triage?.summary_es && <span>{triage.urgent ? "⚠️ " : ""}{triage.summary_es}</span>}{triage?.location && <Badge>📍 {triage.location}</Badge>}{triage?.language === "en" && <Badge><T>English</T></Badge>}</span>}
+        actions={<Link href="/inbox" className="btn"><T>← Inbox</T></Link>}
       />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
@@ -56,64 +58,64 @@ export default async function ConversationPage({ params, searchParams }: { param
             {d.msgs.map(({ m, author }) => (
               <div key={m.id} className={clsx("flex", m.direction === "in" ? "justify-start" : "justify-end")}>
                 <div className={clsx("max-w-[75%] rounded-lg px-3 py-2 text-sm", m.direction === "in" ? "bg-sand/70" : m.direction === "note" ? "border border-dashed border-warn/50 bg-warn/5" : "bg-ink text-white")}>
-                  {m.direction === "note" && <div className="mb-1 text-[11px] font-semibold text-warn">Nota interna</div>}
+                  {m.direction === "note" && <div className="mb-1 text-[11px] font-semibold text-warn"><T>Nota interna</T></div>}
                   <div className="whitespace-pre-wrap">{m.body}</div>
-                  {m.attachments.map((a, i) => <div key={i} className="text-xs opacity-80">[{a.type === "story_mention" ? "Te mencionó en su historia" : a.type}] {a.url && <a className="underline" href={a.url} target="_blank">ver</a>}</div>)}
+                  {m.attachments.map((a, i) => <div key={i} className="text-xs opacity-80">[{a.type === "story_mention" ? <T>Te mencionó en su historia</T> : a.type}] {a.url && <a className="underline" href={a.url} target="_blank"><T>ver</T></a>}</div>)}
                   <div className={clsx("mt-1 text-[10px]", m.direction === "out" ? "text-white/60" : "text-muted")}>
-                    {fmtDateTime(m.createdAt)}{author ? ` · ${author}` : ""}{m.sentVia === "app" ? " · desde el teléfono" : m.sentVia === "external" ? " · fuera de la app" : ""}{m.aiDraft ? " · borrador IA" : ""}
+                    {fdt(m.createdAt)}{author ? ` · ${author}` : ""}{m.sentVia === "app" ? <T> · desde el teléfono</T> : m.sentVia === "external" ? <T> · fuera de la app</T> : ""}{m.aiDraft ? <T> · borrador IA</T> : ""}
                   </div>
                 </div>
               </div>
             ))}
           </div>
           <Card title="Responder" actions={canReply && (
-            <form action={regenerateDraft}><input type="hidden" name="id" value={c.id} /><SubmitButton className="btn-sm btn-ghost" pendingText="Pensando…">{c.draftBody ? "Rehacer borrador" : "Sugerir respuesta"}</SubmitButton></form>
+            <form action={regenerateDraft}><input type="hidden" name="id" value={c.id} /><SubmitButton className="btn-sm btn-ghost" pendingText="Pensando…">{c.draftBody ? <T>Rehacer borrador</T> : <T>Sugerir respuesta</T>}</SubmitButton></form>
           )}>
             <Composer key={c.draftGeneratedAt?.toISOString() ?? "none"} id={c.id} draft={c.draftBody ?? ""} draftAi={aiConfigured()} mode={mode} canReply={canReply}
-              quickReplies={d.qr.map((q) => ({ title: q.title, body: q.bodyEs }))} closesAt={closes ? fmtDateTime(closes, "HH:mm 'del' d MMM") : apiOk ? "" : null} />
+              quickReplies={d.qr.map((q) => ({ title: q.title, body: q.bodyEs }))} closesAt={closes ? fdt(closes, "HH:mm 'del' d MMM") : apiOk ? "" : null} />
           </Card>
           <Card title="Nota interna (no la ve la clienta)">
-            <form action={saveNote} className="flex gap-2"><input type="hidden" name="id" value={c.id} /><input name="body" className="input" placeholder="Ej. ya le llamé, confirma mañana" /><SubmitButton>Agregar</SubmitButton></form>
+            <form action={saveNote} className="flex gap-2"><input type="hidden" name="id" value={c.id} /><input name="body" className="input" placeholder={tr("Ej. ya le llamé, confirma mañana")} /><SubmitButton><T>Agregar</T></SubmitButton></form>
           </Card>
         </div>
         <div className="space-y-4">
-          <Card title="Clienta" actions={client && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${client.id}`}>Ficha completa</Link>}>
+          <Card title="Clienta" actions={client && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${client.id}`}><T>Ficha completa</T></Link>}>
             <Dl items={[["Nombre", client?.fullName], ["WhatsApp", client?.phoneE164], ["Instagram", client?.instagramHandle ? `@${client.instagramHandle}` : c.participantUsername], ["Notas", client?.notes]]} />
-            {d.upcoming.length > 0 && <div className="mt-3"><div className="label">Próximas citas</div>{d.upcoming.map(({ a, s }) => <Link key={a.id} href={`/calendar/${a.id}`} className="block text-sm link">{fmtDateTime(a.startsAt)} · {s ?? "cita"}</Link>)}</div>}
+            {d.upcoming.length > 0 && <div className="mt-3"><div className="label"><T>Próximas citas</T></div>{d.upcoming.map(({ a, s }) => <Link key={a.id} href={`/calendar/${a.id}`} className="block text-sm link">{fdt(a.startsAt)} · {s ?? <T>cita</T>}</Link>)}</div>}
           </Card>
           {canReply && (
             <Card title="Organizar">
               <form action={updateConversation} className="space-y-2">
                 <input type="hidden" name="id" value={c.id} />
-                <label className="block"><span className="label">Estado</span>
+                <label className="block"><span className="label"><T>Estado</T></span>
                   <AutoSubmitSelect name="status" defaultValue={c.status} className="input">
-                    <option value="needs_reply">Por responder</option><option value="waiting_client">Esperando a la clienta</option><option value="closed">Cerrada</option>
+                    <Opt value="needs_reply">Por responder</Opt><Opt value="waiting_client">Esperando a la clienta</Opt><Opt value="closed">Cerrada</Opt>
                   </AutoSubmitSelect>
                 </label>
               </form>
               <form action={updateConversation} className="mt-2"><input type="hidden" name="id" value={c.id} />
-                <label className="block"><span className="label">Asignada a</span>
-                  <AutoSubmitSelect name="assigneeId" defaultValue={c.assigneeId ?? ""} className="input"><option value="">Sin asignar</option>{d.staffList.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</AutoSubmitSelect>
+                <label className="block"><span className="label"><T>Asignada a</T></span>
+                  <AutoSubmitSelect name="assigneeId" defaultValue={c.assigneeId ?? ""} className="input"><Opt value="">Sin asignar</Opt>{d.staffList.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</AutoSubmitSelect>
                 </label>
               </form>
               <form action={updateConversation} className="mt-2 space-y-1"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="tags" value="" />
-                <span className="label">Etiquetas</span>
+                <span className="label"><T>Etiquetas</T></span>
                 <div className="flex flex-wrap gap-2">{d.s["inbox.tags"].map((tg) => <label key={tg} className="flex items-center gap-1 text-sm"><input type="checkbox" name="tags" value={tg} defaultChecked={c.tags.includes(tg)} /> {tg}</label>)}</div>
-                <SubmitButton className="btn-sm">Guardar etiquetas</SubmitButton>
+                <SubmitButton className="btn-sm"><T>Guardar etiquetas</T></SubmitButton>
               </form>
             </Card>
           )}
           {can(staff.role, "brides") && (
             <Card title="Novia">
               {d.inquiries.length ? d.inquiries.map((i) => (
-                <Link key={i.id} href={`/brides/${i.id}`} className="block text-sm link">{fmtDate(i.weddingDate)} · {t("option", i.option)} · {t("stage", i.stage)}</Link>
+                <Link key={i.id} href={`/brides/${i.id}`} className="block text-sm link">{fd(i.weddingDate)} · {te("option", i.option)} · {te("stage", i.stage)}</Link>
               )) : (
                 <form action={createInquiryFromConversation} className="space-y-2">
                   <input type="hidden" name="id" value={c.id} />
-                  <p className="text-xs text-muted">¿Es una novia? Crea su solicitud para cotizar. {triage?.wedding_date ? "La IA detectó la fecha." : ""}</p>
+                  <p className="text-xs text-muted"><T>¿Es una novia? Crea su solicitud para cotizar.</T> {triage?.wedding_date ? <T>La IA detectó la fecha.</T> : ""}</p>
                   <input type="date" name="weddingDate" defaultValue={triage?.wedding_date ?? ""} required className="input" />
-                  <select name="option" className="input"><option value="team">Equipo APC</option><option value="ana_paula">Ana Paula</option></select>
-                  <SubmitButton>Crear solicitud de novia</SubmitButton>
+                  <select name="option" className="input"><Opt value="team">Equipo APC</Opt><Opt value="ana_paula">Ana Paula</Opt></select>
+                  <SubmitButton><T>Crear solicitud de novia</T></SubmitButton>
                 </form>
               )}
             </Card>

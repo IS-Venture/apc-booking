@@ -142,3 +142,28 @@ describe("totals", () => {
     expect(t).toEqual({ subtotalCents: 1200, discountCents: 150, totalCents: 1050 });
   });
 });
+
+describe("English quotes", () => {
+  it("writes line labels in English and uses English names when written", () => {
+    const d = buildQuoteDraft({
+      inquiry: inq({ destinationId: "mid", readyByTime: "10:00", extraSocials: 2, hairInterest: "yes" }),
+      pkg: { ...pkgAP, nameEn: "Ana Paula package" }, destination: merida, seasons: [high, low], travelRates: rates, hotelRule: hotelMid,
+      extras: extras.map((x) => (x.id === "bag" ? { ...x, nameEn: "Checked bag" } : x)), settings: { hairIncludesSocials: true }, locale: "en",
+    });
+    const labels = d.lines.map((l) => l.labelEs);
+    expect(labels).toContain("Ana Paula package");
+    expect(labels).toContain("Additional guest makeup");
+    expect(labels).toContain("Bridal hair");
+    expect(labels).toContain("Guest hair");
+    expect(labels).toContain("Travel to Mérida");
+    expect(labels).toContain("Hotel (night before)");
+    expect(labels).toContain("Checked bag");
+    expect(labels).toContain("Viáticos asistente José"); // no English name written → Spanish
+  });
+  it("marks an unknown destination as to be quoted in English", () => {
+    const d = build({ destinationId: null, destinationOther: "Valle de Bravo" }, null);
+    expect(d.lines.find((l) => l.kind === "travel")?.labelEs).toBe("Traslado a Valle de Bravo (por cotizar)");
+    const e = buildQuoteDraft({ inquiry: inq({ destinationId: null, destinationOther: "Valle de Bravo" }), pkg: pkgAP, destination: null, seasons: [], travelRates: [], hotelRule: null, extras: [], settings, locale: "en" });
+    expect(e.lines.find((l) => l.kind === "travel")?.labelEs).toBe("Travel to Valle de Bravo (to be quoted)");
+  });
+});

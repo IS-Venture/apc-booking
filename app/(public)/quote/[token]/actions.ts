@@ -4,10 +4,14 @@ import { db } from "@/lib/db";
 import { acceptQuote, QuoteNotAcceptable } from "@/lib/bridal/quotes";
 import { lockWeddingDate } from "@/lib/bridal/booking";
 import { loadQuote } from "@/lib/bridal/quotes";
+import { asLocale, withLang } from "@/lib/i18n";
+import { messages } from "@/messages/public";
 
 export async function acceptQuoteAction(_prev: { error?: string }, fd: FormData): Promise<{ error?: string }> {
   const token = String(fd.get("token") ?? "");
-  if (!/^[a-f0-9]{32,}$/.test(token)) return { error: "Enlace inválido" };
+  const lang = asLocale(fd.get("lang"));
+  const m = messages(lang).errors;
+  if (!/^[a-f0-9]{32,}$/.test(token)) return { error: m.invalidLink };
   const selected = fd.getAll("optional").map(String);
   let dest = "";
   try {
@@ -16,11 +20,11 @@ export async function acceptQuoteAction(_prev: { error?: string }, fd: FormData)
       if (d?.inq) await lockWeddingDate(tx, d.inq.weddingDate);
       return acceptQuote(tx, token, selected);
     });
-    dest = r.depositToken ? `/pay/${r.depositToken}` : `/quote/${token}?ok=1`;
+    dest = withLang(r.depositToken ? `/pay/${r.depositToken}` : `/quote/${token}?ok=1`, lang);
   } catch (e) {
-    if (e instanceof QuoteNotAcceptable) return { error: e.message };
+    if (e instanceof QuoteNotAcceptable) return { error: e.text(lang) };
     console.error("accept failed", (e as Error).message);
-    return { error: "No pudimos registrar tu aceptación. Intenta de nuevo o escríbenos." };
+    return { error: m.acceptFailed };
   }
   redirect(dest);
 }

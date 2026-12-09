@@ -12,7 +12,7 @@ import { appUrl } from "../actions-shared";
 import { fmtDate, fmtDateTime } from "../format";
 import { todayLocal } from "../time";
 import { bridalAvailabilityFor } from "../bridal/service";
-import { t } from "../i18n";
+import { t, withLang } from "../i18n";
 
 /** Sends through Zernio (only inside the 24h window) and stores the message. */
 export async function sendReply(ex: Executor, conversationId: string, body: string, staffId: string | null) {
@@ -60,7 +60,10 @@ export async function prepareDraft(ex: Executor, conversationId: string, opts: {
   await ex.update(conversations).set({ triage }).where(eq(conversations.id, conversationId));
   if (!s["ai.enabled"] && !opts.force) return { triage, draft: null };
 
-  const [client] = c.clientId ? await ex.select().from(clients).where(eq(clients.id, c.clientId)) : [];
+  let [client] = c.clientId ? await ex.select().from(clients).where(eq(clients.id, c.clientId)) : [];
+  // A client who writes in English gets English emails, quotes and drafts from now on (staff can change it on the client page).
+  if (client && triage.language === "en" && client.language !== "en") [client] = await ex.update(clients).set({ language: "en" }).where(eq(clients.id, client.id)).returning();
+  const lang = triage.language === "en" || client?.language === "en" ? "en" : "es";
   const upcoming = c.clientId ? await ex.select({ a: appointments, s: services.nameEs }).from(appointments).leftJoin(services, eq(services.id, appointments.serviceId))
     .where(and(eq(appointments.clientId, c.clientId), gte(appointments.startsAt, new Date()), ne(appointments.status, "cancelled"))).orderBy(asc(appointments.startsAt)).limit(5) : [];
   const bridal = c.clientId ? await ex.select().from(bridalInquiries).where(eq(bridalInquiries.clientId, c.clientId)) : [];
@@ -73,14 +76,14 @@ export async function prepareDraft(ex: Executor, conversationId: string, opts: {
   const faq = await ex.select().from(faqEntries).where(eq(faqEntries.active, true)).orderBy(asc(faqEntries.sort));
   const ctx: DraftContext = {
     model: s["ai.draft_model"], tone: s["ai.tone_es"], today,
-    studio: { name: s["studio.name"], address: s["studio.address"], bookingUrl: appUrl("/reservar"), bridalUrl: appUrl("/novias") },
+    studio: { name: s["studio.name"], address: s["studio.address"], bookingUrl: withLang(appUrl("/reservar"), lang), bridalUrl: withLang(appUrl("/novias"), lang) },
     client: {
       name: client?.fullName ?? c.participantName ?? "", notes: client?.notes,
       upcoming: upcoming.map((u) => `${u.s ?? "cita"} ${fmtDateTime(u.a.startsAt)} (${t("appointmentStatus", u.a.status)})`),
       bridal: bridal.map((b) => `wedding ${b.weddingDate}, ${t("option", b.option)}, stage: ${t("stage", b.stage)}`),
     },
     messages: history.map((m) => ({ direction: m.direction as "in" | "out", body: m.body ?? "", at: fmtDateTime(m.createdAt) })),
-    faq: faq.map((f) => ({ q: f.questionEs, a: f.answerEs })), facts, intent: triage.intent,
+    faq: faq.map((f) => ({ q: f.questionEs, a: f.answerEs })), facts, intent: triage.intent, language: lang,
   };
   const draft = await draftReply(ctx);
   await ex.update(conversations).set({ draftBody: draft.text, draftGeneratedAt: new Date() }).where(eq(conversations.id, conversationId));

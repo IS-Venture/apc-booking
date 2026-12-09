@@ -23,6 +23,7 @@ export async function saveClient(fd: FormData) {
       email: normalizeEmail(str(fd, "email")),
       notes: str(fd, "notes") || null,
       tags: str(fd, "tags").split(",").map((t) => t.trim()).filter(Boolean),
+      language: str(fd, "language") === "en" ? ("en" as const) : ("es" as const),
     };
     if (phone && !patch.phoneE164) throw new Error("Teléfono inválido. Usa 10 dígitos o formato +52…");
     await asStaff(staff.id, async (tx) => {

@@ -4,13 +4,15 @@ import type { Executor } from "../db";
 import { appointments, artists, clients, services, workingHours } from "@/db/schema";
 import { slotsForAnyArtist, dayWindow } from "../availability/slots";
 import { busyByArtist, createAppointment, releaseExpiredHolds } from "../calendar";
-import { requestAppointmentDeposit, sendAppointmentConfirmation } from "../payments/service";
+import { bookingUrl, requestAppointmentDeposit, sendAppointmentConfirmation } from "../payments/service";
 import { findOrCreateClient } from "../clients/match";
 import { getSettings } from "../settings";
 import { addDays, localDate, localTime, todayLocal } from "../time";
 import { alertStaff, sendTemplateEmail } from "../notifications/email";
-import { fmtDate, fmtDateTime } from "../format";
-import { appUrl } from "../actions-shared";
+import { fmtDate, fmtDateTime, fmtFor } from "../format";
+import { CodedError } from "../errors";
+import { asLocale, pick, type Locale } from "../i18n";
+import { messages } from "@/messages/public";
 
 export async function bookableServices(ex: Executor) {
   return ex.select().from(services).where(and(eq(services.active, true), eq(services.bookableOnline, true))).orderBy(asc(services.sort));
@@ -35,20 +37,20 @@ export async function availableSlots(ex: Executor, p: { serviceId: string; date:
   return { service: svc, slots: slots.map((x) => ({ time: localTime(x.start), start: x.start.toISOString(), artistIds: x.artistIds })), artists: pool.map((a) => ({ id: a.id, name: a.name })) };
 }
 
-export class BookingError extends Error {}
+export class BookingError extends CodedError {}
 
 export async function bookOnline(ex: Executor, p: {
   serviceId: string; date: string; time: string; artistId?: string | null;
-  fullName: string; phone: string; email: string; instagram?: string; notes?: string;
+  fullName: string; phone: string; email: string; instagram?: string; notes?: string; language?: Locale;
 }) {
   await releaseExpiredHolds(ex);
   const s = await getSettings(ex);
-  if (!s["booking.enabled"]) throw new BookingError("Las reservas en línea están pausadas. Escríbenos por WhatsApp.");
+  if (!s["booking.enabled"]) throw new BookingError("booking_paused");
   const { service, slots } = await availableSlots(ex, { serviceId: p.serviceId, date: p.date, artistId: p.artistId });
-  if (!service || !service.bookableOnline) throw new BookingError("Servicio no disponible en línea.");
+  if (!service || !service.bookableOnline) throw new BookingError("service_unavailable");
   const slot = slots.find((x) => x.time === p.time);
-  if (!slot) throw new BookingError("Ese horario ya no está disponible. Elige otro.");
-  const client = await findOrCreateClient(ex, { fullName: p.fullName, phone: p.phone, email: p.email, instagram: p.instagram, source: "online" });
+  if (!slot) throw new BookingError("slot_taken");
+  const client = await findOrCreateClient(ex, { fullName: p.fullName, phone: p.phone, email: p.email, instagram: p.instagram, source: "online", language: p.language });
   const needsDeposit = service.depositType !== "none" && service.depositValue > 0;
   const appt = await createAppointment(ex, {
     artistId: slot.artistIds[0], serviceId: service.id, clientId: client.id, startsAt: new Date(slot.start), source: "online",
@@ -70,22 +72,24 @@ export async function loadByManageToken(ex: Executor, token: string) {
   return row ?? null;
 }
 
-export function canChange(a: { startsAt: Date; status: string; bridalBookingId: string | null }, cutoffHours: number, now = new Date()) {
-  if (a.bridalBookingId) return { ok: false, reason: "Las citas de boda se cambian directamente con el estudio." };
-  if (!["held", "confirmed"].includes(a.status)) return { ok: false, reason: "Esta cita ya no se puede modificar." };
-  if (+a.startsAt - +now < cutoffHours * 3_600_000) return { ok: false, reason: `Los cambios en línea se permiten hasta ${cutoffHours} horas antes. Escríbenos por WhatsApp.` };
-  return { ok: true as const };
+export type ChangeCheck = { ok: true } | { ok: false; code: "bridal_appointment" | "not_changeable" | "too_late"; vars?: Record<string, number> };
+
+export function canChange(a: { startsAt: Date; status: string; bridalBookingId: string | null }, cutoffHours: number, now = new Date()): ChangeCheck {
+  if (a.bridalBookingId) return { ok: false, code: "bridal_appointment" };
+  if (!["held", "confirmed"].includes(a.status)) return { ok: false, code: "not_changeable" };
+  if (+a.startsAt - +now < cutoffHours * 3_600_000) return { ok: false, code: "too_late", vars: { hours: cutoffHours } };
+  return { ok: true };
 }
 
 export async function rescheduleByToken(ex: Executor, token: string, date: string, time: string) {
   const row = await loadByManageToken(ex, token);
-  if (!row?.a.serviceId) throw new BookingError("Cita no encontrada.");
+  if (!row?.a.serviceId) throw new BookingError("not_found");
   const s = await getSettings(ex);
   const chk = canChange(row.a, s["booking.cancel_cutoff_hours"]);
-  if (!chk.ok) throw new BookingError(chk.reason);
+  if (!chk.ok) throw new BookingError(chk.code, chk.vars);
   const { slots } = await availableSlots(ex, { serviceId: row.a.serviceId, date, excludeAppointmentId: row.a.id });
   const slot = slots.find((x) => x.time === time);
-  if (!slot) throw new BookingError("Ese horario ya no está disponible.");
+  if (!slot) throw new BookingError("slot_taken");
   const artistId = slot.artistIds.includes(row.a.artistId) ? row.a.artistId : slot.artistIds[0];
   const start = new Date(slot.start);
   const dur = +row.a.endsAt - +row.a.startsAt;
@@ -98,13 +102,14 @@ export async function rescheduleByToken(ex: Executor, token: string, date: strin
 
 export async function cancelByToken(ex: Executor, token: string) {
   const row = await loadByManageToken(ex, token);
-  if (!row) throw new BookingError("Cita no encontrada.");
+  if (!row) throw new BookingError("not_found");
   const s = await getSettings(ex);
   const chk = canChange(row.a, s["booking.cancel_cutoff_hours"]);
-  if (!chk.ok) throw new BookingError(chk.reason);
+  if (!chk.ok) throw new BookingError(chk.code, chk.vars);
   await ex.update(appointments).set({ status: "cancelled", cancelledReason: "client_online", holdExpiresAt: null }).where(eq(appointments.id, row.a.id));
   const [c] = row.a.clientId ? await ex.select().from(clients).where(eq(clients.id, row.a.clientId)) : [];
-  await sendTemplateEmail("appointment_cancelled", c?.email, { name: c?.fullName, service: row.s?.nameEs ?? "cita", date: fmtDate(row.a.startsAt, "EEEE d 'de' MMMM"), time: localTime(row.a.startsAt), booking_url: appUrl("/reservar") });
+  const lang = asLocale(c?.language);
+  await sendTemplateEmail("appointment_cancelled", c?.email, { name: c?.fullName, service: row.s ? pick(lang, row.s.nameEs, row.s.nameEn) : messages(lang).pay.appointment, date: fmtFor(row.a.startsAt, "dayMonth", lang), time: fmtFor(row.a.startsAt, "time", lang), booking_url: bookingUrl(lang) }, lang);
   await alertStaff("Cita cancelada por la clienta", `${row.s?.nameEs ?? "Cita"} del ${fmtDateTime(row.a.startsAt)} con ${row.artist}. Revisa si hay anticipo que aplicar o devolver.`);
   return { date: localDate(row.a.startsAt) };
 }

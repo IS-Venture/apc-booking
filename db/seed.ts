@@ -26,6 +26,23 @@ export const TEMPLATES: (typeof s.messageTemplates.$inferInsert)[] = [
   { key: "wa_date_taken", channel: "whatsapp", name: "WhatsApp: fecha ocupada, ofrecer otra opción", bodyEs: "Hola {{name}}, te escribimos porque la fecha {{wedding_date}} con {{option}} acaba de apartarse con anticipo. Aún podemos atenderte con {{other_option}}. ¿Te gustaría que te enviemos la cotización?" },
 ];
 
+/** English versions, used for clients whose language is English. Staff-only templates stay Spanish. */
+const TEMPLATES_EN: Record<string, { subjectEn?: string; bodyEn: string }> = {
+  inquiry_received: { subjectEn: "We received your request, {{name}} 💍", bodyEn: "Hi {{name}},\n\nThank you for thinking of us for your wedding on {{wedding_date}}. We have your details and will send you your personalized quote shortly.\n\nAny questions, message us on WhatsApp: {{studio_whatsapp}}\n\nWarmly,\n{{studio}}" },
+  quote_sent: { subjectEn: "Your quote for {{wedding_date}}", bodyEn: "Hi {{name}},\n\nHere is your personalized quote:\n{{quote_url}}\n\nIt is valid until {{valid_until}}. Remember that the date is reserved only once the deposit is paid.\n\n{{studio}}" },
+  payment_link: { subjectEn: "Your {{label}}: {{amount}}", bodyEn: "Hi {{name}},\n\nYou can pay your {{label}} of {{amount}} by card or SPEI bank transfer here:\n{{pay_url}}\n\nDue by: {{due_date}}.\n\n{{studio}}" },
+  payment_received: { subjectEn: "We received your payment of {{amount}}", bodyEn: "Hi {{name}},\n\nWe received your payment of {{amount}} ({{label}}). Thank you!\n\n{{extra}}\n\n{{studio}}" },
+  balance_reminder: { subjectEn: "Reminder: {{label}} of {{amount}} due {{due_date}}", bodyEn: "Hi {{name}},\n\nA friendly reminder that your {{label}} of {{amount}} is due on {{due_date}}. Amount still due: {{remaining}}.\n\nPay here: {{pay_url}}\n\n{{studio}}" },
+  appointment_confirmation: { subjectEn: "Your appointment is confirmed: {{date}} {{time}}", bodyEn: "Hi {{name}},\n\nYour {{service}} appointment with {{artist}} is confirmed for {{date}} at {{time}}.\n\nAddress: {{address}}\n\nTo change or cancel: {{manage_url}}\n\n{{policy}}\n\n{{studio}}" },
+  appointment_reminder: { subjectEn: "See you {{date}} at {{time}}", bodyEn: "Hi {{name}},\n\nA reminder of your {{service}} appointment with {{artist}} on {{date}} at {{time}}.\n\nTo change or cancel: {{manage_url}}\n\n{{studio}}" },
+  appointment_cancelled: { subjectEn: "Your appointment on {{date}} was cancelled", bodyEn: "Hi {{name}},\n\nYour {{service}} appointment on {{date}} at {{time}} was cancelled. To book again: {{booking_url}}\n\n{{studio}}" },
+  wa_quote_followup: { bodyEn: "Hi {{name}} 🤍 Did you get a chance to look at your quote for {{wedding_date}}? Here it is again: {{quote_url}} We are happy to answer any questions." },
+  wa_balance_reminder: { bodyEn: "Hi {{name}}, a reminder that your {{label}} of {{amount}} is due on {{due_date}}. You can pay here: {{pay_url}}" },
+  wa_appointment_reminder: { bodyEn: "Hi {{name}}, see you on {{date}} at {{time}} for your {{service}} with {{artist}} ✨" },
+  wa_date_taken: { bodyEn: "Hi {{name}}, we are writing because {{wedding_date}} with {{option}} has just been reserved with a deposit. We can still do your wedding with {{other_option}}. Would you like us to send you that quote?" },
+};
+for (const t of TEMPLATES) Object.assign(t, TEMPLATES_EN[t.key] ?? {});
+
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
@@ -34,6 +51,10 @@ async function main() {
   const production = process.argv.includes("--production");
 
   await db.insert(s.messageTemplates).values(TEMPLATES).onConflictDoNothing();
+  // databases seeded before the English version: add the English texts where none were written yet
+  for (const [key, t] of Object.entries(TEMPLATES_EN)) {
+    await db.execute(sql`update message_templates set subject_en = coalesce(subject_en, ${t.subjectEn ?? null}), body_en = ${t.bodyEn} where key = ${key} and body_en is null`);
+  }
   // staffing rules have no natural key: only add the defaults to an empty table, so re-running the seed is safe
   if (!(await db.select({ id: s.staffingRules.id }).from(s.staffingRules).limit(1)).length) await db.insert(s.staffingRules).values([
     { socialsFrom: 0, socialsTo: 3, makeupArtistsNeeded: 1 },
@@ -85,10 +106,10 @@ async function main() {
   ]);
 
   const svc = await db.insert(s.services).values([
-    { nameEs: "Maquillaje social", category: "social", skillRequired: "makeup", durationMin: 75, bufferMin: 15, priceCents: 180_000, depositType: "percent", depositValue: 50, bookableOnline: true, sort: 1, descriptionEs: "Maquillaje para evento, incluye pestañas." },
-    { nameEs: "Peinado", category: "hair", skillRequired: "hair", durationMin: 60, bufferMin: 15, priceCents: 120_000, depositType: "percent", depositValue: 50, bookableOnline: true, sort: 2, descriptionEs: "Peinado para evento." },
-    { nameEs: "Diseño de cejas", category: "brows", skillRequired: "brows", durationMin: 45, bufferMin: 0, priceCents: 60_000, depositType: "fixed", depositValue: 200, bookableOnline: true, sort: 3 },
-    { nameEs: "Prueba de maquillaje novia", category: "bridal", skillRequired: "makeup", durationMin: 120, bufferMin: 15, priceCents: 250_000, depositType: "none", bookableOnline: false, sort: 4 },
+    { nameEs: "Maquillaje social", nameEn: "Event makeup", descriptionEn: "Makeup for your event, lashes included.", category: "social", skillRequired: "makeup", durationMin: 75, bufferMin: 15, priceCents: 180_000, depositType: "percent", depositValue: 50, bookableOnline: true, sort: 1, descriptionEs: "Maquillaje para evento, incluye pestañas." },
+    { nameEs: "Peinado", nameEn: "Hair styling", descriptionEn: "Hair styling for your event.", category: "hair", skillRequired: "hair", durationMin: 60, bufferMin: 15, priceCents: 120_000, depositType: "percent", depositValue: 50, bookableOnline: true, sort: 2, descriptionEs: "Peinado para evento." },
+    { nameEs: "Diseño de cejas", nameEn: "Brow design", category: "brows", skillRequired: "brows", durationMin: 45, bufferMin: 0, priceCents: 60_000, depositType: "fixed", depositValue: 200, bookableOnline: true, sort: 3 },
+    { nameEs: "Prueba de maquillaje novia", nameEn: "Bridal makeup trial", category: "bridal", skillRequired: "makeup", durationMin: 120, bufferMin: 15, priceCents: 250_000, depositType: "none", bookableOnline: false, sort: 4 },
   ]).returning();
   await db.insert(s.servicePrices).values([
     { serviceId: svc[0].id, artistLevel: "ana_paula", priceCents: 450_000 },
@@ -97,8 +118,8 @@ async function main() {
 
   // ── pricing tables (EXAMPLE prices: replace in Ajustes) ──
   await db.insert(s.packages).values([
-    { option: "ana_paula", nameEs: "Novia con Ana Paula", basePriceCents: 4_500_000, includesEs: "Maquillaje de novia por Ana Paula, prueba previa, pestañas y retoque.", extraSocialPriceCents: 250_000, hairBridePriceCents: 350_000, hairSocialPriceCents: 150_000, brideDurationMin: 120, socialDurationMin: 45 },
-    { option: "team", nameEs: "Novia con el equipo APC", basePriceCents: 1_800_000, includesEs: "Maquillaje de novia por artista senior del equipo, prueba previa y pestañas.", extraSocialPriceCents: 180_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 120_000, brideDurationMin: 120, socialDurationMin: 45 },
+    { option: "ana_paula", nameEs: "Novia con Ana Paula", nameEn: "Bride with Ana Paula", includesEn: "Bridal makeup by Ana Paula, trial, lashes and touch-up.", basePriceCents: 4_500_000, includesEs: "Maquillaje de novia por Ana Paula, prueba previa, pestañas y retoque.", extraSocialPriceCents: 250_000, hairBridePriceCents: 350_000, hairSocialPriceCents: 150_000, brideDurationMin: 120, socialDurationMin: 45 },
+    { option: "team", nameEs: "Novia con el equipo APC", nameEn: "Bride with the APC team", includesEn: "Bridal makeup by a senior team artist, trial and lashes.", basePriceCents: 1_800_000, includesEs: "Maquillaje de novia por artista senior del equipo, prueba previa y pestañas.", extraSocialPriceCents: 180_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 120_000, brideDurationMin: 120, socialDurationMin: 45 },
   ]);
   const dest = await db.insert(s.destinations).values([
     { name: "Guadalajara", zone: "Local", sort: 1 },
@@ -127,9 +148,9 @@ async function main() {
     ["Puerto Vallarta", "CDMX", "Mérida", "Monterrey"].map((n) => ({ destinationId: D[n].id, nightBeforeIfReadyBefore: "12:00", nightAfterMode: "if_ready_after" as const, nightAfterIfReadyAfter: "16:00", hotelCentsAnaPaula: 450_000, hotelCentsTeam: 300_000 })),
   );
   await db.insert(s.quoteExtras).values([
-    { nameEs: "Viáticos de asistente (José)", option: "ana_paula", appliesWhen: "requires_travel", pricing: "fixed", amountCents: 350_000, sort: 1 },
-    { nameEs: "Maleta documentada", option: "ana_paula", appliesWhen: "needs_flight", pricing: "fixed", amountCents: 90_000, sort: 2 },
-    { nameEs: "Alimentos (por noche)", option: "ana_paula", appliesWhen: "has_hotel", pricing: "per_night", amountCents: 80_000, sort: 3 },
+    { nameEs: "Viáticos de asistente (José)", nameEn: "Assistant travel expenses (José)", option: "ana_paula", appliesWhen: "requires_travel", pricing: "fixed", amountCents: 350_000, sort: 1 },
+    { nameEs: "Maleta documentada", nameEn: "Checked bag", option: "ana_paula", appliesWhen: "needs_flight", pricing: "fixed", amountCents: 90_000, sort: 2 },
+    { nameEs: "Alimentos (por noche)", nameEn: "Meals (per night)", option: "ana_paula", appliesWhen: "has_hotel", pricing: "per_night", amountCents: 80_000, sort: 3 },
   ]);
 
   await db.insert(s.faqEntries).values([

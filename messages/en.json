@@ -1,0 +1,110 @@
+{
+  "appointmentStatus": {
+    "held": "On hold",
+    "confirmed": "Confirmed",
+    "completed": "Completed",
+    "no_show": "No-show",
+    "cancelled": "Cancelled"
+  },
+  "paymentBadge": {
+    "unpaid": "Unpaid",
+    "deposit": "Deposit paid",
+    "paid": "Paid",
+    "none": "No deposit required"
+  },
+  "stage": {
+    "new_inquiry": "New inquiry",
+    "quote_drafted": "Quote drafted",
+    "quote_sent": "Quote sent",
+    "accepted": "Accepted",
+    "deposit_paid": "Deposit paid",
+    "balance_due": "Balance due",
+    "paid_in_full": "Paid in full",
+    "wedding_done": "Wedding done",
+    "lost": "Lost",
+    "date_taken": "Date taken"
+  },
+  "quoteStatus": {
+    "draft": "Draft",
+    "sent": "Sent",
+    "accepted": "Accepted",
+    "expired": "Expired",
+    "superseded": "Replaced"
+  },
+  "installmentStatus": {
+    "open": "Due",
+    "partially_paid": "Partially paid",
+    "paid": "Paid",
+    "overdue": "Overdue",
+    "void": "Void"
+  },
+  "installmentKind": {
+    "deposit": "Deposit",
+    "balance": "Balance",
+    "other": "Payment"
+  },
+  "conversationStatus": {
+    "needs_reply": "Needs reply",
+    "waiting_client": "Waiting for client",
+    "closed": "Closed"
+  },
+  "channel": {
+    "whatsapp": "WhatsApp",
+    "instagram": "Instagram"
+  },
+  "option": {
+    "ana_paula": "Ana Paula",
+    "team": "APC Team"
+  },
+  "hair": {
+    "yes": "Yes",
+    "unsure": "Not sure yet",
+    "no": "No"
+  },
+  "level": {
+    "ana_paula": "Ana Paula",
+    "senior": "Senior",
+    "team": "Team"
+  },
+  "method": {
+    "card": "Card",
+    "spei": "SPEI bank transfer",
+    "cash": "Cash",
+    "external_transfer": "Bank transfer to the studio",
+    "other": "Other"
+  },
+  "category": {
+    "social": "Social",
+    "hair": "Hair",
+    "brows": "Brows",
+    "bridal": "Bridal",
+    "other": "Other"
+  },
+  "lineKind": {
+    "package": "Package",
+    "socials": "Guest makeup",
+    "hair": "Hair",
+    "travel": "Travel",
+    "hotel": "Hotel",
+    "extra": "Extra",
+    "discount": "Discount",
+    "other": "Other"
+  },
+  "flag": {
+    "travel_manual": "Travel to be quoted manually",
+    "ready_time_unknown": "Ready time missing (lodging not calculated)",
+    "no_package": "No active package for this option"
+  },
+  "location": {
+    "studio": "Studio",
+    "on_site": "On location"
+  },
+  "source": {
+    "staff": "Staff",
+    "online": "Online",
+    "bulk": "Paper diary",
+    "bridal": "Wedding",
+    "phone": "Phone",
+    "walk_in": "Walk-in"
+  }
+}

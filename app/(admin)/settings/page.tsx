@@ -8,11 +8,16 @@ import { asStaff } from "@/lib/db";
 import { artists } from "@/db/schema";
 import { asc } from "drizzle-orm";
 import { appUrl } from "@/lib/actions";
+import { T } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
 
-export const metadata = { title: "Ajustes" };
+export async function generateMetadata() {
+  return { title: (await getStaffI18n()).tr("Ajustes") };
+}
 
 export default async function SettingsIndex({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff();
+  const { tr } = await getStaffI18n();
   const sp = await searchParams;
   const visible = ENTITY_KEYS.filter((k) => can(staff.role, ENTITIES[k].perm));
   const groups = { equipo: "Equipo y servicios", precios: "Precios y reglas de novias", mensajes: "Mensajes e IA" } as const;
@@ -26,15 +31,15 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
       <div className="grid gap-4 lg:grid-cols-2">
         {isArtist && (
           <Card title="Mi agenda">
-            <p className="mb-3 text-sm">Bloquea tu tiempo libre y suscríbete a tu calendario en el teléfono.</p>
-            <Link className="btn" href="/calendar/time-off">Bloquear tiempo / calendario en mi teléfono</Link>
+            <p className="mb-3 text-sm"><T>Bloquea tu tiempo libre y suscríbete a tu calendario en el teléfono.</T></p>
+            <Link className="btn" href="/calendar/time-off"><T>Bloquear tiempo / calendario en mi teléfono</T></Link>
           </Card>
         )}
         {ruleGroups.length > 0 && (
           <Card title="Reglas y políticas">
             <ul className="grid gap-1 sm:grid-cols-2">
               {ruleGroups.map((g) => (
-                <li key={g.prefix}><Link className="link" href={`/settings/rules?group=${g.prefix}`}>{g.title}</Link></li>
+                <li key={g.prefix}><Link className="link" href={`/settings/rules?group=${g.prefix}`}>{tr(g.title)}</Link></li>
               ))}
             </ul>
           </Card>
@@ -47,8 +52,8 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
               <ul className="space-y-2">
                 {ks.map((k) => (
                   <li key={k}>
-                    <Link className="link font-medium" href={`/settings/e/${k}`}>{ENTITIES[k].title}</Link>
-                    {"description" in ENTITIES[k] && <div className="text-xs text-muted">{ENTITIES[k].description}</div>}
+                    <Link className="link font-medium" href={`/settings/e/${k}`}>{tr(ENTITIES[k].title)}</Link>
+                    {"description" in ENTITIES[k] && <div className="text-xs text-muted">{tr(ENTITIES[k].description)}</div>}
                   </li>
                 ))}
               </ul>
@@ -70,10 +75,10 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
         {can(staff.role, "settings") && (
           <Card title="Registros y enlaces">
             <ul className="space-y-1">
-              <li><Link className="link" href="/settings/emails">Correos enviados</Link></li>
-              <li><Link className="link" href="/settings/audit">Bitácora de cambios (precios, cotizaciones, pagos)</Link></li>
-              <li>Página de reservas: <a className="link" href={appUrl("/reservar")} target="_blank">{appUrl("/reservar")}</a></li>
-              <li>Formulario de novias: <a className="link" href={appUrl("/novias")} target="_blank">{appUrl("/novias")}</a></li>
+              <li><Link className="link" href="/settings/emails"><T>Correos enviados</T></Link></li>
+              <li><Link className="link" href="/settings/audit"><T>Bitácora de cambios (precios, cotizaciones, pagos)</T></Link></li>
+              <li><T>Página de reservas:</T> <a className="link" href={appUrl("/reservar")} target="_blank">{appUrl("/reservar")}</a></li>
+              <li><T>Formulario de novias:</T> <a className="link" href={appUrl("/novias")} target="_blank">{appUrl("/novias")}</a></li>
             </ul>
           </Card>
         )}

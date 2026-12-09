@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { bulkSave, type BulkRow, type BulkResult } from "../actions";
+import { T, useTr } from "@/components/staff-lang";
 
 type Opt = { id: string; name: string };
 const EMPTY = (date: string): BulkRow => ({ date, time: "", artistId: "", serviceId: "", durationMin: "", clientName: "", phone: "", notes: "" });
@@ -35,6 +36,7 @@ export function BulkGrid({ artists, services, today }: { artists: Opt[]; service
   const [results, setResults] = useState<Record<number, BulkResult>>({});
   const [allowDup, setAllowDup] = useState(false);
   const [pending, start] = useTransition();
+  const { tr } = useTr();
 
   const set = (i: number, k: keyof BulkRow, v: string) => setRows((r) => r.map((row, n) => (n === i ? { ...row, [k]: v } : row)));
 
@@ -71,13 +73,13 @@ export function BulkGrid({ artists, services, today }: { artists: Opt[]; service
   return (
     <div className="card overflow-x-auto p-3">
       <details className="mb-3">
-        <summary className="cursor-pointer text-sm font-medium">Pegar desde Excel / Google Sheets</summary>
+        <summary className="cursor-pointer text-sm font-medium"><T>Pegar desde Excel / Google Sheets</T></summary>
         <textarea rows={4} className="input mt-2 font-mono text-xs" placeholder={"9/12/2026\t10:00\tCarla\tMaquillaje social\t\tMaría López\t33 1234 5678\tboda civil"}
-          onPaste={(e) => { e.preventDefault(); importText(e.clipboardData.getData("text")); }} aria-label="Pegar filas" />
-        <p className="text-xs text-muted">Pega aquí las filas copiadas; se agregan a la tabla para revisarlas antes de guardar. Artista y servicio se reconocen por nombre.</p>
+          onPaste={(e) => { e.preventDefault(); importText(e.clipboardData.getData("text")); }} aria-label={tr("Pegar filas")} />
+        <p className="text-xs text-muted"><T>Pega aquí las filas copiadas; se agregan a la tabla para revisarlas antes de guardar. Artista y servicio se reconocen por nombre.</T></p>
       </details>
       <table className="table min-w-[1000px]">
-        <thead><tr><th>Fecha</th><th>Hora</th><th>Artista</th><th>Servicio</th><th>Min</th><th>Clienta</th><th>Teléfono</th><th>Notas</th><th></th></tr></thead>
+        <thead><tr><th><T>Fecha</T></th><th><T>Hora</T></th><th><T>Artista</T></th><th><T>Servicio</T></th><th><T>Min</T></th><th><T>Clienta</T></th><th><T>Teléfono</T></th><th><T>Notas</T></th><th></th></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} className={results[i] ? (results[i].ok ? "bg-ok/5" : "bg-bad/5") : ""}>
@@ -94,16 +96,16 @@ export function BulkGrid({ artists, services, today }: { artists: Opt[]; service
                   )}
                 </td>
               ))}
-              <td className="w-56 p-1 text-xs">{results[i] && <span className={results[i].ok ? "text-ok" : "text-bad"}>{results[i].message}</span>}</td>
+              <td className="w-56 p-1 text-xs">{results[i] && <span className={results[i].ok ? "text-ok" : "text-bad"}>{tr(results[i].message)}</span>}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" className="btn" onClick={() => setRows((r) => [...r, ...Array.from({ length: 5 }, () => EMPTY(r.at(-1)?.date || today))])}>+ 5 filas</button>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allowDup} onChange={(e) => setAllowDup(e.target.checked)} /> Guardar aunque parezca duplicado</label>
-        <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>{pending ? "Guardando…" : "Guardar todo"}</button>
-        {(okCount > 0 || badCount > 0) && <span className="text-sm">{okCount} guardadas · {badCount} con problema</span>}
+        <button type="button" className="btn" onClick={() => setRows((r) => [...r, ...Array.from({ length: 5 }, () => EMPTY(r.at(-1)?.date || today))])}><T>+ 5 filas</T></button>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allowDup} onChange={(e) => setAllowDup(e.target.checked)} /> <T>Guardar aunque parezca duplicado</T></label>
+        <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>{pending ? <T>Guardando…</T> : <T>Guardar todo</T>}</button>
+        {(okCount > 0 || badCount > 0) && <span className="text-sm">{okCount} <T>guardadas ·</T> {badCount} <T>con problema</T></span>}
         
       </div>
     </div>

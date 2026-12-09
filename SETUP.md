@@ -103,7 +103,9 @@ DATABASE_URL="…same…" OWNER_EMAIL="your-email" OWNER_NAME="Ines" pnpm db:see
 
 **Check:** in Supabase → Table Editor you see tables such as `appointments`, `quotes`, `staff_users` with one row (you).
 
-Later schema updates: run `pnpm db:migrate` again with the port-5432 string. It applies only new files and never deletes data. (`pnpm db:reset` refuses to run against anything but localhost.)
+Later schema updates: run `pnpm db:migrate` again with the port-5432 string. It applies only new files and never deletes data.
+
+A database set up before the English version needs those migrations (`0004_english.sql` for clients, `0005_staff_language.sql` for the staff language switch) plus `OWNER_EMAIL=… pnpm db:seed --production` once. The seed only fills English email texts that are still empty, so it never overwrites your edits. (`pnpm db:reset` refuses to run against anything but localhost.)
 
 ---
 
@@ -147,6 +149,15 @@ Log in at `/login` with the `OWNER_EMAIL`. Then fill **Ajustes** (Settings). Eve
 5. **Precios (novias)**: Paquetes de novia (Ana Paula / Equipo: base price, extra social price, hair prices, durations), destinations (travel time, needs flight, hotel threshold), seasons, travel rates (destination × package × season), hotel rules, Ana Paula extras (José's travel, checked bag, meals), staffing rule (artists per number of socials).
 6. **Reglas y políticas**: bridal limits and windows, quote validity and follow-up days, deposit per package (fixed or %), balance due months before the wedding, payment reminder offsets, MSI/SPEI on or off, booking hold minutes, notice, cancellation cut-off and policy text, inbox overdue minutes, AI tone and models.
 7. **Mensajes**: Plantillas de mensajes (email texts with variables like `{{name}}`, and the WhatsApp texts used for wa.me links), Respuestas rápidas, and **Preguntas frecuentes (IA)** (the AI and the rule-based drafts answer from these).
+
+8. **English texts** (for English-speaking clients). Each text clients see has an English field next to the Spanish one; an empty English field shows the Spanish text.
+   - **Servicios**: name and description in English.
+   - **Paquetes de novia**: name and "includes" in English.
+   - **Extras Ana Paula**: name in English.
+   - **Plantillas de mensajes**: English subject and body.
+   - **Reglas y políticas**: the cancellation policy, the bridal intro text, quote terms, bank details and the "How did you hear about us" list in English. The English list must keep the same order as the Spanish one; reports always count the Spanish value.
+
+   Then try `/bridal` and `/book`, the English addresses to use in your Instagram bio or ads.
 
 **Check:** `/novias` shows your packages with "desde" prices; `/reservar` shows only the services marked "bookable online"; a test inquiry produces a quote with the right lines and travel fee.
 
@@ -220,7 +231,8 @@ Costs to know: Meta bills WhatsApp messages sent through the API (replies inside
 - [ ] Resend domain verified; a login email and a booking confirmation arrive and are not in spam.
 - [ ] Cron job ran at least once (Vercel → Cron Jobs → logs show `ok: true`).
 - [ ] Each artist subscribed to her iCal link on her phone.
-- [ ] Privacy notice URL set in Ajustes (linked from every public form).
+- [ ] Privacy notice URL set in Ajustes (linked from every public form). If you have an English privacy notice, link it from the Spanish one: both languages use the same URL.
+- [ ] English texts reviewed (Ajustes, step 4.8): open `/book` and `/bridal`, and send yourself one test booking with an English browser.
 - [ ] Staff accounts: owner role only for Ines and Ana Paula.
 - [ ] Supabase backups on; try one restore into a staging project.
 - [ ] Optional but recommended: an uptime check (e.g. Better Stack or UptimeRobot) on `/novias` and `/reservar`, and Sentry for error alerts (not yet installed, see REPORT.md).

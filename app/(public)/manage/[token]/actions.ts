@@ -2,27 +2,34 @@
 import { redirect } from "next/navigation";
 import { db, isOverlapViolation } from "@/lib/db";
 import { BookingError, cancelByToken, rescheduleByToken } from "@/lib/booking";
+import { asLocale, withLang } from "@/lib/i18n";
 
-const go = (token: string, q: string) => redirect(`/manage/${token}?${q}`);
+/** Errors travel as a code (?error=slot_taken&h=48) so the page shows them in the visitor's language. */
+const go = (token: string, q: string, fd: FormData) => redirect(withLang(`/manage/${token}?${q}`, asLocale(fd.get("lang"))));
+const errQuery = (e: unknown, fallback: string) => {
+  if (e instanceof BookingError) return `error=${e.code}${e.vars.hours ? `&h=${e.vars.hours}` : ""}`;
+  if (isOverlapViolation(e)) return "error=slotTakenNow";
+  return `error=${fallback}`;
+};
 
 export async function rescheduleAction(fd: FormData) {
   const token = String(fd.get("token") ?? "");
-  let err = "";
+  let q = "ok=moved";
   try {
     await db.transaction((tx) => rescheduleByToken(tx, token, String(fd.get("date") ?? ""), String(fd.get("time") ?? "")));
   } catch (e) {
-    err = e instanceof BookingError ? e.message : isOverlapViolation(e) ? "Ese horario se acaba de ocupar." : "No pudimos cambiar la cita.";
+    q = errQuery(e, "rescheduleFailed");
   }
-  go(token, err ? `error=${encodeURIComponent(err)}` : "ok=moved");
+  go(token, q, fd);
 }
 
 export async function cancelAction(fd: FormData) {
   const token = String(fd.get("token") ?? "");
-  let err = "";
+  let q = "ok=cancelled";
   try {
     await db.transaction((tx) => cancelByToken(tx, token));
   } catch (e) {
-    err = e instanceof BookingError ? e.message : "No pudimos cancelar la cita.";
+    q = errQuery(e, "cancelFailed");
   }
-  go(token, err ? `error=${encodeURIComponent(err)}` : "ok=cancelled");
+  go(token, q, fd);
 }

@@ -6,9 +6,11 @@
  */
 import type { LineKind, Option } from "@/db/schema";
 import { timeToMinutes } from "../time";
+import { messages, fmt } from "@/messages/public";
+import { pick, type Locale } from "../i18n";
 
 export type PricingPackage = {
-  option: Option; nameEs: string; basePriceCents: number; includesEs?: string | null;
+  option: Option; nameEs: string; nameEn?: string | null; basePriceCents: number; includesEs?: string | null;
   extraSocialPriceCents: number; hairBridePriceCents: number; hairSocialPriceCents: number; currency: string;
 };
 export type PricingDestination = { id: string; name: string; requiresTravel: boolean; needsFlight: boolean };
@@ -22,7 +24,7 @@ export type PricingHotelRule = {
   hotelCentsAnaPaula: number; hotelCentsTeam: number;
 };
 export type PricingExtra = {
-  id: string; nameEs: string; option: Option | "any";
+  id: string; nameEs: string; nameEn?: string | null; option: Option | "any";
   appliesWhen: "always" | "requires_travel" | "needs_flight" | "has_hotel";
   pricing: "fixed" | "per_night" | "per_social"; amountCents: number; optional: boolean; active: boolean; sort: number;
 };
@@ -77,8 +79,12 @@ export function buildQuoteDraft(p: {
   hotelRule: PricingHotelRule | null;
   extras: PricingExtra[];
   settings: PricingSettings;
+  /** Language of the line labels (the client's language). Default Spanish. */
+  locale?: Locale;
 }): QuoteDraft {
   const { inquiry: q, pkg, destination: dest } = p;
+  const loc = p.locale ?? "es";
+  const L = messages(loc).lines;
   const lines: DraftLine[] = [];
   const flags: QuoteFlag[] = [];
   const add = (l: Omit<DraftLine, "optional" | "selected" | "sourceRuleId"> & Partial<DraftLine>) =>
@@ -86,15 +92,15 @@ export function buildQuoteDraft(p: {
 
   if (!pkg) flags.push("no_package");
   else {
-    add({ kind: "package", labelEs: pkg.nameEs, qty: 1, unitCents: pkg.basePriceCents, sourceRuleId: `package:${pkg.option}` });
+    add({ kind: "package", labelEs: pick(loc, pkg.nameEs, pkg.nameEn), qty: 1, unitCents: pkg.basePriceCents, sourceRuleId: `package:${pkg.option}` });
     if (q.extraSocials > 0) {
-      add({ kind: "socials", labelEs: "Maquillaje social adicional", qty: q.extraSocials, unitCents: pkg.extraSocialPriceCents, sourceRuleId: `package:${pkg.option}:socials` });
+      add({ kind: "socials", labelEs: L.socials, qty: q.extraSocials, unitCents: pkg.extraSocialPriceCents, sourceRuleId: `package:${pkg.option}:socials` });
     }
     if (q.hairInterest !== "no") {
       const optional = q.hairInterest === "unsure";
-      add({ kind: "hair", labelEs: "Peinado novia", qty: 1, unitCents: pkg.hairBridePriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_bride` });
+      add({ kind: "hair", labelEs: L.hairBride, qty: 1, unitCents: pkg.hairBridePriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_bride` });
       if (p.settings.hairIncludesSocials && q.extraSocials > 0) {
-        add({ kind: "hair", labelEs: "Peinado social", qty: q.extraSocials, unitCents: pkg.hairSocialPriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_social` });
+        add({ kind: "hair", labelEs: L.hairSocial, qty: q.extraSocials, unitCents: pkg.hairSocialPriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_social` });
       }
     }
   }
@@ -105,17 +111,17 @@ export function buildQuoteDraft(p: {
   if (!dest) {
     if (q.destinationOther) {
       flags.push("travel_manual");
-      add({ kind: "travel", labelEs: `Traslado a ${q.destinationOther} (por cotizar)`, qty: 1, unitCents: 0, sourceRuleId: "travel:manual" });
+      add({ kind: "travel", labelEs: `${fmt(L.travelTo, { place: q.destinationOther })} ${L.toBeQuoted}`, qty: 1, unitCents: 0, sourceRuleId: "travel:manual" });
     }
   } else {
     if (dest.requiresTravel) {
       const rate =
         p.travelRates.find((r) => r.destinationId === dest.id && r.option === q.option && season && r.seasonId === season.id) ??
         p.travelRates.find((r) => r.destinationId === dest.id && r.option === q.option && r.seasonId === null);
-      if (rate) add({ kind: "travel", labelEs: `Traslado a ${dest.name}`, qty: 1, unitCents: rate.feeCents, sourceRuleId: `travel:${dest.id}:${q.option}:${rate.seasonId ?? "any"}` });
+      if (rate) add({ kind: "travel", labelEs: fmt(L.travelTo, { place: dest.name }), qty: 1, unitCents: rate.feeCents, sourceRuleId: `travel:${dest.id}:${q.option}:${rate.seasonId ?? "any"}` });
       else {
         flags.push("travel_manual");
-        add({ kind: "travel", labelEs: `Traslado a ${dest.name} (por cotizar)`, qty: 1, unitCents: 0, sourceRuleId: "travel:manual" });
+        add({ kind: "travel", labelEs: `${fmt(L.travelTo, { place: dest.name })} ${L.toBeQuoted}`, qty: 1, unitCents: 0, sourceRuleId: "travel:manual" });
       }
     }
     const h = hotelNights(p.hotelRule, q.readyByTime);
@@ -124,8 +130,8 @@ export function buildQuoteDraft(p: {
     const n = Number(h.before) + Number(h.after);
     if (n > 0 && p.hotelRule) {
       const rate = q.option === "ana_paula" ? p.hotelRule.hotelCentsAnaPaula : p.hotelRule.hotelCentsTeam;
-      const which = h.before && h.after ? "noche previa y posterior" : h.before ? "noche previa" : "noche posterior";
-      add({ kind: "hotel", labelEs: `Hospedaje (${which})`, qty: n, unitCents: rate, sourceRuleId: `hotel:${dest.id}` });
+      const which = h.before && h.after ? L.nightBoth : h.before ? L.nightBefore : L.nightAfter;
+      add({ kind: "hotel", labelEs: fmt(L.hotel, { which }), qty: n, unitCents: rate, sourceRuleId: `hotel:${dest.id}` });
     }
   }
 
@@ -140,7 +146,7 @@ export function buildQuoteDraft(p: {
     if (!applies) continue;
     const qty = x.pricing === "fixed" ? 1 : x.pricing === "per_night" ? nightCount : q.extraSocials;
     if (qty <= 0) continue;
-    add({ kind: "extra", labelEs: x.nameEs, qty, unitCents: x.amountCents, optional: x.optional, selected: !x.optional, sourceRuleId: `extra:${x.id}` });
+    add({ kind: "extra", labelEs: pick(loc, x.nameEs, x.nameEn), qty, unitCents: x.amountCents, optional: x.optional, selected: !x.optional, sourceRuleId: `extra:${x.id}` });
   }
 
   return { lines: sortLines(lines), flags, nights, seasonId: season?.id ?? null };

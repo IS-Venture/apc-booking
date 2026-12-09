@@ -3,14 +3,19 @@ import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
 import { PageHeader, Card, Stat } from "@/components/ui";
 import { money } from "@/lib/format";
-import { t } from "@/lib/i18n";
 import { todayLocal, zonedDateTime, addDays } from "@/lib/time";
+import { T } from "@/components/staff-lang";
+import { getStaffI18n } from "@/lib/staff-locale";
+import { getSettings, howFoundLabel } from "@/lib/settings";
 
-export const metadata = { title: "Reportes" };
+export async function generateMetadata() {
+  return { title: (await getStaffI18n()).tr("Reportes") };
+}
 type Row = Record<string, unknown>;
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff("reports");
+  const { tr, te, fd, locale } = await getStaffI18n();
   const sp = await searchParams;
   const today = todayLocal();
   const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.from ?? "") ? sp.from : `${today.slice(0, 7)}-01`;
@@ -20,6 +25,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const b = sql`${zonedDateTime(addDays(to, 1), "00:00").toISOString()}::timestamptz`;
   const q = async <T extends Row>(tx: Parameters<Parameters<typeof asStaff>[1]>[0], s: ReturnType<typeof sql>) => (await tx.execute(s)) as unknown as T[];
   const d = await asStaff(staff.id, async (tx) => ({
+    settings: await getSettings(tx),
     revenue: await q<{ method: string; n: number; total: number }>(tx, sql`select method, count(*)::int n, sum(amount_cents)::int total from payments where received_at >= ${a} and received_at < ${b} group by 1 order by 3 desc`),
     byService: await q<{ name: string; n: number; done: number; noshow: number; cancelled: number; value: number }>(tx, sql`
       select coalesce(s.name_es, case when a.bridal_booking_id is not null then 'Boda' else 'Bloque libre' end) name, count(*)::int n,
@@ -36,8 +42,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         count(*) filter (where exists(select 1 from bridal_bookings bb where bb.inquiry_id=i.id))::int booked,
         count(*) filter (where i.stage in ('lost','date_taken'))::int lost
       from bridal_inquiries i where i.created_at >= ${a} and i.created_at < ${b}`))[0],
-    sources: await q<{ src: string; n: number; booked: number }>(tx, sql`
-      select coalesce(nullif(how_found,''),'(sin dato)') src, count(*)::int n, count(*) filter (where exists(select 1 from bridal_bookings bb where bb.inquiry_id=i.id))::int booked
+    sources: await q<{ src: string | null; n: number; booked: number }>(tx, sql`
+      select nullif(how_found,'') src, count(*)::int n, count(*) filter (where exists(select 1 from bridal_bookings bb where bb.inquiry_id=i.id))::int booked
       from bridal_inquiries i where i.created_at >= ${a} and i.created_at < ${b} group by 1 order by 2 desc`),
     lostReasons: await q<{ reason: string; n: number }>(tx, sql`select coalesce(lost_reason, stage) reason, count(*)::int n from bridal_inquiries where stage in ('lost','date_taken') and updated_at >= ${a} and updated_at < ${b} group by 1 order by 2 desc limit 10`),
     response: (await q<{ median: number | null; n: number }>(tx, sql`
@@ -55,42 +61,42 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const pct = (x: number, y: number) => (y ? `${Math.round((100 * x) / y)}%` : "—");
   return (
     <>
-      <PageHeader title="Reportes" subtitle={`Del ${from} al ${to}`} actions={
-        <form className="flex items-end gap-2"><input type="date" name="from" defaultValue={from} className="input" /><input type="date" name="to" defaultValue={to} className="input" /><button className="btn">Ver</button></form>
+      <PageHeader title="Reportes" subtitle={tr("Del {from} al {to}", { from: fd(from), to: fd(to) })} actions={
+        <form className="flex items-end gap-2"><input type="date" name="from" defaultValue={from} className="input" /><input type="date" name="to" defaultValue={to} className="input" /><button className="btn"><T>Ver</T></button></form>
       } />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Stat label="Cobrado en el periodo" value={money(total)} />
-        <Stat label="Bodas futuras confirmadas" value={money(d.pipeline.booked)} hint={`${money(d.pipeline.owed)} por cobrar`} />
-        <Stat label="Conversión novias (solicitud → anticipo)" value={pct(d.funnel.booked, d.funnel.inquiries)} hint={`${d.funnel.booked} de ${d.funnel.inquiries}`} />
-        <Stat label="Tiempo de respuesta (mediana)" value={d.response.median !== null ? `${Math.round(d.response.median)} min` : "—"} hint={`${d.response.n} mensajes respondidos`} />
+        <Stat label="Bodas futuras confirmadas" value={money(d.pipeline.booked)} hint={tr("{amount} por cobrar", { amount: money(d.pipeline.owed) })} />
+        <Stat label="Conversión novias (solicitud → anticipo)" value={pct(d.funnel.booked, d.funnel.inquiries)} hint={tr("{n} de {m}", { n: d.funnel.booked, m: d.funnel.inquiries })} />
+        <Stat label="Tiempo de respuesta (mediana)" value={d.response.median !== null ? `${Math.round(d.response.median)} min` : "—"} hint={tr("{n} mensajes respondidos", { n: d.response.n })} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Cobros por método">
-          <table className="table"><tbody>{d.revenue.map((r) => <tr key={r.method}><td>{t("method", r.method)}</td><td>{r.n} pagos</td><td className="text-right">{money(r.total)}</td></tr>)}</tbody></table>
+          <table className="table"><tbody>{d.revenue.map((r) => <tr key={r.method}><td>{te("method", r.method)}</td><td>{r.n} <T>pagos</T></td><td className="text-right">{money(r.total)}</td></tr>)}</tbody></table>
         </Card>
         <Card title="Embudo de novias (solicitudes del periodo)">
           <table className="table"><tbody>
-            <tr><td>Solicitudes</td><td className="text-right">{d.funnel.inquiries}</td><td></td></tr>
-            <tr><td>Cotización enviada</td><td className="text-right">{d.funnel.quoted}</td><td className="text-muted">{pct(d.funnel.quoted, d.funnel.inquiries)}</td></tr>
-            <tr><td>Aceptada</td><td className="text-right">{d.funnel.accepted}</td><td className="text-muted">{pct(d.funnel.accepted, d.funnel.quoted)}</td></tr>
-            <tr><td>Anticipo pagado</td><td className="text-right">{d.funnel.booked}</td><td className="text-muted">{pct(d.funnel.booked, d.funnel.accepted)}</td></tr>
-            <tr><td>Perdidas / fecha ocupada</td><td className="text-right">{d.funnel.lost}</td><td></td></tr>
+            <tr><td><T>Solicitudes</T></td><td className="text-right">{d.funnel.inquiries}</td><td></td></tr>
+            <tr><td><T>Cotización enviada</T></td><td className="text-right">{d.funnel.quoted}</td><td className="text-muted">{pct(d.funnel.quoted, d.funnel.inquiries)}</td></tr>
+            <tr><td><T>Aceptada</T></td><td className="text-right">{d.funnel.accepted}</td><td className="text-muted">{pct(d.funnel.accepted, d.funnel.quoted)}</td></tr>
+            <tr><td><T>Anticipo pagado</T></td><td className="text-right">{d.funnel.booked}</td><td className="text-muted">{pct(d.funnel.booked, d.funnel.accepted)}</td></tr>
+            <tr><td><T>Perdidas / fecha ocupada</T></td><td className="text-right">{d.funnel.lost}</td><td></td></tr>
           </tbody></table>
         </Card>
         <Card title="Citas por servicio">
-          <table className="table"><thead><tr><th>Servicio</th><th>Citas</th><th>No asistió</th><th>Canceladas</th><th className="text-right">Valor</th></tr></thead>
+          <table className="table"><thead><tr><th><T>Servicio</T></th><th><T>Citas</T></th><th><T>No asistió</T></th><th><T>Canceladas</T></th><th className="text-right"><T>Valor</T></th></tr></thead>
             <tbody>{d.byService.map((r) => <tr key={r.name}><td>{r.name}</td><td>{r.n}</td><td>{r.noshow}</td><td>{r.cancelled}</td><td className="text-right">{money(r.value)}</td></tr>)}</tbody></table>
         </Card>
         <Card title="Carga por artista">
-          <table className="table"><thead><tr><th>Artista</th><th>Citas</th><th>Horas</th></tr></thead>
+          <table className="table"><thead><tr><th><T>Artista</T></th><th><T>Citas</T></th><th><T>Horas</T></th></tr></thead>
             <tbody>{d.byArtist.map((r) => <tr key={r.name}><td>{r.name}</td><td>{r.n}</td><td>{r.hours}</td></tr>)}</tbody></table>
         </Card>
         <Card title="¿Cómo nos conocieron? (novias)">
-          <table className="table"><thead><tr><th>Fuente</th><th>Solicitudes</th><th>Contrataron</th></tr></thead>
-            <tbody>{d.sources.map((r) => <tr key={r.src}><td>{r.src}</td><td>{r.n}</td><td>{r.booked} <span className="text-muted">({pct(r.booked, r.n)})</span></td></tr>)}</tbody></table>
+          <table className="table"><thead><tr><th><T>Fuente</T></th><th><T>Solicitudes</T></th><th><T>Contrataron</T></th></tr></thead>
+            <tbody>{d.sources.map((r) => <tr key={r.src ?? ""}><td>{r.src ? howFoundLabel(d.settings, r.src, locale) : <T>(sin dato)</T>}</td><td>{r.n}</td><td>{r.booked} <span className="text-muted">({pct(r.booked, r.n)})</span></td></tr>)}</tbody></table>
         </Card>
         <Card title="Motivos de pérdida">
-          <table className="table"><tbody>{d.lostReasons.map((r) => <tr key={r.reason}><td>{r.reason === "date_taken" ? "Fecha ocupada" : r.reason === "lost" ? "Sin motivo" : r.reason}</td><td className="text-right">{r.n}</td></tr>)}</tbody></table>
+          <table className="table"><tbody>{d.lostReasons.map((r) => <tr key={r.reason}><td>{r.reason === "date_taken" ? <T>Fecha ocupada</T> : r.reason === "lost" ? <T>Sin motivo</T> : r.reason}</td><td className="text-right">{r.n}</td></tr>)}</tbody></table>
         </Card>
       </div>
     </>

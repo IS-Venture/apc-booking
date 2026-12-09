@@ -6,6 +6,8 @@ import { asStaff } from "@/lib/db";
 import { bridalInquiries, conversations } from "@/db/schema";
 import { NavLink } from "./nav-link";
 import { redirect } from "next/navigation";
+import { T, StaffLangProvider, StaffLangSwitch } from "@/components/staff-lang";
+import { trStaff } from "@/lib/staff-i18n";
 
 const NAV: { href: string; label: string; perm: Permission | Permission[] }[] = [
   { href: "/today", label: "Hoy", perm: "today" },
@@ -27,6 +29,7 @@ async function signOut() {
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff();
+  const L = staff.language;
   const items = NAV.filter((n) => (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff.role, p)));
   let badges: Record<string, number> = {};
   if (can(staff.role, "inbox")) {
@@ -37,28 +40,32 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     });
   }
   return (
-    <div className="flex min-h-screen">
+    <StaffLangProvider locale={L}>
+    <div lang={L} className="flex min-h-screen">
       <aside className="sticky top-0 flex h-screen w-52 shrink-0 flex-col border-r border-line bg-white/60 px-3 py-5 max-md:hidden">
-        <Link href="/" className="serif mb-6 px-2 text-2xl">APC Studio</Link>
+        <Link href="/" className="serif px-2 text-2xl">APC Studio</Link>
+        <div className="mb-5 px-2 [&>div]:mt-2"><StaffLangSwitch /></div>
         <nav className="flex flex-1 flex-col gap-0.5">
           {items.map((i) => (
-            <NavLink key={i.href} href={i.href} count={badges[i.href]}>{i.label}</NavLink>
+            <NavLink key={i.href} href={i.href} count={badges[i.href]}>{trStaff(i.label, L)}</NavLink>
           ))}
         </nav>
         <div className="border-t border-line px-2 pt-3 text-xs text-muted">
           <div className="font-medium text-ink">{staff.name}</div>
-          <div>{ROLE_LABELS[staff.role]}</div>
-          <form action={signOut}><button className="link mt-2">Salir</button></form>
+          <div>{trStaff(ROLE_LABELS[staff.role], L)}</div>
+          <form action={signOut}><button className="link mt-2"><T>Salir</T></button></form>
         </div>
       </aside>
       <div className="min-w-0 flex-1">
         <nav className="flex gap-1 overflow-x-auto border-b border-line bg-white px-3 py-2 md:hidden">
           {items.map((i) => (
-            <NavLink key={i.href} href={i.href} count={badges[i.href]} compact>{i.label}</NavLink>
+            <NavLink key={i.href} href={i.href} count={badges[i.href]} compact>{trStaff(i.label, L)}</NavLink>
           ))}
+          <div className="ml-auto shrink-0 [&>div]:mt-0"><StaffLangSwitch /></div>
         </nav>
         <main className="mx-auto max-w-[1400px] px-4 py-6 md:px-8">{children}</main>
       </div>
     </div>
+    </StaffLangProvider>
   );
 }
