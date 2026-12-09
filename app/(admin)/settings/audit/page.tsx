@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui";
 
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { settingsHref } from "../topics";
 
 export default async function Audit() {
   const staff = await requireStaff("settings");
@@ -15,7 +16,7 @@ export default async function Audit() {
     tx.select({ a: auditLog, who: staffUsers.name }).from(auditLog).leftJoin(staffUsers, eq(staffUsers.id, auditLog.staffUserId)).orderBy(desc(auditLog.createdAt)).limit(300));
   return (
     <>
-      <PageHeader title="Bitácora de cambios" actions={<Link href="/settings" className="btn"><T>← Ajustes</T></Link>} />
+      <PageHeader title="Bitácora de cambios" actions={<Link href={settingsHref("logs")} className="btn"><T>← Ajustes</T></Link>} />
       <div className="card overflow-x-auto">
         <table className="table">
           <thead><tr><th><T>Fecha</T></th><th><T>Quién</T></th><th><T>Acción</T></th><th><T>Qué</T></th><th><T>Detalle</T></th></tr></thead>

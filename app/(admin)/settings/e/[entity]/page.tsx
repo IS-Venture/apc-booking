@@ -11,6 +11,7 @@ import { saveEntity, deleteEntity } from "../../actions";
 import { money, centsToInput } from "@/lib/format";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { settingsHref, TOPIC_OF_ENTITY } from "../../topics";
 
 type Row = Record<string, unknown> & { id: string };
 
@@ -42,7 +43,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
   const ret = `/settings/e/${key}`;
   return (
     <>
-      <PageHeader title={def.title} subtitle={"description" in def ? def.description : undefined /* PageHeader translates both */} actions={<Link href="/settings" className="btn"><T>← Ajustes</T></Link>} />
+      <PageHeader title={def.title} subtitle={"description" in def ? def.description : undefined /* PageHeader translates both */} actions={<Link href={settingsHref(TOPIC_OF_ENTITY[key])} className="btn"><T>← Ajustes</T></Link>} />
       <Flash sp={sp} />
       <Card title="Agregar" className="mb-4">
         <EntityForm entity={key} fields={fields} refs={refs} ret={ret} />

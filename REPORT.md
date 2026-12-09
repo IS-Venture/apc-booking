@@ -189,6 +189,12 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 ### 12. Settings and reports ✅
 
 **Built**
+- **Ajustes page (list and detail):** a list of topics on the left and the chosen topic's settings on the right. The topics are Estudio y marca, Equipo y horarios, Citas y reservas, Novias y cotizaciones, Pagos, Mensajes e IA, and Registros y enlaces.
+  - Each row shows its current value, such as "Anticipo paquete Equipo · 50%" or "Calendario · 07:00–21:00". A click opens that table, or the rules page scrolled to that exact field, which is highlighted. Each editor's "← Ajustes" link goes back to the same topic.
+  - A search box finds a setting by name in Spanish or English, ignoring accents.
+  - Each role sees only what it can change: the owner sees everything, Cotizaciones sees bridal pricing, Administración sees quick replies, and an artist sees their own time off.
+  - On a phone, the topics scroll sideways above the list.
+  - The topics are defined in `app/(admin)/settings/topics.ts`.
 - Ajustes: artists (level, skills, hours, time off), services, prices per artist level, bridal packages, destinations, seasons, travel rates, hotel rules, Ana Paula extras, staffing rule.
 - About 50 rules and texts: brand, limits, policies, deposits, reminders, AI tone and models.
 - Message templates, FAQ, quick replies, users and roles.
@@ -203,7 +209,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
   - lost reasons;
   - "how did you find us".
 
-**Test:** change a package price, then create a new inquiry: its quote uses the new price, and the change shows in the audit log. Reportes → change dates.
+**Test:** open Ajustes → Pagos → Anticipo paquete Equipo: the rules page opens at that field. Search "anticipo" or "deposit". Sign in as camila@example.com: only Novias y cotizaciones and Registros y enlaces are shown. Change a package price, then create a new inquiry: its quote uses the new price, and the change shows in the audit log. Reportes → change dates.
 
 ### 13. English version ✅
 
@@ -256,7 +262,7 @@ Everything a client sees works in Spanish and English, and so does the staff app
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English) | `pnpm test` | 104 passed |
+| Unit (pricing incl. English quote lines, slots, bridal availability, payment schedule, messaging rules, iCal, AI fallbacks, dictionary parity, language helpers, every staff text has English, Ajustes topics per role) | `pnpm test` | 110 passed |
 | Integration (real Postgres: double booking, concurrency, RLS per role, inbox webhooks, bridal flow incl. "first deposit wins", Stripe events incl. SPEI and duplicates, cron, online booking, English client emails/quotes/links, staff language) | `pnpm test:integration` | 39 passed |
 | End to end (browser: online booking with pay → reschedule → cancel; bride form → quote → accept → pay → booked, PDF; quote versions and old links; language switch; English booking and English bride → quote → PDF → pay; staff app switched to English and back) | `pnpm e2e` | 7 passed |
 | Typecheck, lint, production build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean |

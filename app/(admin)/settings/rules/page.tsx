@@ -9,6 +9,7 @@ import { saveSettings } from "../actions";
 import { centsToInput } from "@/lib/format";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { settingsHref, TOPIC_OF_GROUP } from "../topics";
 
 export async function generateMetadata() {
   return { title: (await getStaffI18n()).tr("Reglas") };
@@ -18,14 +19,14 @@ export default async function Rules({ searchParams }: { searchParams: Promise<Re
   const staff = await requireStaff();
   const { tr } = await getStaffI18n();
   const sp = await searchParams;
-  const groups = SETTING_GROUPS.filter((g) => can(staff.role, "settings") || (can(staff.role, "pricing") && ["bridal", "quotes"].includes(g.prefix)));
+  const groups = SETTING_GROUPS.filter((g) => (Object.keys(SETTING_DEFS) as string[]).some((k) => k.startsWith(g.prefix + "."))).filter((g) => can(staff.role, "settings") || (can(staff.role, "pricing") && ["bridal", "quotes"].includes(g.prefix)));
   if (!groups.length) return <p><T>Sin acceso.</T></p>;
   const group = groups.find((g) => g.prefix === sp.group) ?? groups[0];
   const settings = await asStaff(staff.id, (tx) => getSettings(tx));
   const keys = (Object.keys(SETTING_DEFS) as SettingKey[]).filter((k) => k.startsWith(group.prefix + "."));
   return (
     <>
-      <PageHeader title="Reglas y políticas" subtitle="Cada valor se aplica de inmediato en reservas, cotizaciones, pagos e inbox." actions={<Link href="/settings" className="btn"><T>← Ajustes</T></Link>} />
+      <PageHeader title="Reglas y políticas" subtitle="Cada valor se aplica de inmediato en reservas, cotizaciones, pagos e inbox." actions={<Link href={settingsHref(TOPIC_OF_GROUP[group.prefix])} className="btn"><T>← Ajustes</T></Link>} />
       <Tabs active={group.prefix} items={groups.map((g) => ({ key: g.prefix, href: `/settings/rules?group=${g.prefix}`, label: tr(g.title) }))} />
       <Flash sp={sp} />
       <form action={saveSettings} className="card max-w-3xl space-y-4 p-5">
@@ -34,7 +35,7 @@ export default async function Rules({ searchParams }: { searchParams: Promise<Re
           const def = SETTING_DEFS[k] as { label: string; help?: string; type: string };
           const v = settings[k] as unknown;
           return (
-            <div key={k}>
+            <div key={k} id={`s-${k}`} className="-mx-2 scroll-mt-6 rounded-md px-2 py-1 target:bg-sand">
               <label className="label" htmlFor={k}>{tr(def.label)}</label>
               {def.type === "text" ? (
                 <textarea id={k} name={k} defaultValue={String(v ?? "")} rows={3} className="input" />

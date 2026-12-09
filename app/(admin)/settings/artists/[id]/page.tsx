@@ -12,6 +12,7 @@ import { TimeOffForm } from "../../time-off-form";
 import { appUrl } from "@/lib/actions";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { settingsHref } from "../../topics";
 
 const DAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -34,7 +35,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
   const ret = `/settings/artists/${id}`;
   return (
     <>
-      <PageHeader title={a.name} subtitle="Horario semanal, ausencias y calendario del teléfono" actions={<Link href="/settings" className="btn"><T>← Ajustes</T></Link>} />
+      <PageHeader title={a.name} subtitle="Horario semanal, ausencias y calendario del teléfono" actions={<Link href={settingsHref("team")} className="btn"><T>← Ajustes</T></Link>} />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Horario semanal">

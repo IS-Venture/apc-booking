@@ -1,15 +1,18 @@
 import Link from "next/link";
+import { asc, eq, sql } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
-import { ENTITIES, ENTITY_KEYS } from "@/lib/admin/entities";
-import { SETTING_GROUPS } from "@/lib/settings";
-import { PageHeader, Card, Flash } from "@/components/ui";
+import { ENTITIES, ENTITY_KEYS, type EntityKey } from "@/lib/admin/entities";
+import { getSettings } from "@/lib/settings";
+import { PageHeader, Flash, Empty } from "@/components/ui";
+import { CopyButton } from "@/components/client";
 import { asStaff } from "@/lib/db";
-import { artists } from "@/db/schema";
-import { asc } from "drizzle-orm";
+import { artists, packages, services, staffUsers } from "@/db/schema";
 import { appUrl } from "@/lib/actions";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { settingsTopics, searchRows, type SettingRow } from "./topics";
 
 export async function generateMetadata() {
   return { title: (await getStaffI18n()).tr("Ajustes") };
@@ -17,72 +20,113 @@ export async function generateMetadata() {
 
 export default async function SettingsIndex({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff();
-  const { tr } = await getStaffI18n();
+  const { tr, te, locale } = await getStaffI18n();
   const sp = await searchParams;
-  const visible = ENTITY_KEYS.filter((k) => can(staff.role, ENTITIES[k].perm));
-  const groups = { equipo: "Equipo y servicios", precios: "Precios y reglas de novias", mensajes: "Mensajes e IA" } as const;
-  const ruleGroups = SETTING_GROUPS.filter((g) => can(staff.role, "settings") || (can(staff.role, "pricing") && ["bridal", "quotes"].includes(g.prefix)));
-  const artistList = can(staff.role, "settings") ? await asStaff(staff.id, (tx) => tx.select().from(artists).orderBy(asc(artists.sort))) : [];
-  const isArtist = staff.role === "artist";
+  const role = staff.role;
+
+  const data = await asStaff(staff.id, async (tx) => {
+    const counts: Partial<Record<EntityKey, number>> = {};
+    for (const k of ENTITY_KEYS.filter((k) => can(role, ENTITIES[k].perm))) {
+      const t = ENTITIES[k].table as unknown as PgTable;
+      counts[k] = (await tx.select({ n: sql<number>`count(*)::int` }).from(t))[0].n;
+    }
+    const settingsOk = can(role, "settings");
+    const pricingOk = settingsOk || can(role, "pricing");
+    return {
+      counts,
+      settings: await getSettings(tx),
+      artists: settingsOk ? await tx.select({ id: artists.id, name: artists.name, color: artists.color, active: artists.active }).from(artists).orderBy(asc(artists.sort), asc(artists.name)) : [],
+      services: settingsOk ? await tx.select({ active: services.active, bookableOnline: services.bookableOnline }).from(services) : [],
+      packages: pricingOk ? await tx.select({ option: packages.option, basePriceCents: packages.basePriceCents, active: packages.active }).from(packages).orderBy(asc(packages.basePriceCents)) : [],
+      staffActive: can(role, "users") ? (await tx.select({ n: sql<number>`count(*)::int` }).from(staffUsers).where(eq(staffUsers.active, true)))[0].n : 0,
+    };
+  });
+
+  const topics = settingsTopics({ ...data, role, locale, tr, optionLabel: (o) => te("option", o), appUrl });
+  const q = (sp.q ?? "").trim();
+  const current = q ? null : topics.find((t) => t.id === sp.topic) ?? topics[0];
+  const results = q ? searchRows(topics, q, tr) : [];
+
   return (
     <>
-      <PageHeader title="Ajustes" subtitle="Todo lo que define cómo trabaja el estudio: precios, reglas, textos y equipo." />
+      <PageHeader
+        title="Ajustes"
+        actions={
+          <form role="search" action="/settings" className="flex w-full gap-2 sm:w-80">
+            <label className="sr-only" htmlFor="settings-q"><T>Buscar un ajuste</T></label>
+            <input id="settings-q" name="q" type="search" defaultValue={q} placeholder={tr("Buscar un ajuste…")} className="input" />
+            <button className="btn"><T>Buscar</T></button>
+          </form>
+        }
+      />
       <Flash sp={sp} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        {isArtist && (
-          <Card title="Mi agenda">
-            <p className="mb-3 text-sm"><T>Bloquea tu tiempo libre y suscríbete a tu calendario en el teléfono.</T></p>
-            <Link className="btn" href="/calendar/time-off"><T>Bloquear tiempo / calendario en mi teléfono</T></Link>
-          </Card>
-        )}
-        {ruleGroups.length > 0 && (
-          <Card title="Reglas y políticas">
-            <ul className="grid gap-1 sm:grid-cols-2">
-              {ruleGroups.map((g) => (
-                <li key={g.prefix}><Link className="link" href={`/settings/rules?group=${g.prefix}`}>{tr(g.title)}</Link></li>
-              ))}
-            </ul>
-          </Card>
-        )}
-        {(Object.keys(groups) as (keyof typeof groups)[]).map((g) => {
-          const ks = visible.filter((k) => ENTITIES[k].group === g);
-          if (!ks.length) return null;
-          return (
-            <Card key={g} title={groups[g]}>
-              <ul className="space-y-2">
-                {ks.map((k) => (
-                  <li key={k}>
-                    <Link className="link font-medium" href={`/settings/e/${k}`}>{tr(ENTITIES[k].title)}</Link>
-                    {"description" in ENTITIES[k] && <div className="text-xs text-muted">{tr(ENTITIES[k].description)}</div>}
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          );
-        })}
-        {artistList.length > 0 && (
-          <Card title="Horarios y ausencias por artista">
-            <ul className="grid gap-1 sm:grid-cols-2">
-              {artistList.map((a) => (
-                <li key={a.id} className="flex items-center gap-2">
-                  <span className="size-2.5 rounded-full" style={{ background: a.color }} />
-                  <Link className="link" href={`/settings/artists/${a.id}`}>{a.name}</Link>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-        {can(staff.role, "settings") && (
-          <Card title="Registros y enlaces">
-            <ul className="space-y-1">
-              <li><Link className="link" href="/settings/emails"><T>Correos enviados</T></Link></li>
-              <li><Link className="link" href="/settings/audit"><T>Bitácora de cambios (precios, cotizaciones, pagos)</T></Link></li>
-              <li><T>Página de reservas:</T> <a className="link" href={appUrl("/reservar")} target="_blank">{appUrl("/reservar")}</a></li>
-              <li><T>Formulario de novias:</T> <a className="link" href={appUrl("/novias")} target="_blank">{appUrl("/novias")}</a></li>
-            </ul>
-          </Card>
-        )}
-      </div>
+      {!topics.length ? <Empty>Sin acceso.</Empty> : (
+        <div className="grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)] md:items-start">
+          <nav aria-label={tr("Temas de ajustes")} className="flex gap-1 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 md:flex-col">
+            {topics.map((t) => {
+              const on = current?.id === t.id;
+              return (
+                <Link key={t.id} href={`/settings?topic=${t.id}`} aria-current={on ? "page" : undefined}
+                  className={`shrink-0 rounded-lg border px-3.5 py-3 ${on ? "border-line bg-white shadow-sm" : "border-transparent hover:bg-white/60"}`}>
+                  <span className="block whitespace-nowrap font-medium md:whitespace-normal"><T>{t.title}</T></span>
+                  <span className="block text-xs text-muted max-md:hidden">{t.summary}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <section className="card px-5 pt-5 pb-2 md:px-6" aria-labelledby="settings-topic">
+            {current ? (
+              <>
+                <h2 id="settings-topic" className="text-3xl font-semibold leading-tight"><T>{current.title}</T></h2>
+                <p className="mt-1 mb-4 text-sm text-muted"><T>{current.description}</T></p>
+                <ul>{current.rows.map((r) => <Row key={r.label + (r.href ?? r.copy)} row={r} tr={tr} />)}</ul>
+              </>
+            ) : (
+              <>
+                <h2 id="settings-topic" className="text-3xl font-semibold leading-tight">{tr("Resultados para “{q}”", { q })}</h2>
+                <p className="mt-1 mb-4 text-sm"><Link className="link" href="/settings"><T>Ver todos los temas</T></Link></p>
+                {results.length
+                  ? <ul>{results.map((r) => <Row key={r.topic + r.label + (r.href ?? r.copy)} row={{ ...r, hint: [tr(r.topic), r.hint && tr(r.hint)].filter(Boolean).join(" · ") }} tr={tr} />)}</ul>
+                  : <div className="mb-4"><Empty>Nada coincide. Prueba con otra palabra, como “precio” o “correo”.</Empty></div>}
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </>
+  );
+}
+
+function Row({ row: r, tr }: { row: SettingRow; tr: (t: string) => string }) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{tr(r.label)}</span>
+        {r.hint && <span className="block break-words text-xs text-muted">{r.copy ? r.hint : tr(r.hint)}</span>}
+      </span>
+      {r.swatches && (
+        <span className="flex gap-1" aria-hidden="true">
+          {r.swatches.map((c, i) => <span key={i} className="size-3.5 rounded-full border border-line" style={{ background: c }} />)}
+        </span>
+      )}
+      {r.value && <span className="max-w-[45%] text-right text-sm">{r.value}</span>}
+    </>
+  );
+  if (r.copy)
+    return (
+      <li className="flex min-h-14 items-center gap-4 border-t border-sand py-2">
+        {body}
+        <a className="btn btn-sm" href={r.copy} target="_blank"><T>Abrir</T></a>
+        <CopyButton text={r.copy} className="btn-sm" />
+      </li>
+    );
+  return (
+    <li className="border-t border-sand">
+      <Link href={r.href!} className="flex min-h-14 items-center gap-4 py-2 hover:bg-paper/60">
+        {body}
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-accent"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+      </Link>
+    </li>
   );
 }

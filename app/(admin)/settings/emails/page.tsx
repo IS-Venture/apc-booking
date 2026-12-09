@@ -7,6 +7,7 @@ import { PageHeader, Badge } from "@/components/ui";
 
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { settingsHref } from "../topics";
 
 export default async function Emails() {
   const staff = await requireStaff("settings");
@@ -14,7 +15,7 @@ export default async function Emails() {
   const rows = await asStaff(staff.id, (tx) => tx.select().from(emailLog).orderBy(desc(emailLog.createdAt)).limit(200));
   return (
     <>
-      <PageHeader title="Correos enviados" subtitle={process.env.RESEND_API_KEY ? "Enviados por Resend" : "Resend no está configurado: los correos sólo se registran aquí."} actions={<Link href="/settings" className="btn"><T>← Ajustes</T></Link>} />
+      <PageHeader title="Correos enviados" subtitle={process.env.RESEND_API_KEY ? "Enviados por Resend" : "Resend no está configurado: los correos sólo se registran aquí."} actions={<Link href={settingsHref("logs")} className="btn"><T>← Ajustes</T></Link>} />
       <div className="card overflow-x-auto">
         <table className="table">
           <thead><tr><th><T>Fecha</T></th><th><T>Para</T></th><th><T>Asunto</T></th><th><T>Estado</T></th><th><T>Texto</T></th></tr></thead>
