@@ -1,4 +1,5 @@
 {
+  "appointmentChangeSource": { "calendar": "Calendario", "edit": "Edición", "client": "Enlace de la clienta" },
   "appointmentStatus": { "held": "Apartada", "confirmed": "Confirmada", "completed": "Completada", "no_show": "No asistió", "cancelled": "Cancelada" },
   "paymentBadge": { "unpaid": "Sin pago", "due": "Pago pendiente", "deposit": "Anticipo pagado", "paid": "Pagada", "none": "Sin anticipo requerido" },
   "stage": { "new_inquiry": "Nueva solicitud", "quote_drafted": "Cotización en borrador", "quote_sent": "Cotización enviada", "accepted": "Aceptada", "deposit_paid": "Anticipo pagado", "balance_due": "Saldo pendiente", "paid_in_full": "Pagada", "wedding_done": "Boda realizada", "lost": "Perdida", "date_taken": "Fecha ocupada" },

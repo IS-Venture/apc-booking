@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import clsx from "clsx";
 import { moveAppt } from "./actions";
 import { T, useTr } from "@/components/staff-lang";
+import { Modal } from "@/components/modal";
+import { zonedDateTime } from "@/lib/time";
 
 export type CalAppt = {
   id: string; artistId: string; start: string; end: string; title: string; subtitle: string;
@@ -50,14 +52,28 @@ export function CalendarBoard(p: BoardProps) {
   const [dragId, setDragId] = useState<string | null>(null);
   const { tr } = useTr();
 
+  // a drop only proposes the move; it is saved once the confirmation dialog is accepted
+  const [move, setMove] = useState<Move | null>(null);
+
   function drop(artistId: string, date: string, time: string) {
     const id = dragId;
     setDragId(null);
     if (!id || !p.canEdit) return;
+    const appt = p.appts.find((x) => x.id === id);
+    if (!appt) return;
+    const to = zonedDateTime(date, time, p.tz);
+    if (+to === +new Date(appt.start) && artistId === appt.artistId) return; // dropped where it was
+    setMove({ appt, artistId, date, time, to });
+  }
+
+  function confirmMove(reason: string) {
+    const m = move;
+    if (!m) return;
     start(async () => {
-      const r = await moveAppt(id, artistId, date, time);
+      const r = await moveAppt(m.appt.id, m.artistId, m.date, m.time, reason);
       if (!r.ok) setError(tr(r.error ?? "No se pudo mover"));
       else setError(null);
+      setMove(null);
       router.refresh();
     });
   }
@@ -65,6 +81,7 @@ export function CalendarBoard(p: BoardProps) {
   return (
     <div className={clsx(pending && "opacity-70")}>
       {error && <div role="alert" className="mb-3 rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</div>}
+      <MoveDialog move={move} artists={p.artists} pending={pending} onCancel={() => setMove(null)} onConfirm={confirmMove} />
       {p.view === "day" ? <DayView {...p} onDragStart={setDragId} onDrop={drop} /> : <WeekView {...p} onDragStart={setDragId} onDrop={drop} />}
       <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-bad" /> <T>Sin anticipo</T></span>
@@ -76,6 +93,42 @@ export function CalendarBoard(p: BoardProps) {
         {p.canEdit && <span><T>Arrastra una cita para moverla; haz clic en un espacio vacío para crear una.</T></span>}
       </div>
     </div>
+  );
+}
+
+type Move = { appt: CalAppt; artistId: string; date: string; time: string; to: Date };
+
+/** "Reschedule this appointment from … to …?" with an optional reason that goes into the history. */
+function MoveDialog({ move, artists, pending, onCancel, onConfirm }: {
+  move: Move | null; artists: BoardProps["artists"]; pending: boolean; onCancel: () => void; onConfirm: (reason: string) => void;
+}) {
+  const { tr, fdt } = useTr();
+  const [reason, setReason] = useState("");
+  const name = (id: string) => artists.find((a) => a.id === id)?.name ?? "";
+  const close = () => { if (!pending) { setReason(""); onCancel(); } };
+  return (
+    <Modal open={!!move} onClose={close}>
+      {move && (
+        <form onSubmit={(e) => { e.preventDefault(); onConfirm(reason); setReason(""); }} data-testid="move-dialog">
+          <h2 className="text-lg font-semibold"><T>Reprogramar cita</T></h2>
+          <p className="mt-1 text-sm text-muted">{move.appt.title}{move.appt.subtitle ? ` · ${move.appt.subtitle}` : ""}</p>
+          <p className="mt-3 text-sm">
+            {tr("¿Reprogramar esta cita del {from} al {to}?", { from: fdt(move.appt.start, "EEE d MMM, HH:mm"), to: fdt(move.to, "EEE d MMM, HH:mm") })}
+          </p>
+          {move.artistId !== move.appt.artistId && (
+            <p className="mt-1 text-sm">{tr("Artista: {from} → {to}", { from: name(move.appt.artistId), to: name(move.artistId) })}</p>
+          )}
+          <label className="mt-4 block">
+            <span className="label"><T>Motivo (opcional)</T></span>
+            <input name="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus className="input" placeholder={tr("Ej. la clienta pidió cambiar la hora")} />
+          </label>
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" className="btn" onClick={close} disabled={pending}><T>Cancelar</T></button>
+            <button type="submit" className="btn btn-primary" disabled={pending}><T>Reprogramar</T></button>
+          </div>
+        </form>
+      )}
+    </Modal>
   );
 }
 

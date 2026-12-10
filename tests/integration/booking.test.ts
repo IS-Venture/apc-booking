@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appointments, paymentInstallments, services } from "@/db/schema";
 import { availableSlots, bookOnline, cancelByToken, rescheduleByToken, canChange, BookingError } from "@/lib/booking";
+import { appointmentHistory } from "@/lib/calendar";
 import { artistId, serviceId, nextWeekday, uniq } from "./helpers";
 
 const person = () => ({ fullName: "Reserva Prueba", phone: `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`, email: `${uniq("r")}@example.com` });
@@ -70,6 +71,9 @@ describe("online booking", () => {
     expect(a.startsAt.getTime()).not.toBe(r.appointment.startsAt.getTime());
     expect(a.artistId).toBe(carla);
     expect(a.priceCents).toBe(70_000);
+    const [h] = await appointmentHistory(db, a.id);
+    expect(h).toMatchObject({ source: "client", changedBy: null });
+    expect(+h.newStartsAt).toBe(+a.startsAt);
     await cancelByToken(db, r.manageToken);
     [a] = await db.select().from(appointments).where(eq(appointments.id, r.appointment.id));
     expect(a.status).toBe("cancelled");

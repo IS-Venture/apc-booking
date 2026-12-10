@@ -1,4 +1,9 @@
 {
+  "appointmentChangeSource": {
+    "calendar": "Calendar",
+    "edit": "Edit form",
+    "client": "Client's link"
+  },
   "appointmentStatus": {
     "held": "On hold",
     "confirmed": "Confirmed",

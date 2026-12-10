@@ -1,34 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import clsx from "clsx";
 import { SubmitButton } from "@/components/client";
+import { Modal } from "@/components/modal";
 import { T, useTr } from "@/components/staff-lang";
 import { centsToInput, money } from "@/lib/format";
 import { collectBalance, setApptStatus } from "../actions";
 
 type Status = "confirmed" | "completed" | "no_show" | "cancelled";
 type How = "cash" | "terminal" | "link" | "later";
-
-/** A modal that opens while `open` is true; Escape or the backdrop close it. */
-function Modal({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-  return (
-    <dialog
-      ref={ref}
-      onClose={onClose}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      className="m-auto w-[min(92vw,460px)] rounded-lg border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40"
-    >
-      {open && <div className="p-5">{children}</div>}
-    </dialog>
-  );
-}
 
 /**
  * How the rest of the price was paid. `dueCents` null = the appointment has no price yet, so the

@@ -1125,4 +1125,17 @@ export const STAFF_EN: Record<string, string> = {
   "Para los servicios sin \"Agenda abierta (meses)\" propia (Ajustes → Servicios).": "For services without their own \"Calendar open (months)\" (Settings → Services).",
   "Sin límite": "No limit",
   "{n} meses": "{n} months",
+  // reschedule confirmation and history
+  "Reprogramar cita": "Reschedule appointment",
+  "¿Reprogramar esta cita del {from} al {to}?": "Reschedule this appointment from {from} to {to}?",
+  "Artista: {from} → {to}": "Artist: {from} → {to}",
+  "Ej. la clienta pidió cambiar la hora": "E.g. the client asked to change the time",
+  "Reprogramar": "Reschedule",
+  "Cancelar": "Cancel",
+  "Historial de cambios": "Change history",
+  "Esta cita no se ha reprogramado.": "This appointment has not been rescheduled.",
+  "Motivo: {reason}": "Reason: {reason}",
+  "La clienta, desde su enlace": "The client, from her link",
+  "Motivo del cambio de fecha (opcional)": "Reason for the date change (optional)",
+  "Se guarda en el historial si cambias la fecha, la hora o la artista": "Saved in the history if you change the date, time or artist",
 };

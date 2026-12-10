@@ -37,8 +37,9 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 
 **Built**
 - Day and week views with a column per artist; filters by artist, service type and "only weddings".
-- Drag and drop to move an appointment; create, edit, change status (held, confirmed, completed, no-show, cancelled). Every status change opens a confirmation dialog first.
+- Drag and drop to move an appointment: dropping it opens **Reprogramar cita** ("¿Reprogramar esta cita del … al …?", plus the artist change if any) with an optional reason; nothing moves until it is confirmed. Create, edit, change status (held, confirmed, completed, no-show, cancelled). Every status change opens a confirmation dialog first.
 - Payment badge on each appointment: no deposit, deposit, paid.
+- **Reschedule history** (added after the spec): every change of time or artist is kept in `appointment_changes` (who, when, old and new time, old and new artist, reason) and listed under **Historial de cambios** on the appointment. It records moves on the calendar, date/time/artist changes in the Editar form (with an optional "Motivo del cambio de fecha"), and client reschedules from the manage link. Owner and admin write it; whoever can see the appointment can read it; nobody can edit or delete it.
 - **End of service** (added after the spec): marking a social appointment *Completada* while part of its price is unpaid asks how the rest was paid: **Efectivo**, **Terminal (tarjeta)** (optional receipt number), **Crear enlace de pago** (a balance link sent to the client) or **Aún no ha pagado**. Cash and terminal are recorded as payments on a "Saldo" installment (open deposit links are closed so they cannot be paid twice). Anything not yet collected keeps the appointment flagged: a red **Falta pago** tag on the calendar (completed and paid ones show a ✓), a "Pago pendiente" badge and a **Cobrar saldo** button on the appointment, a "Sólo con pago pendiente" calendar filter and a line in Hoy → Revisar. Without a price, the amount typed becomes the price. Wedding-day appointments are paid through the wedding's own schedule and only get the confirmation.
 - Working hours per weekday, time off and blocks; wedding days block the assigned artists automatically.
 - Double booking is refused by the database, buffers included. Tested with two simultaneous bookings: exactly one succeeds.
@@ -48,7 +49,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 
 **Test**
 1. As Ines: Calendario → Nueva cita. Then try a second appointment for the same artist at an overlapping time; you get a clear error.
-2. Switch Día/Semana; drag an appointment to another time.
+2. Switch Día/Semana; drag an appointment to another time or artist: confirm in the dialog with a reason, then open the appointment and see it under Historial de cambios.
 3. Calendario → Captura rápida (agendas): paste a few rows (date, time, artist, client, service) and save.
 4. Ajustes → an artist → copy the iCal link and subscribe on a phone.
 5. Log in as carla@example.com: you see only Carla's appointments.

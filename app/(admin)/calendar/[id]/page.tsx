@@ -10,6 +10,7 @@ import { SubmitButton, CopyButton } from "@/components/client";
 import { ApptFields } from "../appt-form";
 import { updateAppt, requestDeposit } from "../actions";
 import { StatusActions, CollectBalanceButton } from "./status-dialog";
+import { appointmentHistory } from "@/lib/calendar";
 import { appointmentBalance, paymentBadge } from "@/lib/payments/balance";
 import { installmentsFor, payUrl } from "@/lib/payments/service";
 import { money, centsToInput } from "@/lib/format";
@@ -39,6 +40,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
       chats: row.a.clientId && can(staff.role, "inbox") ? (await chatsFor(tx, [row.a.clientId]))[row.a.clientId] : undefined,
       artists: await tx.select().from(artists).orderBy(asc(artists.sort)),
       services: await tx.select().from(services).orderBy(asc(services.sort)),
+      history: await appointmentHistory(tx, id),
     };
   });
   if (!data) notFound();
@@ -69,6 +71,9 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                 <input type="hidden" name="clientId" value={a.clientId ?? ""} />
                 <ApptFields showClient={false} artists={data.artists} services={data.services.map((x) => ({ id: x.id, name: x.nameEs, durationMin: x.durationMin }))}
                   values={{ artistId: a.artistId, serviceId: a.serviceId ?? "", date: localDate(a.startsAt), time: localTime(a.startsAt), durationMin: Math.round((+a.endsAt - +a.startsAt) / 60000), location: a.location, address: a.address ?? "", notes: a.notes ?? "", price: centsToInput(a.priceCents) }} />
+                <label className="block"><span className="label"><T>Motivo del cambio de fecha (opcional)</T></span>
+                  <input name="changeReason" maxLength={500} className="input" placeholder={tr("Se guarda en el historial si cambias la fecha, la hora o la artista")} />
+                </label>
                 <SubmitButton className="btn-primary"><T>Guardar</T></SubmitButton>
               </form>
             </Card>
@@ -81,6 +86,22 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
               {a.status === "held" && a.holdExpiresAt && <p className="mt-2 text-xs text-muted"><T>Apartada hasta</T> {fdt(a.holdExpiresAt)} <T>esperando el anticipo.</T></p>}
             </Card>
           )}
+          <Card title="Historial de cambios">
+            {data.history.length === 0 ? <p className="text-sm text-muted"><T>Esta cita no se ha reprogramado.</T></p> : (
+              <ol className="space-y-3" data-testid="appt-history">
+                {data.history.map((h) => (
+                  <li key={h.id} className="border-l-2 border-line pl-3 text-sm">
+                    <div>{fdt(h.oldStartsAt, "EEE d MMM yyyy, HH:mm")} → <span className="font-medium">{fdt(h.newStartsAt, "EEE d MMM yyyy, HH:mm")}</span></div>
+                    {h.oldArtistId !== h.newArtistId && <div>{tr("Artista: {from} → {to}", { from: h.oldArtist ?? "—", to: h.newArtist ?? "—" })}</div>}
+                    {h.reason && <div className="text-ink/80">{tr("Motivo: {reason}", { reason: h.reason })}</div>}
+                    <div className="text-xs text-muted">
+                      {fdt(h.createdAt, "d MMM yyyy, HH:mm")} · {h.source === "client" ? tr("La clienta, desde su enlace") : (h.who ?? tr("Equipo"))} · {te("appointmentChangeSource", h.source)}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
         </div>
         <div className="space-y-4">
           <Card title="Clienta" actions={c && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${c.id}`}><T>Ficha</T></Link>}>

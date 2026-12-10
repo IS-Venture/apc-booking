@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
 import { appointments } from "@/db/schema";
-import { createAppointment, moveAppointment } from "@/lib/calendar";
+import { createAppointment, moveAppointment, recordAppointmentChange } from "@/lib/calendar";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
@@ -14,11 +14,12 @@ import { can } from "@/lib/auth/permissions";
 import { parseMoneyToCents } from "@/lib/format";
 import { audit } from "@/lib/audit";
 
-/** Called from the calendar's drag and drop; date/time are local studio time. */
-export async function moveAppt(id: string, artistId: string, date: string, time: string): Promise<{ ok: boolean; error?: string }> {
+/** Called from the calendar's drag and drop after the confirmation; date/time are local studio time. */
+export async function moveAppt(id: string, artistId: string, date: string, time: string, reason?: string): Promise<{ ok: boolean; error?: string }> {
   const staff = await requireStaff("calendar.edit");
   try {
-    await asStaff(staff.id, (tx) => moveAppointment(tx, id, artistId, zonedDateTime(date, time)));
+    await asStaff(staff.id, (tx) => moveAppointment(tx, id, artistId, zonedDateTime(date, time), { staffId: staff.id, reason }));
+    revalidatePath(`/calendar/${id}`);
     revalidatePath("/calendar");
     return { ok: true };
   } catch (e) {
@@ -82,8 +83,10 @@ export async function updateAppt(fd: FormData) {
       const buffer = +a.blockedUntil - +a.endsAt;
       const endsAt = new Date(+startsAt + duration * 60_000);
       const clientId = (await clientFromForm(tx, fd)) ?? a.clientId;
+      const artistId = str(fd, "artistId");
+      await recordAppointmentChange(tx, id, a, { startsAt, endsAt, artistId }, { staffId: staff.id, source: "edit", reason: strOrNull(fd, "changeReason") });
       await tx.update(appointments).set({
-        artistId: str(fd, "artistId"), serviceId: strOrNull(fd, "serviceId"), clientId, startsAt, endsAt,
+        artistId, serviceId: strOrNull(fd, "serviceId"), clientId, startsAt, endsAt,
         blockedUntil: new Date(+endsAt + buffer), location: (str(fd, "location") || "studio") as "studio" | "on_site",
         address: strOrNull(fd, "address"), notes: strOrNull(fd, "notes"),
         priceCents: str(fd, "price") ? Math.round(Number(str(fd, "price")) * 100) : a.priceCents,
