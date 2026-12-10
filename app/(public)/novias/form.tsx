@@ -114,13 +114,20 @@ export function BridalForm(p: {
       <section hidden={step !== 2} ref={weddingRef}>
         {head(2, t.step3)}
         <StepSummary items={summary} t={p.common} />
+        {card && (
+          <div className="mb-4 rounded-md border border-accent/30 bg-accent/5 p-3 text-sm" data-testid="package-includes">
+            <div className="font-medium">{fmt(t.yourPackage, { artist: artistName ?? "" })}</div>
+            {card.includes && <p className="mt-1 whitespace-pre-line text-muted">{card.includes}</p>}
+            <p className="mt-1 font-medium">{card.includedSocials > 0 ? fmt(card.includedSocials === 1 ? t.includesSocial : t.includesSocials, { n: card.includedSocials }) : t.noSocialsIncluded}</p>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label><span className="label">{t.where}</span>
             <select name="destinationId" value={dest} onChange={(e) => setDest(e.target.value)} className="input"><option value="">{t.choose}</option>{p.destinations.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}<option value="other">{t.otherPlace}</option></select>
           </label>
           {dest === "other" && <label><span className="label">{t.which}</span><input name="destinationOther" className="input" /></label>}
           <label><span className="label">{t.venue}</span><input name="venue" className="input" /></label>
-          <label><span className="label">{t.readyBy}</span><input type="time" name="readyByTime" className="input" /><span className="mt-1 block text-[11px] text-muted">{t.readyByHelp}</span></label>
+          <label className="min-w-0"><span className="label">{t.readyBy}</span><input type="time" name="readyByTime" className="input" /><span className="mt-1 block text-[11px] text-muted">{t.readyByHelp}</span></label>
           <label className="sm:col-span-2"><span className="label">{t.socials}</span>
             <select name="extraSocials" defaultValue="0" className="input">
               {socialOpts.map((o) => <option key={o.value} value={o.value}>{o.value === 0 ? t.socialsNone : fmt(o.artists === 1 ? t.socialsOne : t.socialsMany, { n: o.value, artists: o.artists })}</option>)}
