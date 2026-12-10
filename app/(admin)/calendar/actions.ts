@@ -5,25 +5,38 @@ import { redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
 import { appointments } from "@/db/schema";
-import { createAppointment, moveAppointment } from "@/lib/calendar";
+import { createAppointment, moveAppointment, recordAppointmentChange } from "@/lib/calendar";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
-import { BALANCE_COLLECTION, collectAppointmentBalance, requestAppointmentDeposit, type BalanceCollection } from "@/lib/payments/service";
+import { BALANCE_COLLECTION, collectAppointmentBalance, requestAppointmentDeposit, sendRescheduleNotice, type BalanceCollection } from "@/lib/payments/service";
 import { can } from "@/lib/auth/permissions";
 import { parseMoneyToCents } from "@/lib/format";
 import { audit } from "@/lib/audit";
+import type { NoticeResult } from "@/lib/notifications/notify";
 
-/** Called from the calendar's drag and drop; date/time are local studio time. */
-export async function moveAppt(id: string, artistId: string, date: string, time: string): Promise<{ ok: boolean; error?: string }> {
+/** Called from the calendar's drag and drop after the confirmation; date/time are local studio time. */
+export async function moveAppt(id: string, artistId: string, date: string, time: string, reason?: string, notify = false): Promise<{ ok: boolean; error?: string; notice?: string }> {
   const staff = await requireStaff("calendar.edit");
   try {
-    await asStaff(staff.id, (tx) => moveAppointment(tx, id, artistId, zonedDateTime(date, time)));
+    const notice = await asStaff(staff.id, async (tx) => {
+      const [before] = await tx.select({ startsAt: appointments.startsAt }).from(appointments).where(eq(appointments.id, id));
+      await moveAppointment(tx, id, artistId, zonedDateTime(date, time), { staffId: staff.id, reason });
+      return notify && before ? noticeMessage(await sendRescheduleNotice(tx, id, before.startsAt)) : undefined;
+    });
+    revalidatePath(`/calendar/${id}`);
     revalidatePath("/calendar");
-    return { ok: true };
+    return { ok: true, notice };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
   }
+}
+
+/** What happened to the "let the client know" notice, for the staff member who moved the appointment. */
+function noticeMessage(r: NoticeResult | null): string {
+  if (r?.ok && r.via === "pending") return "Cambio guardado; el aviso a la clienta quedó en Hoy para enviarlo";
+  if (r?.ok) return "Cambio guardado y aviso enviado a la clienta";
+  return "Cambio guardado; no se pudo enviar el aviso a la clienta";
 }
 
 async function clientFromForm(tx: Parameters<Parameters<typeof asStaff>[1]>[0], fd: FormData) {
@@ -73,6 +86,8 @@ export async function updateAppt(fd: FormData) {
   const staff = await requireStaff("calendar.edit");
   const id = str(fd, "id");
   const ret = `/calendar/${id}`;
+  let notify = false;
+  let notice: string | undefined;
   try {
     await asStaff(staff.id, async (tx) => {
       const [a] = await tx.select().from(appointments).where(eq(appointments.id, id));
@@ -82,18 +97,23 @@ export async function updateAppt(fd: FormData) {
       const buffer = +a.blockedUntil - +a.endsAt;
       const endsAt = new Date(+startsAt + duration * 60_000);
       const clientId = (await clientFromForm(tx, fd)) ?? a.clientId;
+      const artistId = str(fd, "artistId");
+      const change = await recordAppointmentChange(tx, id, a, { startsAt, endsAt, artistId }, { staffId: staff.id, source: "edit", reason: strOrNull(fd, "changeReason") });
+      notify = !!change && bool(fd, "notifyClient");
       await tx.update(appointments).set({
-        artistId: str(fd, "artistId"), serviceId: strOrNull(fd, "serviceId"), clientId, startsAt, endsAt,
-        blockedUntil: new Date(+endsAt + buffer), location: (str(fd, "location") || "studio") as "studio" | "on_site",
+        artistId, serviceId: strOrNull(fd, "serviceId"), clientId, startsAt, endsAt,
+        blockedUntil: new Date(+endsAt + buffer), reminderSentAt: +startsAt === +a.startsAt ? a.reminderSentAt : null, location: (str(fd, "location") || "studio") as "studio" | "on_site",
         address: strOrNull(fd, "address"), notes: strOrNull(fd, "notes"),
         priceCents: str(fd, "price") ? Math.round(Number(str(fd, "price")) * 100) : a.priceCents,
       }).where(eq(appointments.id, id));
+      if (notify) notice = noticeMessage(await sendRescheduleNotice(tx, id, a.startsAt));
     });
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(ret, { error: friendlyError(e) });
   }
-  back(ret, { ok: "Cita actualizada" });
+  revalidatePath("/calendar");
+  back(ret, { ok: notice ? `${notice}` : "Cita actualizada" });
 }
 
 const STATUSES = ["confirmed", "completed", "no_show", "cancelled"] as const;

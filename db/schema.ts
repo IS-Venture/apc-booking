@@ -350,6 +350,22 @@ export const appointments = pgTable("appointments", {
   ...stamps,
 });
 
+/** Reschedule history (0014_appointment_changes.sql): one row per change of time or artist. Append-only. */
+export const appointmentChanges = pgTable("appointment_changes", {
+  id: id(),
+  appointmentId: uuid("appointment_id").notNull(),
+  changedBy: uuid("changed_by"),
+  source: text("source").$type<"calendar" | "edit" | "client">().notNull(),
+  oldStartsAt: ts("old_starts_at").notNull(),
+  newStartsAt: ts("new_starts_at").notNull(),
+  oldEndsAt: ts("old_ends_at").notNull(),
+  newEndsAt: ts("new_ends_at").notNull(),
+  oldArtistId: uuid("old_artist_id"),
+  newArtistId: uuid("new_artist_id"),
+  reason: text("reason"),
+  ...stamps,
+});
+
 export type InstallmentStatus = "open" | "partially_paid" | "paid" | "overdue" | "void";
 
 export const paymentInstallments = pgTable("payment_installments", {

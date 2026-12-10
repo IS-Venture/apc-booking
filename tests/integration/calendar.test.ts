@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
-import { db, isOverlapViolation } from "@/lib/db";
-import { appointments } from "@/db/schema";
-import { createAppointment, releaseExpiredHolds, busyByArtist } from "@/lib/calendar";
+import { desc, eq } from "drizzle-orm";
+import { asStaff, db, isOverlapViolation } from "@/lib/db";
+import { appointmentChanges, appointments, clients, emailLog } from "@/db/schema";
+import { sendRescheduleNotice } from "@/lib/payments/service";
+import { appointmentHistory, createAppointment, moveAppointment, releaseExpiredHolds, busyByArtist } from "@/lib/calendar";
 import { zonedDateTime } from "@/lib/time";
-import { artistId, serviceId, nextWeekday } from "./helpers";
+import { artistId, serviceId, staffId, nextWeekday, uniq } from "./helpers";
 
 describe("appointments: no double booking", () => {
   it("rejects an overlapping appointment for the same artist", async () => {
@@ -61,5 +62,85 @@ describe("holds", () => {
     const [row] = await db.select().from(appointments).where(eq(appointments.id, held.id));
     expect(row.status).toBe("cancelled");
     expect(row.cancelledReason).toBe("hold_expired");
+  });
+});
+
+describe("reschedule history", () => {
+  it("records who moved an appointment, from when to when, and why", async () => {
+    const carla = await artistId("Carla");
+    const daniela = await artistId("Daniela");
+    const svc = await serviceId("Maquillaje social");
+    const owner = await staffId("ines@example.com");
+    const day = nextWeekday(2, 40);
+    const a = await createAppointment(db, { artistId: carla, serviceId: svc, clientId: null, startsAt: zonedDateTime(day, "10:00") });
+    const to = zonedDateTime(day, "13:00");
+    await asStaff(owner, (tx) => moveAppointment(tx, a.id, daniela, to, { staffId: owner, reason: "  La clienta llega tarde  " }));
+    const [h] = await appointmentHistory(db, a.id);
+    expect(h).toMatchObject({ source: "calendar", changedBy: owner, reason: "La clienta llega tarde", oldArtist: "Carla", newArtist: "Daniela" });
+    expect(+h.oldStartsAt).toBe(+a.startsAt);
+    expect(+h.newStartsAt).toBe(+to);
+    expect(+h.newEndsAt - +h.newStartsAt).toBe(+a.endsAt - +a.startsAt);
+  });
+
+  it("does not record a move to the same time and artist; an empty reason is stored as null", async () => {
+    const fer = await artistId("Fernanda");
+    const svc = await serviceId("Maquillaje social");
+    const day = nextWeekday(2, 47);
+    const a = await createAppointment(db, { artistId: fer, serviceId: svc, clientId: null, startsAt: zonedDateTime(day, "10:00") });
+    await moveAppointment(db, a.id, fer, a.startsAt, { staffId: null });
+    expect(await appointmentHistory(db, a.id)).toHaveLength(0);
+    await moveAppointment(db, a.id, fer, zonedDateTime(day, "11:00"), { staffId: null, reason: "   " });
+    const rows = await appointmentHistory(db, a.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].reason).toBeNull();
+  });
+
+  it("only owner and admin can write the history; it cannot be edited", async () => {
+    const carla = await artistId("Carla");
+    const svc = await serviceId("Maquillaje social");
+    const day = nextWeekday(2, 54);
+    const a = await createAppointment(db, { artistId: carla, serviceId: svc, clientId: null, startsAt: zonedDateTime(day, "10:00") });
+    const quoter = await staffId("camila@example.com");
+    const admin = await staffId("asistente@example.com");
+    const denied = await asStaff(quoter, (tx) => moveAppointment(tx, a.id, carla, zonedDateTime(day, "12:00"), { staffId: quoter })).catch((e) => e);
+    expect(denied).toBeInstanceOf(Error);
+    await asStaff(admin, (tx) => moveAppointment(tx, a.id, carla, zonedDateTime(day, "12:00"), { staffId: admin }));
+    const [h] = await appointmentHistory(db, a.id);
+    const edited = await asStaff(admin, (tx) => tx.update(appointmentChanges).set({ reason: "x" }).where(eq(appointmentChanges.id, h.id)).returning());
+    expect(edited).toHaveLength(0);
+    const seen = await asStaff(quoter, (tx) => appointmentHistory(tx, a.id));
+    expect(seen).toHaveLength(1);
+  });
+});
+
+describe("after a reschedule", () => {
+  it("clears the reminder flag when the time changes, keeps it when only the artist changes", async () => {
+    const gab = await artistId("Gabriela");
+    const fer = await artistId("Fernanda");
+    const svc = await serviceId("Maquillaje social");
+    const day = nextWeekday(1, 40);
+    const a = await createAppointment(db, { artistId: gab, serviceId: svc, clientId: null, startsAt: zonedDateTime(day, "10:00") });
+    const sent = new Date();
+    await db.update(appointments).set({ reminderSentAt: sent }).where(eq(appointments.id, a.id));
+    const sameTime = await moveAppointment(db, a.id, fer, a.startsAt);
+    expect(+sameTime.reminderSentAt!).toBe(+sent);
+    const later = await moveAppointment(db, a.id, fer, zonedDateTime(day, "12:00"));
+    expect(later.reminderSentAt).toBeNull();
+  });
+
+  it("sends the client the new date and the old one when staff choose to notify her", async () => {
+    const carla = await artistId("Carla");
+    const svc = await serviceId("Maquillaje social");
+    const email = `${uniq("m")}@example.com`;
+    const [c] = await db.insert(clients).values({ fullName: "Movida Prueba", email }).returning();
+    const day = nextWeekday(1, 47);
+    const a = await createAppointment(db, { artistId: carla, serviceId: svc, clientId: c.id, startsAt: zonedDateTime(day, "10:00") });
+    await moveAppointment(db, a.id, carla, zonedDateTime(day, "13:00"));
+    const r = await sendRescheduleNotice(db, a.id, a.startsAt);
+    expect(r).toMatchObject({ ok: true, via: "email" });
+    const [mail] = await db.select().from(emailLog).where(eq(emailLog.toEmail, email)).orderBy(desc(emailLog.createdAt)).limit(1);
+    expect(mail.templateKey).toBe("appointment_rescheduled");
+    expect(mail.bodyText).toContain("10:00");
+    expect(mail.bodyText).toContain("13:00");
   });
 });

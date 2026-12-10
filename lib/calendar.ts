@@ -1,9 +1,9 @@
 /** Calendar data and appointment mutations (run inside asStaff or the service connection). */
-import { and, asc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
 import type { Executor } from "./db";
 import { servicePrice } from "./pricing/service-price";
 import { paymentBadge, type PaymentBadge } from "./payments/balance";
-import { appointments, artists, clients, paymentInstallments, services, servicePrices, timeOff, workingHours, type AppointmentStatus } from "@/db/schema";
+import { appointmentChanges, appointments, artists, clients, paymentInstallments, services, servicePrices, staffUsers, timeOff, workingHours, type AppointmentStatus } from "@/db/schema";
 
 export type { PaymentBadge };
 
@@ -68,15 +68,48 @@ export async function createAppointment(ex: Executor, n: NewAppointment) {
   return row;
 }
 
-/** Move keeps the duration and buffer; the exclusion constraint rejects overlaps. */
-export async function moveAppointment(ex: Executor, id: string, artistId: string, startsAt: Date) {
+export type ChangeSource = "calendar" | "edit" | "client";
+type Slot = { startsAt: Date; endsAt: Date; artistId: string };
+
+/** Adds a row to the reschedule history when the time or the artist changed; otherwise does nothing. */
+export async function recordAppointmentChange(ex: Executor, appointmentId: string, before: Slot, after: Slot, by: { staffId: string | null; source: ChangeSource; reason?: string | null }) {
+  if (+before.startsAt === +after.startsAt && +before.endsAt === +after.endsAt && before.artistId === after.artistId) return null;
+  const reason = by.reason?.trim().slice(0, 500) || null;
+  const [row] = await ex.insert(appointmentChanges).values({
+    appointmentId, changedBy: by.staffId, source: by.source, reason,
+    oldStartsAt: before.startsAt, newStartsAt: after.startsAt, oldEndsAt: before.endsAt, newEndsAt: after.endsAt,
+    oldArtistId: before.artistId, newArtistId: after.artistId,
+  }).returning();
+  return row;
+}
+
+/** Reschedule history of an appointment, newest first, with the names of the staff member and artists. */
+export async function appointmentHistory(ex: Executor, appointmentId: string) {
+  const rows = await ex.select({ c: appointmentChanges, who: staffUsers.name }).from(appointmentChanges)
+    .leftJoin(staffUsers, eq(staffUsers.id, appointmentChanges.changedBy))
+    .where(eq(appointmentChanges.appointmentId, appointmentId))
+    .orderBy(desc(appointmentChanges.createdAt));
+  const ids = [...new Set(rows.flatMap((r) => [r.c.oldArtistId, r.c.newArtistId]).filter((x): x is string => !!x))];
+  const names = ids.length ? Object.fromEntries((await ex.select({ id: artists.id, name: artists.name }).from(artists).where(inArray(artists.id, ids))).map((a) => [a.id, a.name])) : {};
+  return rows.map((r) => ({
+    ...r.c, who: r.who,
+    oldArtist: r.c.oldArtistId ? names[r.c.oldArtistId] ?? null : null,
+    newArtist: r.c.newArtistId ? names[r.c.newArtistId] ?? null : null,
+  }));
+}
+
+/** Move keeps the duration and buffer; the exclusion constraint rejects overlaps. Records the change in the history and clears the reminder flag when the time changes. */
+export async function moveAppointment(ex: Executor, id: string, artistId: string, startsAt: Date, by: { staffId: string | null; reason?: string | null } = { staffId: null }) {
   const [a] = await ex.select().from(appointments).where(eq(appointments.id, id));
   if (!a) throw new Error("Cita no encontrada");
   const dur = +a.endsAt - +a.startsAt;
   const buf = +a.blockedUntil - +a.endsAt;
   const endsAt = new Date(+startsAt + dur);
-  const [u] = await ex.update(appointments).set({ artistId, startsAt, endsAt, blockedUntil: new Date(+endsAt + buf) }).where(eq(appointments.id, id)).returning();
+  // a new time gets its own reminder
+  const reminderSentAt = +startsAt === +a.startsAt ? a.reminderSentAt : null;
+  const [u] = await ex.update(appointments).set({ artistId, startsAt, endsAt, blockedUntil: new Date(+endsAt + buf), reminderSentAt }).where(eq(appointments.id, id)).returning();
   if (!u) throw new Error("No tienes permiso para mover esta cita");
+  await recordAppointmentChange(ex, id, a, u, { staffId: by.staffId, source: "calendar", reason: by.reason });
   return u;
 }
 

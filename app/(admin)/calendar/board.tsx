@@ -4,6 +4,9 @@ import { useState, useTransition } from "react";
 import clsx from "clsx";
 import { moveAppt } from "./actions";
 import { T, useTr } from "@/components/staff-lang";
+import { Modal } from "@/components/modal";
+import { zonedDateTime } from "@/lib/time";
+import { scheduleWarnings, type ScheduleWarning } from "@/lib/availability/schedule-warnings";
 
 export type CalAppt = {
   id: string; artistId: string; start: string; end: string; title: string; subtitle: string;
@@ -47,24 +50,42 @@ export function CalendarBoard(p: BoardProps) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const { tr } = useTr();
+
+  // a drop only proposes the move; it is saved once the confirmation dialog is accepted
+  const [move, setMove] = useState<Move | null>(null);
 
   function drop(artistId: string, date: string, time: string) {
     const id = dragId;
     setDragId(null);
     if (!id || !p.canEdit) return;
+    const appt = p.appts.find((x) => x.id === id);
+    if (!appt) return;
+    const to = zonedDateTime(date, time, p.tz);
+    if (+to === +new Date(appt.start) && artistId === appt.artistId) return; // dropped where it was
+    setMove({ appt, artistId, date, time, to });
+  }
+
+  function confirmMove(reason: string, notify: boolean) {
+    const m = move;
+    if (!m) return;
     start(async () => {
-      const r = await moveAppt(id, artistId, date, time);
+      const r = await moveAppt(m.appt.id, m.artistId, m.date, m.time, reason, notify);
       if (!r.ok) setError(tr(r.error ?? "No se pudo mover"));
       else setError(null);
+      setNotice(r.ok && r.notice ? tr(r.notice) : null);
+      setMove(null);
       router.refresh();
     });
   }
 
   return (
     <div className={clsx(pending && "opacity-70")}>
+      {notice && <div role="status" className="mb-3 rounded-md border border-ok/30 bg-ok/10 px-3 py-2 text-sm text-ok">{notice}</div>}
       {error && <div role="alert" className="mb-3 rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</div>}
+      <MoveDialog move={move} artists={p.artists} hours={p.hours} blocks={p.blocks} tz={p.tz} pending={pending} onCancel={() => setMove(null)} onConfirm={confirmMove} />
       {p.view === "day" ? <DayView {...p} onDragStart={setDragId} onDrop={drop} /> : <WeekView {...p} onDragStart={setDragId} onDrop={drop} />}
       <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-bad" /> <T>Sin anticipo</T></span>
@@ -76,6 +97,66 @@ export function CalendarBoard(p: BoardProps) {
         {p.canEdit && <span><T>Arrastra una cita para moverla; haz clic en un espacio vacío para crear una.</T></span>}
       </div>
     </div>
+  );
+}
+
+type Move = { appt: CalAppt; artistId: string; date: string; time: string; to: Date };
+
+/** "Reschedule this appointment from … to …?" with an optional reason that goes into the history. */
+function MoveDialog({ move, artists, hours, blocks, tz, pending, onCancel, onConfirm }: {
+  move: Move | null; artists: BoardProps["artists"]; hours: CalHours[]; blocks: CalBlock[]; tz: string;
+  pending: boolean; onCancel: () => void; onConfirm: (reason: string, notify: boolean) => void;
+}) {
+  const { tr, fdt } = useTr();
+  const [reason, setReason] = useState("");
+  const [notify, setNotify] = useState(false);
+  const name = (id: string) => artists.find((a) => a.id === id)?.name ?? "";
+  const reset = () => { setReason(""); setNotify(false); };
+  const close = () => { if (!pending) { reset(); onCancel(); } };
+  const warnings = move ? scheduleWarnings({
+    date: move.date, start: move.to, end: new Date(+move.to + (+new Date(move.appt.end) - +new Date(move.appt.start))), tz,
+    hours: hours.filter((h) => h.artistId === move.artistId).map((h) => ({ weekday: h.weekday, startTime: h.start, endTime: h.end })),
+    timeOff: blocks.filter((b) => b.artistId === move.artistId),
+  }) : [];
+  const warnText = (w: ScheduleWarning) => {
+    const n = name(move!.artistId);
+    if (w.kind === "day_off") return tr("{name} no trabaja ese día.", { name: n });
+    if (w.kind === "outside_hours") return tr("Queda fuera del horario de {name}.", { name: n });
+    return tr("{name} tiene un bloqueo: {label}.", { name: n, label: w.label });
+  };
+  return (
+    <Modal open={!!move} onClose={close}>
+      {move && (
+        <form onSubmit={(e) => { e.preventDefault(); onConfirm(reason, notify); reset(); }} data-testid="move-dialog">
+          <h2 className="text-lg font-semibold"><T>Reprogramar cita</T></h2>
+          <p className="mt-1 text-sm text-muted">{move.appt.title}{move.appt.subtitle ? ` · ${move.appt.subtitle}` : ""}</p>
+          <p className="mt-3 text-sm">
+            {tr("¿Reprogramar esta cita del {from} al {to}?", { from: fdt(move.appt.start, "EEE d MMM, HH:mm"), to: fdt(move.to, "EEE d MMM, HH:mm") })}
+          </p>
+          {move.artistId !== move.appt.artistId && (
+            <p className="mt-1 text-sm">{tr("Artista: {from} → {to}", { from: name(move.appt.artistId), to: name(move.artistId) })}</p>
+          )}
+          {warnings.length > 0 && (
+            <div role="alert" data-testid="move-warning" className="mt-3 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
+              {warnings.map((w, i) => <div key={i}>⚠ {warnText(w)}</div>)}
+              <div className="text-xs text-muted"><T>Puedes reprogramarla de todos modos.</T></div>
+            </div>
+          )}
+          <label className="mt-4 block">
+            <span className="label"><T>Motivo (opcional)</T></span>
+            <input name="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus className="input" placeholder={tr("Ej. la clienta pidió cambiar la hora")} />
+          </label>
+          <label className="mt-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" name="notify" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="mt-0.5 accent-ink" />
+            <span><T>Avisar a la clienta del cambio</T><span className="block text-xs text-muted"><T>Le llega la nueva fecha y hora por correo o chat, como los demás avisos.</T></span></span>
+          </label>
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" className="btn" onClick={close} disabled={pending}><T>Cancelar</T></button>
+            <button type="submit" className="btn btn-primary" disabled={pending}><T>Reprogramar</T></button>
+          </div>
+        </form>
+      )}
+    </Modal>
   );
 }
 

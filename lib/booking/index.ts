@@ -5,7 +5,7 @@ import { appointments, artists, clients, servicePrices, services, workingHours }
 import { lowestPrice, servicePrice } from "../pricing/service-price";
 import { serviceDeposit } from "../payments/schedule";
 import { freeSlots, slotsForAnyArtist, dayWindow } from "../availability/slots";
-import { busyByArtist, createAppointment, releaseExpiredHolds } from "../calendar";
+import { busyByArtist, createAppointment, recordAppointmentChange, releaseExpiredHolds } from "../calendar";
 import { bookingUrl, requestAppointmentDeposit, sendAppointmentConfirmation } from "../payments/service";
 import { findOrCreateClient } from "../clients/match";
 import { getSettings } from "../settings";
@@ -148,7 +148,9 @@ export async function rescheduleByToken(ex: Executor, token: string, date: strin
   const dur = +row.a.endsAt - +row.a.startsAt;
   const buf = +row.a.blockedUntil - +row.a.endsAt;
   const before = `${fmtDate(row.a.startsAt)} ${localTime(row.a.startsAt)}`;
-  await ex.update(appointments).set({ artistId, startsAt: start, endsAt: new Date(+start + dur), blockedUntil: new Date(+start + dur + buf) }).where(eq(appointments.id, row.a.id));
+  const endsAt = new Date(+start + dur);
+  await ex.update(appointments).set({ artistId, startsAt: start, endsAt, blockedUntil: new Date(+endsAt + buf), reminderSentAt: +start === +row.a.startsAt ? row.a.reminderSentAt : null }).where(eq(appointments.id, row.a.id));
+  await recordAppointmentChange(ex, row.a.id, row.a, { startsAt: start, endsAt, artistId }, { staffId: null, source: "client" });
   await sendAppointmentConfirmation(ex, row.a.id);
   await alertStaff("Cita reagendada por la clienta", `${row.s?.nameEs ?? "Cita"}: ${before} → ${fmtDate(date)} ${time}.`);
 }
