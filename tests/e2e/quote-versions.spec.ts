@@ -6,10 +6,11 @@ test("editing a sent quote creates a new version; the old link follows it once s
   const name = `Novia Versiones ${Date.now().toString(36)}`;
   await page.goto(`/novias?fecha=${d}`);
   await page.locator("label:has-text('Daniela')").first().click();
+  await page.selectOption("select[name=destinationId]", { index: 1 });
+  await page.getByRole("button", { name: "Continuar" }).click();
   await page.fill("input[name=fullName]", name);
   await page.fill("input[name=phone]", `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
   await page.fill("input[name=email]", `versiones.${Date.now()}@example.com`);
-  await page.selectOption("select[name=destinationId]", { index: 1 });
   await page.check("input[name=privacy]");
   await page.waitForTimeout(3_200);
   await page.getByRole("button", { name: "Quiero mi cotización" }).click();

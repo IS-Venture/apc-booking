@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
@@ -15,7 +16,7 @@ export default async function PublicLayout({ children }: { children: React.React
       <header className="relative mx-auto flex max-w-3xl items-center justify-center px-4 pt-12 pb-4 sm:pt-8">
         <div className="absolute top-3 right-4"><LangSwitch locale={locale} label={m.common.language} /></div>
         {/* eslint-disable-next-line @next/next/no-img-element -- the logo URL is set by the admin and can be any host */}
-        {s["brand.logo_url"] ? <img src={s["brand.logo_url"]} alt={s["studio.name"]} className="h-12" /> : <div className="serif text-3xl tracking-wide">{s["studio.name"]}</div>}
+        <Link href="/" className="rounded-md">{s["brand.logo_url"] ? <img src={s["brand.logo_url"]} alt={s["studio.name"]} className="h-12" /> : <span className="serif text-3xl tracking-wide">{s["studio.name"]}</span>}</Link>
       </header>
       <main className="mx-auto max-w-3xl px-4 pb-16">{children}</main>
       <footer className="mx-auto max-w-3xl px-4 pb-8 text-center text-xs text-muted">

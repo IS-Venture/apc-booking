@@ -8,13 +8,15 @@ test("bride inquiry → quote → accept → deposit → booked", async ({ page,
   const name = `Novia E2E ${Date.now().toString(36)}`;
 
   await page.goto(`/novias?fecha=${d}`);
+  // one step at a time: artist, then the wedding, then her details
   await page.locator("label:has-text('Carla')").first().click();
-  await page.fill("input[name=fullName]", name);
-  await page.fill("input[name=phone]", "123"); // invalid on purpose
-  await page.fill("input[name=email]", `novia.${Date.now()}@example.com`);
   await page.selectOption("select[name=destinationId]", { index: 1 });
   await page.selectOption("select[name=extraSocials]", "5"); // one extra social artist
   await page.selectOption("select[name=hairInterest]", "yes");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.fill("input[name=fullName]", name);
+  await page.fill("input[name=phone]", "123"); // invalid on purpose
+  await page.fill("input[name=email]", `novia.${Date.now()}@example.com`);
   await page.check("input[name=privacy]");
   await page.waitForTimeout(3_200); // the form rejects submissions faster than 3 s (bot check)
   await page.getByRole("button", { name: "Quiero mi cotización" }).click();

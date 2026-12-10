@@ -19,10 +19,11 @@ test("a studio without email: bride form, quote notice on Today, sent from Whats
     const bride = await (await browser.newContext()).newPage();
     await bride.goto(`/novias?fecha=${d}`);
     await bride.locator("label:has-text('Daniela')").first().click();
+    await bride.selectOption("select[name=destinationId]", { index: 1 });
+    await bride.getByRole("button", { name: "Continuar" }).click();
     await expect(bride.getByText("Correo (opcional)")).toBeVisible();
     await bride.fill("input[name=fullName]", name);
     await bride.fill("input[name=phone]", `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
-    await bride.selectOption("select[name=destinationId]", { index: 1 });
     await bride.check("input[name=privacy]");
     await bride.waitForTimeout(3_200); // bot check
     await bride.getByRole("button", { name: "Quiero mi cotización" }).click();
