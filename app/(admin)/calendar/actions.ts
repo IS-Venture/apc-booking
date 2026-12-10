@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
 import { appointments } from "@/db/schema";
-import { calendarVersion, createAppointment, moveAppointment, recordAppointmentChange } from "@/lib/calendar";
+import { assertArtistBookable, calendarVersion, createAppointment, moveAppointment, recordAppointmentChange } from "@/lib/calendar";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
@@ -98,6 +98,7 @@ export async function updateAppt(fd: FormData) {
       const endsAt = new Date(+startsAt + duration * 60_000);
       const clientId = (await clientFromForm(tx, fd)) ?? a.clientId;
       const artistId = str(fd, "artistId");
+      await assertArtistBookable(tx, artistId, a.artistId);
       const change = await recordAppointmentChange(tx, id, a, { startsAt, endsAt, artistId }, { staffId: staff.id, source: "edit", reason: strOrNull(fd, "changeReason") });
       notify = !!change && bool(fd, "notifyClient");
       await tx.update(appointments).set({

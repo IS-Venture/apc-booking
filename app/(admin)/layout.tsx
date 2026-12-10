@@ -21,6 +21,8 @@ const NAV: { href: string; label: string; perm: Permission | Permission[] }[] = 
   { href: "/reports", label: "Reportes", perm: "reports" },
   { href: "/calendar/time-off", label: "Mis bloqueos", perm: "timeoff.own" },
   { href: "/settings", label: "Ajustes", perm: ["settings", "pricing", "users", "inbox.reply"] },
+  // every role: owner, admin and quoter have "today", artists "calendar.own"
+  { href: "/account", label: "Mi cuenta", perm: ["today", "calendar.own"] },
 ];
 
 async function signOut() {

@@ -8,7 +8,9 @@ import { ENTITIES, coerceEntity, type EntityKey } from "@/lib/admin/entities";
 import { back, friendlyError, isRedirect, str } from "@/lib/actions";
 import { audit } from "@/lib/audit";
 import { SETTING_DEFS, coerceSetting, settingCategory, type SettingKey } from "@/lib/settings";
-import { artistBridal, artists, servicePrices, settings, timeOff, workingHours } from "@/db/schema";
+import { artistBridal, artists, servicePrices, settings, staffUsers, timeOff, workingHours } from "@/db/schema";
+import { countUpcoming, deactivateArtist, deactivateArtistLogins, reassignUpcoming } from "@/lib/admin/artist-offboarding";
+import type { Executor } from "@/lib/db";
 import { deleteArtistPhoto, saveArtistPhoto } from "@/lib/storage";
 import { zonedDateTime } from "@/lib/time";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -28,12 +30,19 @@ export async function saveEntity(fd: FormData) {
     await asStaff(staff.id, async (tx) => {
       if (id) {
         const [before] = await tx.select().from(table).where(eq((table as unknown as { id: never }).id, id as never));
+        const switchedOff = key === "artists" && (before as { active?: boolean })?.active === true && (row as { active?: boolean }).active === false;
+        if (switchedOff) {
+          const n = await countUpcoming(tx, id);
+          if (n > 0) throw new Error(`Esta artista tiene ${n} citas próximas. Ábrela (Ajustes → su ficha) para moverlas antes de desactivarla.`);
+        }
         await tx.update(table).set(row as never).where(eq((table as unknown as { id: never }).id, id as never));
         if ((def as { audit?: boolean }).audit) await audit(tx, staff.id, "update", key, id, before, row);
+        if (switchedOff) await deactivateArtistLogins(tx, id, staff.id);
       } else {
         const [created] = await tx.insert(table).values(row as never).returning();
         if ((def as { audit?: boolean }).audit) await audit(tx, staff.id, "create", key, (created as { id: string }).id, null, row);
       }
+      if (key === "staff_users") await ensureActiveOwner(tx);
     });
   } catch (e) {
     if (isRedirect(e)) throw e;
@@ -55,12 +64,64 @@ export async function deleteEntity(fd: FormData) {
       const [before] = await tx.select().from(table).where(eq((table as unknown as { id: never }).id, id as never));
       await tx.delete(table).where(eq((table as unknown as { id: never }).id, id as never));
       if ((def as { audit?: boolean }).audit) await audit(tx, staff.id, "delete", key, id, before, null);
+      if (key === "staff_users") await ensureActiveOwner(tx);
     });
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(ret, { error: `No se pudo borrar: ${friendlyError(e)}. Si está en uso, desactívalo en su lugar.` });
   }
   back(ret, { ok: "Borrado" });
+}
+
+/** The studio must keep at least one active owner, or nobody could manage users and settings. */
+async function ensureActiveOwner(ex: Executor) {
+  const [r] = await ex.select({ n: sql<number>`count(*)::int` }).from(staffUsers).where(and(eq(staffUsers.role, "owner"), eq(staffUsers.active, true)));
+  if (!r?.n) throw new Error("Debe quedar al menos una dueña activa.");
+}
+
+/** Moves every upcoming appointment of an artist to another one (when she leaves). */
+export async function reassignArtistAppointments(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}?s=baja#baja`;
+  const toId = str(fd, "toArtistId");
+  if (!toId) back(ret, { error: "Elige a qué artista pasan las citas." });
+  try {
+    const r = await asStaff(staff.id, (tx) => reassignUpcoming(tx, artistId, toId, { staffId: staff.id, reason: str(fd, "reason") || null, notify: fd.get("notify") === "on" }));
+    revalidatePath("/calendar");
+    if (r.skipped.length) back(ret, { error: `Citas movidas: ${r.moved.length}. No se pudieron mover ${r.skipped.length}: chocan con su agenda o sus ausencias, no hace ese servicio o ya está en esa boda. Siguen en la lista; elige otra artista o cámbialas una por una.` });
+    back(ret, { ok: `Citas movidas: ${r.moved.length}.` });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+}
+
+export async function deactivateArtistAction(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}?s=baja#baja`;
+  try {
+    const logins = await asStaff(staff.id, (tx) => deactivateArtist(tx, artistId, staff.id));
+    revalidatePath("/calendar");
+    back(ret, { ok: logins ? "Artista desactivada. Su acceso y su calendario del teléfono quedaron desactivados." : "Artista desactivada." });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+}
+
+/** Brings an artist back. Her login stays off until it is switched on in Usuarios y roles. */
+export async function reactivateArtistAction(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}?s=baja#baja`;
+  await asStaff(staff.id, async (tx) => {
+    await tx.update(artists).set({ active: true }).where(eq(artists.id, artistId));
+    await audit(tx, staff.id, "update", "artists", artistId, { active: false }, { active: true });
+  });
+  revalidatePath("/calendar");
+  back(ret, { ok: "Artista activada de nuevo. Si tiene usuario, actívalo en Usuarios y roles." });
 }
 
 export async function saveSettings(fd: FormData) {

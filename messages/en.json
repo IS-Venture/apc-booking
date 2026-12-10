@@ -2,7 +2,8 @@
   "appointmentChangeSource": {
     "calendar": "Calendar",
     "edit": "Edit form",
-    "client": "Client's link"
+    "client": "Client's link",
+    "reassign": "Artist change (artist leaving)"
   },
   "appointmentStatus": {
     "held": "On hold",

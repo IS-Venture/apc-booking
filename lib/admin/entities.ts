@@ -21,7 +21,7 @@ const LEVEL = [{ value: "ana_paula", label: "Ana Paula" }, { value: "senior", la
 
 export const ENTITIES = {
   artists: {
-    title: "Artistas", group: "equipo", table: s.artists, perm: "settings", orderBy: ["sort", "name"],
+    title: "Artistas", group: "equipo", table: s.artists, perm: "settings", orderBy: ["sort", "name"], audit: true,
     description: "Nivel, habilidades y color en el calendario. Horario y ausencias en la ficha de cada artista.",
     fields: [
       { key: "name", label: "Nombre", type: "text", required: true, list: true },
@@ -195,7 +195,7 @@ export const ENTITIES = {
   },
   staff_users: {
     title: "Usuarios y roles", group: "equipo", table: s.staffUsers, perm: "users", orderBy: ["name"], audit: true,
-    description: "Entran con enlace mágico al correo. Desactiva el usuario el día que alguien se va.",
+    description: "Entran con enlace al correo o con contraseña (cada quien la crea en Mi cuenta). Desactiva el usuario el día que alguien se va.",
     fields: [
       { key: "name", label: "Nombre", type: "text", required: true, list: true },
       { key: "email", label: "Correo", type: "text", required: true, list: true },
