@@ -98,14 +98,16 @@ export async function appointmentHistory(ex: Executor, appointmentId: string) {
   }));
 }
 
-/** Move keeps the duration and buffer; the exclusion constraint rejects overlaps. Records the change in the history. */
+/** Move keeps the duration and buffer; the exclusion constraint rejects overlaps. Records the change in the history and clears the reminder flag when the time changes. */
 export async function moveAppointment(ex: Executor, id: string, artistId: string, startsAt: Date, by: { staffId: string | null; reason?: string | null } = { staffId: null }) {
   const [a] = await ex.select().from(appointments).where(eq(appointments.id, id));
   if (!a) throw new Error("Cita no encontrada");
   const dur = +a.endsAt - +a.startsAt;
   const buf = +a.blockedUntil - +a.endsAt;
   const endsAt = new Date(+startsAt + dur);
-  const [u] = await ex.update(appointments).set({ artistId, startsAt, endsAt, blockedUntil: new Date(+endsAt + buf) }).where(eq(appointments.id, id)).returning();
+  // a new time gets its own reminder
+  const reminderSentAt = +startsAt === +a.startsAt ? a.reminderSentAt : null;
+  const [u] = await ex.update(appointments).set({ artistId, startsAt, endsAt, blockedUntil: new Date(+endsAt + buf), reminderSentAt }).where(eq(appointments.id, id)).returning();
   if (!u) throw new Error("No tienes permiso para mover esta cita");
   await recordAppointmentChange(ex, id, a, u, { staffId: by.staffId, source: "calendar", reason: by.reason });
   return u;

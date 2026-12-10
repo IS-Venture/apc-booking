@@ -27,3 +27,9 @@ select app.define_policies('appointment_changes',
   $p$app.has_role('owner','admin')$p$);
 drop policy if exists appointment_changes_update on appointment_changes;
 drop policy if exists appointment_changes_delete on appointment_changes;
+
+-- The notice staff can send when they move an appointment ("Avisar a la clienta" in the dialog).
+-- Seeded here too so databases seeded before this change get it; editable in Ajustes like the others.
+insert into message_templates (key, channel, name, subject_es, body_es, subject_en, body_en)
+values ('appointment_rescheduled', 'email', 'Cita reprogramada', 'Cambiamos tu cita: {{date}} {{time}}', E'Hola {{name}},\n\nTu cita de {{service}} del {{old_date}} a las {{old_time}} cambió al {{date}} a las {{time}}, con {{artist}}.\n\nDirección: {{address}}\n\nSi este horario no te queda, puedes cambiarlo o cancelar aquí: {{manage_url}}\n\n{{studio}}', 'Your appointment has moved: {{date}} {{time}}', E'Hi {{name}},\n\nYour {{service}} appointment on {{old_date}} at {{old_time}} has moved to {{date}} at {{time}}, with {{artist}}.\n\nAddress: {{address}}\n\nIf this time does not work for you, you can change or cancel it here: {{manage_url}}\n\n{{studio}}')
+on conflict (key) do nothing;

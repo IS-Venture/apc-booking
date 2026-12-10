@@ -197,19 +197,27 @@ export async function refreshBookingPaymentState(ex: Executor, bookingId: string
   }
 }
 
-export async function sendAppointmentConfirmation(ex: Executor, appointmentId: string, template = "appointment_confirmation") {
+export async function sendAppointmentConfirmation(ex: Executor, appointmentId: string, template = "appointment_confirmation", extra: (lang: Locale) => Record<string, string> = () => ({})) {
   const [row] = await ex.select({ a: appointments, c: clients, s: services, artist: artists.name })
     .from(appointments).leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
     .where(eq(appointments.id, appointmentId));
-  if (!row) return;
+  if (!row) return null;
   const s = await getSettings(ex);
   const lang = asLocale(row.c?.language);
-  await notifyClient(ex, template, row.c, {
+  return notifyClient(ex, template, row.c, {
     name: row.c?.fullName, service: row.s ? pick(lang, row.s.nameEs, row.s.nameEn) : messages(lang).pay.appointment, artist: row.artist,
     date: fmtFor(row.a.startsAt, "dayMonth", lang), time: fmtFor(row.a.startsAt, "time", lang),
     address: row.a.address ?? s["studio.address"], manage_url: manageUrl(row.a.manageToken, lang),
     policy: pick(lang, s["booking.cancellation_policy_es"], s["booking.cancellation_policy_en"]), booking_url: bookingUrl(lang),
+    ...extra(lang),
   }, lang);
+}
+
+/** Tells the client her appointment moved (only when staff tick "Avisar a la clienta"). */
+export async function sendRescheduleNotice(ex: Executor, appointmentId: string, oldStartsAt: Date) {
+  return sendAppointmentConfirmation(ex, appointmentId, "appointment_rescheduled", (lang) => ({
+    old_date: fmtFor(oldStartsAt, "dayMonth", lang), old_time: fmtFor(oldStartsAt, "time", lang),
+  }));
 }
 
 /** Unmatched payment (transfer to the studio's own account) assigned to an installment later. */

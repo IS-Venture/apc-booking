@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { asStaff, db, isOverlapViolation } from "@/lib/db";
-import { appointmentChanges, appointments } from "@/db/schema";
+import { appointmentChanges, appointments, clients, emailLog } from "@/db/schema";
+import { sendRescheduleNotice } from "@/lib/payments/service";
 import { appointmentHistory, createAppointment, moveAppointment, releaseExpiredHolds, busyByArtist } from "@/lib/calendar";
 import { zonedDateTime } from "@/lib/time";
-import { artistId, serviceId, staffId, nextWeekday } from "./helpers";
+import { artistId, serviceId, staffId, nextWeekday, uniq } from "./helpers";
 
 describe("appointments: no double booking", () => {
   it("rejects an overlapping appointment for the same artist", async () => {
@@ -109,5 +110,37 @@ describe("reschedule history", () => {
     expect(edited).toHaveLength(0);
     const seen = await asStaff(quoter, (tx) => appointmentHistory(tx, a.id));
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe("after a reschedule", () => {
+  it("clears the reminder flag when the time changes, keeps it when only the artist changes", async () => {
+    const gab = await artistId("Gabriela");
+    const fer = await artistId("Fernanda");
+    const svc = await serviceId("Maquillaje social");
+    const day = nextWeekday(1, 40);
+    const a = await createAppointment(db, { artistId: gab, serviceId: svc, clientId: null, startsAt: zonedDateTime(day, "10:00") });
+    const sent = new Date();
+    await db.update(appointments).set({ reminderSentAt: sent }).where(eq(appointments.id, a.id));
+    const sameTime = await moveAppointment(db, a.id, fer, a.startsAt);
+    expect(+sameTime.reminderSentAt!).toBe(+sent);
+    const later = await moveAppointment(db, a.id, fer, zonedDateTime(day, "12:00"));
+    expect(later.reminderSentAt).toBeNull();
+  });
+
+  it("sends the client the new date and the old one when staff choose to notify her", async () => {
+    const carla = await artistId("Carla");
+    const svc = await serviceId("Maquillaje social");
+    const email = `${uniq("m")}@example.com`;
+    const [c] = await db.insert(clients).values({ fullName: "Movida Prueba", email }).returning();
+    const day = nextWeekday(1, 47);
+    const a = await createAppointment(db, { artistId: carla, serviceId: svc, clientId: c.id, startsAt: zonedDateTime(day, "10:00") });
+    await moveAppointment(db, a.id, carla, zonedDateTime(day, "13:00"));
+    const r = await sendRescheduleNotice(db, a.id, a.startsAt);
+    expect(r).toMatchObject({ ok: true, via: "email" });
+    const [mail] = await db.select().from(emailLog).where(eq(emailLog.toEmail, email)).orderBy(desc(emailLog.createdAt)).limit(1);
+    expect(mail.templateKey).toBe("appointment_rescheduled");
+    expect(mail.bodyText).toContain("10:00");
+    expect(mail.bodyText).toContain("13:00");
   });
 });

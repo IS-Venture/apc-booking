@@ -900,6 +900,7 @@ export const STAFF_EN: Record<string, string> = {
   "Recordatorio de pago": "Payment reminder",
   "Cita confirmada": "Appointment confirmed",
   "Cita cancelada": "Appointment cancelled",
+  "Cita reprogramada": "Appointment rescheduled",
   // artist prices and photos (online booking)
   "Precio inválido": "Invalid price",
   "Precios guardados": "Prices saved",
@@ -1138,4 +1139,14 @@ export const STAFF_EN: Record<string, string> = {
   "La clienta, desde su enlace": "The client, from her link",
   "Motivo del cambio de fecha (opcional)": "Reason for the date change (optional)",
   "Se guarda en el historial si cambias la fecha, la hora o la artista": "Saved in the history if you change the date, time or artist",
+  "Avisar a la clienta del cambio": "Let the client know about the change",
+  "Le llega la nueva fecha y hora por correo o chat, como los demás avisos.": "She gets the new date and time by email or chat, like the other notices.",
+  "{name} no trabaja ese día.": "{name} does not work that day.",
+  "Queda fuera del horario de {name}.": "It falls outside {name}'s working hours.",
+  "{name} tiene un bloqueo: {label}.": "{name} has time blocked: {label}.",
+  "Puedes reprogramarla de todos modos.": "You can still reschedule it.",
+  "Cambio guardado; el aviso a la clienta quedó en Hoy para enviarlo": "Change saved; the notice to the client is waiting on Today for you to send",
+  "Cambio guardado y aviso enviado a la clienta": "Change saved and the client was notified",
+  "Cambio guardado; no se pudo enviar el aviso a la clienta": "Change saved; the notice to the client could not be sent",
+  "Sólo si cambia la fecha, la hora o la artista.": "Only if the date, time or artist changes.",
 };

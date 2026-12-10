@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt, lt } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
-import { appointments, artists, clients, services } from "@/db/schema";
+import { appointments, artists, clients, services, timeOff, workingHours } from "@/db/schema";
 import { PageHeader, Flash, Card, Badge, Dl } from "@/components/ui";
 import { SubmitButton, CopyButton } from "@/components/client";
 import { ApptFields } from "../appt-form";
 import { updateAppt, requestDeposit } from "../actions";
 import { StatusActions, CollectBalanceButton } from "./status-dialog";
 import { appointmentHistory } from "@/lib/calendar";
+import { scheduleWarnings } from "@/lib/availability/schedule-warnings";
 import { appointmentBalance, paymentBadge } from "@/lib/payments/balance";
 import { installmentsFor, payUrl } from "@/lib/payments/service";
 import { money, centsToInput } from "@/lib/format";
@@ -41,6 +42,8 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
       artists: await tx.select().from(artists).orderBy(asc(artists.sort)),
       services: await tx.select().from(services).orderBy(asc(services.sort)),
       history: await appointmentHistory(tx, id),
+      hours: await tx.select().from(workingHours).where(eq(workingHours.artistId, row.a.artistId)),
+      off: await tx.select().from(timeOff).where(and(eq(timeOff.artistId, row.a.artistId), lt(timeOff.startsAt, row.a.endsAt), gt(timeOff.endsAt, row.a.startsAt))),
     };
   });
   if (!data) notFound();
@@ -54,6 +57,12 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
   const askPayment = canCollect && !a.bridalBookingId && (a.priceCents === null || dueCents > 0);
   const statusTone = { held: "warn", confirmed: "ok", completed: "neutral", no_show: "bad", cancelled: "bad" } as const;
   const manage = appUrl(`/manage/${a.manageToken}`);
+  // staff may book outside the artist's hours; the page keeps saying so while it is still ahead
+  const warnings = ["held", "confirmed"].includes(a.status) ? scheduleWarnings({
+    date: localDate(a.startsAt), start: a.startsAt, end: a.endsAt, hours: data.hours,
+    timeOff: data.off.map((o) => ({ start: o.startsAt, end: o.endsAt, label: o.reason || tr({ time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" }[o.kind] || o.kind) })),
+  }) : [];
+  const who = row.artist?.name ?? "";
   return (
     <>
       <PageHeader
@@ -62,6 +71,11 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
         actions={<>{c && <ChatLinks phone={c.phoneE164} instagram={c.instagramHandle} chats={data.chats} inbox={can(staff.role, "inbox")} />}<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn"><T>← Calendario</T></Link></>}
       />
       <Flash sp={sp} />
+      {warnings.length > 0 && (
+        <div role="status" data-testid="schedule-warning" className="mb-4 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
+          {warnings.map((w, i) => <div key={i}>⚠ {w.kind === "day_off" ? tr("{name} no trabaja ese día.", { name: who }) : w.kind === "outside_hours" ? tr("Queda fuera del horario de {name}.", { name: who }) : tr("{name} tiene un bloqueo: {label}.", { name: who, label: w.label })}</div>)}
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           {canEdit ? (
@@ -74,6 +88,12 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                 <label className="block"><span className="label"><T>Motivo del cambio de fecha (opcional)</T></span>
                   <input name="changeReason" maxLength={500} className="input" placeholder={tr("Se guarda en el historial si cambias la fecha, la hora o la artista")} />
                 </label>
+                {a.clientId && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="notifyClient" value="1" className="mt-0.5 accent-ink" />
+                    <span><T>Avisar a la clienta del cambio</T><span className="block text-xs text-muted"><T>Sólo si cambia la fecha, la hora o la artista.</T></span></span>
+                  </label>
+                )}
                 <SubmitButton className="btn-primary"><T>Guardar</T></SubmitButton>
               </form>
             </Card>
