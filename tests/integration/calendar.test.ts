@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { asStaff, db, isOverlapViolation } from "@/lib/db";
 import { appointmentChanges, appointments, clients, emailLog } from "@/db/schema";
 import { sendRescheduleNotice } from "@/lib/payments/service";
-import { appointmentHistory, createAppointment, moveAppointment, releaseExpiredHolds, busyByArtist } from "@/lib/calendar";
+import { appointmentHistory, calendarVersion, createAppointment, loadCalendar, moveAppointment, releaseExpiredHolds, busyByArtist, searchAppointments } from "@/lib/calendar";
 import { zonedDateTime } from "@/lib/time";
 import { artistId, serviceId, staffId, nextWeekday, uniq } from "./helpers";
 
@@ -142,5 +142,59 @@ describe("after a reschedule", () => {
     expect(mail.templateKey).toBe("appointment_rescheduled");
     expect(mail.bodyText).toContain("10:00");
     expect(mail.bodyText).toContain("13:00");
+  });
+});
+
+describe("calendar: search, cancelled toggle and live version", () => {
+  it("finds a client's appointments on any date by name (accents ignored), phone digits or Instagram", async () => {
+    const carla = await artistId("Carla");
+    const svc = await serviceId("Maquillaje social");
+    const tag = uniq("x");
+    const [c] = await db.insert(clients).values({ fullName: `Mónica Búsqueda ${tag}`, phoneE164: "+523312349876", instagramHandle: `ig_${tag}` }).returning();
+    const near = await createAppointment(db, { artistId: carla, serviceId: svc, clientId: c.id, startsAt: zonedDateTime(nextWeekday(2, 60), "10:00") });
+    const far = await createAppointment(db, { artistId: carla, serviceId: svc, clientId: c.id, startsAt: zonedDateTime(nextWeekday(2, 120), "10:00") });
+    const ids = (r: { id: string }[]) => r.map((x) => x.id);
+    expect(ids(await searchAppointments(db, `monica busqueda ${tag}`))).toEqual([near.id, far.id]);
+    expect(ids(await searchAppointments(db, `@ig_${tag}`))).toEqual([near.id, far.id]);
+    expect(ids(await searchAppointments(db, "3312349876"))).toContain(near.id);
+    expect(await searchAppointments(db, `nadie ${tag}`)).toEqual([]);
+    expect(await searchAppointments(db, `100%_${tag}`)).toEqual([]);
+  });
+
+  it("hides cancelled appointments unless asked, and filters the board by client", async () => {
+    const fer = await artistId("Fernanda");
+    const svc = await serviceId("Maquillaje social");
+    const day = nextWeekday(3, 61);
+    const tag = uniq("k");
+    const [c] = await db.insert(clients).values({ fullName: `Cancelada ${tag}` }).returning();
+    const a = await createAppointment(db, { artistId: fer, serviceId: svc, clientId: c.id, startsAt: zonedDateTime(day, "11:00") });
+    await db.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, a.id));
+    const range = { from: zonedDateTime(day, "00:00"), to: zonedDateTime(day, "23:59"), artistIds: [fer] };
+    expect((await loadCalendar(db, range)).appts.map((x) => x.a.id)).not.toContain(a.id);
+    const withCancelled = await loadCalendar(db, { ...range, includeCancelled: true, q: tag });
+    expect(withCancelled.appts.map((x) => x.a.id)).toEqual([a.id]);
+  });
+
+  it("changes the version when another staff member moves or cancels something in the range", async () => {
+    const owner = await staffId("ines@example.com");
+    const dani = await artistId("Daniela");
+    const svc = await serviceId("Maquillaje social");
+    const day = nextWeekday(4, 62);
+    const range = { from: zonedDateTime(day, "00:00"), to: zonedDateTime(day, "23:59"), artistIds: [dani] };
+    const v = () => asStaff(owner, (tx) => calendarVersion(tx, range));
+    const v0 = await v();
+    expect(await v()).toBe(v0);
+    const a = await createAppointment(db, { artistId: dani, serviceId: svc, clientId: null, startsAt: zonedDateTime(day, "10:00") });
+    const v1 = await v();
+    expect(v1).not.toBe(v0);
+    await moveAppointment(db, a.id, dani, zonedDateTime(day, "12:00"));
+    const v2 = await v();
+    expect(v2).not.toBe(v1);
+    await db.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, a.id));
+    expect(await v()).not.toBe(v2);
+    // another day is not part of this range
+    const other = await v();
+    await createAppointment(db, { artistId: dani, serviceId: svc, clientId: null, startsAt: zonedDateTime(nextWeekday(4, 69), "10:00") });
+    expect(await v()).toBe(other);
   });
 });

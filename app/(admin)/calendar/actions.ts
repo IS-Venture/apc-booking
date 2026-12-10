@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
 import { appointments } from "@/db/schema";
-import { createAppointment, moveAppointment, recordAppointmentChange } from "@/lib/calendar";
+import { calendarVersion, createAppointment, moveAppointment, recordAppointmentChange } from "@/lib/calendar";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
@@ -117,6 +117,36 @@ export async function updateAppt(fd: FormData) {
 }
 
 const STATUSES = ["confirmed", "completed", "no_show", "cancelled"] as const;
+
+/** Status change from the calendar's quick view. Completing asks how the rest was paid, so it stays on the appointment page. */
+export async function quickApptStatus(id: string, status: "confirmed" | "no_show" | "cancelled"): Promise<{ ok: boolean; error?: string }> {
+  const staff = await requireStaff("calendar.edit");
+  try {
+    if (!["confirmed", "no_show", "cancelled"].includes(status)) throw new Error("Estado no válido");
+    await asStaff(staff.id, async (tx) => {
+      const [u] = await tx.update(appointments).set({ status, holdExpiresAt: null, cancelledReason: status === "cancelled" ? "staff" : null })
+        .where(eq(appointments.id, id)).returning({ id: appointments.id });
+      if (!u) throw new Error("Cita no encontrada");
+      await audit(tx, staff.id, "appointment.status", "appointments", id, null, { status, from: "calendar" });
+    });
+    revalidatePath(`/calendar/${id}`);
+    revalidatePath("/calendar");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/** Fingerprint of the visible range; the calendar polls it to pick up other staff members' changes. */
+export async function calendarVersionAction(fromIso: string, toIso: string, artistIds: string[]): Promise<string | null> {
+  const staff = await requireStaff();
+  if (!can(staff.role, "calendar.view") && !can(staff.role, "calendar.own")) return null;
+  const from = new Date(fromIso);
+  const to = new Date(toIso);
+  if (Number.isNaN(+from) || Number.isNaN(+to) || +to - +from > 40 * 86_400_000) return null;
+  const ids = artistIds.filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 50);
+  return asStaff(staff.id, (tx) => calendarVersion(tx, { from, to, artistIds: ids }));
+}
 
 /** The "how was the rest paid" part of the completion dialog (empty when nothing is owed). */
 function collectionFrom(fd: FormData): { how: BalanceCollection; amountCents: number | null } | null {
