@@ -24,7 +24,7 @@ export default async function ReservarPage() {
   const today = todayLocal();
   return (
     <div className="space-y-5">
-      <h1 className="text-center text-4xl">{m.book.title}</h1>
+      <h1 className="text-center text-3xl sm:text-4xl">{m.book.title}</h1>
       <BookingForm locale={locale} t={m.book}
         services={svcs.map(({ service: x, fromCents, toCents }) => ({
           id: x.id, name: pick(locale, x.nameEs, x.nameEn), description: pick(locale, x.descriptionEs, x.descriptionEn), durationMin: x.durationMin, fromCents, toCents,

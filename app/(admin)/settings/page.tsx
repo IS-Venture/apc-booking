@@ -79,13 +79,13 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
           <section className="card px-5 pt-5 pb-2 md:px-6" aria-labelledby="settings-topic">
             {current ? (
               <>
-                <h2 id="settings-topic" className="text-3xl font-semibold leading-tight"><T>{current.title}</T></h2>
+                <h2 id="settings-topic" className="text-2xl font-semibold leading-tight sm:text-3xl"><T>{current.title}</T></h2>
                 <p className="mt-1 mb-4 text-sm text-muted"><T>{current.description}</T></p>
                 <ul>{current.rows.map((r) => <Row key={r.label + (r.href ?? r.copy)} row={r} tr={tr} ret={settingsHref(current.id)} />)}</ul>
               </>
             ) : (
               <>
-                <h2 id="settings-topic" className="text-3xl font-semibold leading-tight">{tr("Resultados para “{q}”", { q })}</h2>
+                <h2 id="settings-topic" className="text-2xl font-semibold leading-tight sm:text-3xl">{tr("Resultados para “{q}”", { q })}</h2>
                 <p className="mt-1 mb-4 text-sm"><Link className="link" href="/settings"><T>Ver todos los temas</T></Link></p>
                 {results.length
                   ? <ul>{results.map((r) => <Row key={r.topic + r.label + (r.href ?? r.copy)} row={{ ...r, hint: [tr(r.topic), r.hint && tr(r.hint)].filter(Boolean).join(" · ") }} tr={tr} ret={`/settings?q=${encodeURIComponent(q)}`} />)}</ul>

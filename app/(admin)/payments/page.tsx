@@ -47,7 +47,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title="Pagos" subtitle={<><T>Anticipos, saldos y transferencias.</T> {!stripeConfigured() && <Badge tone="warn"><T>Modo prueba: Stripe sin conectar</T></Badge>}</>} />
       <Flash sp={sp} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3">
         <Stat label="Cobrado este mes" value={money(d.month)} />
         <Stat label="Por cobrar (próx. 30 días)" value={money(d.stats.due30)} />
         <Stat label="Vencido" value={money(d.stats.overdue)} tone={d.stats.overdue > 0 ? "bad" : undefined} />

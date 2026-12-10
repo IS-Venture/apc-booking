@@ -47,7 +47,7 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; ser
     <form action={action} onSubmit={submitKeepingValues(action)} className="space-y-4">
       <input type="hidden" name="lang" value={p.locale} />
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
-      <section className="card p-5">
+      <section className="card p-4 sm:p-5">
         <h2 className="mb-3 text-xl">{L.service}</h2>
         <div className="grid gap-2 sm:grid-cols-2">
           {p.services.map((x) => (
@@ -61,14 +61,14 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; ser
         </div>
       </section>
       {svc && (
-        <section className="card space-y-3 p-5">
+        <section className="card space-y-3 p-4 sm:p-5">
           <h2 className="text-xl">{L.when}</h2>
-          <input type="date" name="date" min={p.minDate} max={svc.maxDate} value={date} onChange={(e) => setDate(e.target.value)} required className="input w-auto" aria-label={L.dateLabel} />
+          <input type="date" name="date" min={p.minDate} max={svc.maxDate} value={date} onChange={(e) => setDate(e.target.value)} required className="input sm:w-auto" aria-label={L.dateLabel} />
           {tooFar ? <p role="alert" className="text-sm text-bad">{fmt(L.notOpenYet, { date: svc.maxDateLabel })}</p> : <p className="text-xs text-muted">{fmt(L.openUntil, { date: svc.maxDateLabel })}</p>}
         </section>
       )}
       {svc && date && !tooFar && (
-        <section className="card space-y-3 p-5">
+        <section className="card space-y-3 p-4 sm:p-5">
           <div>
             <h2 className="text-xl">{L.chooseArtist}</h2>
             {svc.fromCents !== svc.toCents && <p className="text-sm text-muted">{L.artistNote}</p>}
@@ -99,8 +99,8 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; ser
           {artist && (
             <div className="space-y-2 border-t border-line pt-3">
               <h3 className="text-sm font-medium">{fmt(L.timesFor, { artist: artist.name })}</h3>
-              <div className="flex flex-wrap gap-2">
-                {artist.slots.map((t) => <button type="button" key={t} onClick={() => setPicked({ key: timeKey, time: t })} className={`btn ${time === t ? "btn-primary" : ""}`}>{clock(t, p.locale)}</button>)}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-2 sm:flex sm:flex-wrap">
+                {artist.slots.map((t) => <button type="button" key={t} onClick={() => setPicked({ key: timeKey, time: t })} className={`btn tabular-nums ${time === t ? "btn-primary" : ""}`}>{clock(t, p.locale)}</button>)}
               </div>
             </div>
           )}
@@ -108,7 +108,7 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; ser
         </section>
       )}
       {svc && artist && time && (
-        <section className="card space-y-3 p-5">
+        <section className="card space-y-3 p-4 sm:p-5">
           <h2 className="text-xl">{L.details}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label><span className="label">{L.name}</span><input name="fullName" required className="input" autoComplete="name" /></label>
@@ -118,7 +118,7 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; ser
             <label className="sm:col-span-2"><span className="label">{L.notes}</span><textarea name="notes" rows={2} className="input" /></label>
           </div>
           <p className="rounded-md bg-sand/60 p-3 text-xs">{p.policy}</p>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="policy" required className="mt-1" /> {L.acceptPolicy}</label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="policy" required className="mt-0.5 size-4 shrink-0 accent-ink" /> {L.acceptPolicy}</label>
           {state.error && <p role="alert" className="text-sm text-bad">{state.error}</p>}
           <button className="btn btn-primary w-full py-2.5 text-base" disabled={pending}>
             {pending ? L.booking : artist.depositCents ? fmt(L.payDeposit, { amount: mxn(artist.depositCents) }) : L.confirm}

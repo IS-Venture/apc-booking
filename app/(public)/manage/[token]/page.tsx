@@ -34,7 +34,7 @@ export default async function ManagePage({ params, searchParams }: { params: Pro
   const inst = await installmentsFor(db, "appointment", a.id);
   const dep = inst.find((i) => i.kind === "deposit");
   return (
-    <div className="card mx-auto max-w-lg space-y-4 p-6">
+    <div className="card mx-auto max-w-lg space-y-4 p-5 sm:p-6">
       <div className="text-center">
         <p className="text-sm uppercase tracking-widest text-muted">{t("appointmentStatus", a.status, locale)}</p>
         <h1 className="text-3xl">{row.s ? pick(locale, row.s.nameEs, row.s.nameEn) : a.bridalBookingId ? L.wedding : L.appointment}</h1>

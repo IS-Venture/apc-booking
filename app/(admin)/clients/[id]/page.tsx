@@ -92,7 +92,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           )}
           <Card title={`Citas (${d.appts.length})`}>
             {d.appts.length ? (
-              <table className="table"><tbody>
+              <div className="table-wrap"><table className="table"><tbody>
                 {d.appts.map(({ a, s, artist }) => (
                   <tr key={a.id}>
                     <td><Link className="link" href={`/calendar/${a.id}`}>{fdt(a.startsAt)}</Link></td>
@@ -101,18 +101,18 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                     <td className="max-w-xs truncate text-muted">{a.notes}</td>
                   </tr>
                 ))}
-              </tbody></table>
+              </tbody></table></div>
             ) : <Empty><T>Sin citas.</T></Empty>}
           </Card>
           {can(staff.role, "payments.view") && (
             <Card title={`Pagos · recibido ${money(paid)} · pendiente ${money(owed)}`}>
               {d.pays.length ? (
-                <table className="table"><tbody>
+                <div className="table-wrap"><table className="table"><tbody>
                   {d.pays.map((p) => (
                     <tr key={p.id}><td>{fd(p.receivedAt)}</td><td>{money(p.amountCents, p.currency)}</td><td>{te("method", p.method)}</td><td className="text-muted">{p.reference}</td>
                       <td>{p.receiptFile && <a className="link" href={`/api/receipts/${p.receiptFile}`} target="_blank"><T>comprobante</T></a>}</td></tr>
                   ))}
-                </tbody></table>
+                </tbody></table></div>
               ) : <Empty><T>Sin pagos.</T></Empty>}
             </Card>
           )}

@@ -61,15 +61,15 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 <Link href={`/inbox/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-sand/40">
                   <Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{c.channel === "whatsapp" ? <T>WA</T> : <T>IG</T>}</Badge>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2"><span className="font-medium">{name ?? c.participantName ?? c.participantUsername ?? <T>Sin nombre</T>}</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-medium">{name ?? c.participantName ?? c.participantUsername ?? <T>Sin nombre</T>}</span>
                       {intent && intent !== "other" && <Badge>{intent === "bridal_inquiry" ? <T>novia</T> : intent === "booking" ? <T>cita</T> : intent === "price_question" ? <T>precio</T> : intent === "payment" ? <T>pago</T> : <T>cambio/cancelación</T>}</Badge>}
                       {c.tags.map((tg) => <Badge key={tg}>#{tg}</Badge>)}
                       {c.draftBody && <Badge tone="accent"><T>borrador listo</T></Badge>}
                     </div>
                     <div className="truncate text-sm text-muted">{c.lastMessagePreview}</div>
                   </div>
-                  <div className="text-right text-xs">
-                    {wait !== null ? <span className={late ? "font-semibold text-bad" : "text-muted"}><T>espera</T> {dur(wait)}</span> : <span className="text-muted">{c.updatedAt && fdt(c.updatedAt)}</span>}
+                  <div className="shrink-0 text-right text-xs">
+                    {wait !== null ? <span className={late ? "font-semibold whitespace-nowrap text-bad" : "whitespace-nowrap text-muted"}><span className="max-sm:hidden"><T>espera</T> </span>{dur(wait)}</span> : <span className="text-muted">{c.updatedAt && fdt(c.updatedAt)}</span>}
                     <div className="text-muted">{staffList.find((x) => x.id === c.assigneeId)?.name ?? ""}</div>
                   </div>
                 </Link>

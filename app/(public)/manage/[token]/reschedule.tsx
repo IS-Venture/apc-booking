@@ -23,7 +23,7 @@ export function Reschedule({ token, serviceId, currentDate, minDate, maxDate, ac
     <form action={action} className="space-y-3 rounded-md border border-line p-3">
       <input type="hidden" name="token" value={token} /><input type="hidden" name="time" value={time} /><input type="hidden" name="lang" value={locale} />
       <input type="date" name="date" min={minDate} max={maxDate} value={date} onChange={(e) => setDate(e.target.value)} className="input" aria-label={L.newDate} />
-      {slots && (slots.length ? <div className="flex flex-wrap gap-2">{slots.map((t) => <button type="button" key={t} onClick={() => setTime(t)} className={`btn btn-sm ${time === t ? "btn-primary" : ""}`}>{clock(t, locale)}</button>)}</div> : <p className="text-sm">{L.noSlots}</p>)}
+      {slots && (slots.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-2">{slots.map((t) => <button type="button" key={t} onClick={() => setTime(t)} className={`btn btn-sm ${time === t ? "btn-primary" : ""}`}>{clock(t, locale)}</button>)}</div> : <p className="text-sm">{L.noSlots}</p>)}
       <button className="btn btn-primary w-full" disabled={!time}>{L.confirmChange}</button>
     </form>
   );

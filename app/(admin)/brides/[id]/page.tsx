@@ -146,7 +146,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
           </Card>
           <Card title="Cotizaciones" actions={can(staff.role, "quotes") && <form action={createQuote}><input type="hidden" name="id" value={i.id} /><SubmitButton className="btn-sm btn-primary" pendingText="Calculando…" disabled={issues.length > 0}>{d.qs.length ? <T>Recalcular nueva versión</T> : <T>Generar cotización</T>}</SubmitButton></form>}>
             {d.qs.length ? (
-              <table className="table"><thead><tr><th><T>Versión</T></th><th><T>Estado</T></th><th><T>Total</T></th><th><T>Vigencia</T></th><th></th></tr></thead><tbody>
+              <div className="table-wrap"><table className="table"><thead><tr><th><T>Versión</T></th><th><T>Estado</T></th><th><T>Total</T></th><th><T>Vigencia</T></th><th></th></tr></thead><tbody>
                 {d.qs.map((q) => (
                   <tr key={q.id}>
                     <td><Link className="link" href={`/brides/${i.id}/quotes/${q.id}`}>v{q.version}</Link></td>
@@ -158,18 +158,18 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
                     </td>
                   </tr>
                 ))}
-              </tbody></table>
+              </tbody></table></div>
             ) : <p className="text-sm text-muted">{issues.length ? <T>Asigna primero las artistas (arriba); luego “Generar” calcula la cotización.</T> : <T>Aún no hay cotización. “Generar” calcula todo con las reglas de precios (paquete, socials, peinado, traslado, hospedaje, extras).</T>}</p>}
           </Card>
           {(d.booking || d.inst.length > 0) && can(staff.role, "payments.view") && (
             <Card title={d.booking ? "Boda confirmada: pagos" : "Plan de pagos (aún sin anticipo)"}>
-              <table className="table"><tbody>
+              <div className="table-wrap"><table className="table"><tbody>
                 {d.inst.map((x) => (
                   <tr key={x.id}><td>{installmentLabel(x, locale)}</td><td>{fd(x.dueDate)}</td><td>{money(x.amountCents, x.currency)}</td><td>{money(x.paidCents)} <T>pagado</T></td>
                     <td><Badge tone={x.status === "paid" ? "ok" : x.status === "overdue" ? "bad" : "warn"}>{te("installmentStatus", x.status)}</Badge></td>
                     <td>{x.status !== "paid" && x.status !== "void" && <CopyButton text={payUrl(x.publicToken)} label="Enlace de pago" className="btn-sm" />}</td></tr>
                 ))}
-              </tbody></table>
+              </tbody></table></div>
               {can(staff.role, "payments.record") && <div className="mt-3"><RecordPaymentForm installments={d.inst.filter((x) => x.status !== "paid" && x.status !== "void").map((x) => ({ id: x.id, label: `${installmentLabel(x, locale)} (${money(x.amountCents - x.paidCents)})` }))} ret={`/brides/${i.id}`} /></div>}
             </Card>
           )}

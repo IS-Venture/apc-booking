@@ -48,7 +48,7 @@ export default async function NoviasPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-6">
       <div className="text-center">
-        <h1 className="text-4xl">{m.bridal.title}</h1>
+        <h1 className="text-3xl sm:text-4xl">{m.bridal.title}</h1>
         <p className="mx-auto mt-2 max-w-xl text-muted">{pick(locale, s["bridal.inquiry_intro_es"], s["bridal.inquiry_intro_en"])}</p>
       </div>
       <BridalForm locale={locale} t={m.bridal} destinations={dests} artists={artistCards} any={anyCard} rule={socialRule(s)} howFound={howFound} hair={hair}

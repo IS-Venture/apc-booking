@@ -59,16 +59,16 @@ export function BridalForm(p: {
       <input type="hidden" name="lang" value={p.locale} />
       {artist && <input type="hidden" name="artist" value={artist} />}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
-      <section className="card p-5">
+      <section className="card p-4 sm:p-5">
         <h2 className="mb-3 text-xl">{t.step1}</h2>
-        <input type="date" name="weddingDate" min={p.minDate} max={p.maxDate ?? undefined} value={date} onChange={(e) => setDate(e.target.value)} required className="input max-w-xs text-base" aria-label={t.dateLabel} />
+        <input type="date" name="weddingDate" min={p.minDate} max={p.maxDate ?? undefined} value={date} onChange={(e) => setDate(e.target.value)} required className="input text-base sm:max-w-xs" aria-label={t.dateLabel} />
         {loading && <p className="mt-2 text-sm text-muted">{t.checking}</p>}
         {tooFar && <p role="alert" className="mt-2 text-sm text-bad">{fmt(t.notOpenYet, { date: p.maxDateLabel })}</p>}
         {shareUrl && <p className="mt-2 text-xs text-muted">{t.share} <button type="button" className="link" onClick={() => navigator.clipboard?.writeText(shareUrl)}>{t.copyLink}</button></p>}
       </section>
 
       {avail && (
-        <section className="card p-5">
+        <section className="card p-4 sm:p-5">
           <h2 className="mb-3 text-xl">{t.step2}</h2>
           <div role="radiogroup" aria-label={t.step2} className="grid gap-3 sm:grid-cols-2">
             {p.artists.map((a) => (
@@ -86,7 +86,7 @@ export function BridalForm(p: {
       )}
 
       {avail && artist && card && (
-        <section className="card space-y-3 p-5">
+        <section className="card space-y-3 p-4 sm:p-5">
           <h2 className="text-xl">{t.step3}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label><span className="label">{t.name}</span><input name="fullName" required className="input" autoComplete="name" /></label>
@@ -109,7 +109,7 @@ export function BridalForm(p: {
             <label><span className="label">{t.howFound}</span><select name="howFound" className="input"><option value="">—</option>{p.howFound.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select></label>
             <label className="sm:col-span-2"><span className="label">{t.notes}</span><textarea name="notes" rows={3} className="input" /></label>
           </div>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="privacy" required className="mt-1" /> <span>{t.privacyBefore} <a href={p.privacyUrl} target="_blank" className="link">{t.privacyLink}</a> {t.privacyAfter}</span></label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="privacy" required className="mt-0.5 size-4 shrink-0 accent-ink" /> <span>{t.privacyBefore} <a href={p.privacyUrl} target="_blank" className="link">{t.privacyLink}</a> {t.privacyAfter}</span></label>
           {state.error && <p role="alert" className="text-sm text-bad">{state.error}</p>}
           <button className="btn btn-primary w-full py-2.5 text-base" disabled={pending}>{pending ? t.sending : t.submit}</button>
         </section>

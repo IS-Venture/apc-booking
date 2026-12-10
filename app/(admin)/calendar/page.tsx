@@ -6,6 +6,7 @@ import { loadCalendar, searchAppointments } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
 import { addDays, localDate, timeToMinutes, todayLocal, weekdayOf, zonedDateTime, TZ } from "@/lib/time";
 
+import { FilterToggle } from "@/components/filter-toggle";
 import { PageHeader, Flash } from "@/components/ui";
 import { CalendarBoard, type CalAppt } from "./board";
 import { T, Opt } from "@/components/staff-lang";
@@ -79,29 +80,33 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <Link className="btn" href={nav(addDays(date, -step))} aria-label={tr("Anterior")}>←</Link>
         <Link className="btn" href={nav(todayLocal())}><T>Hoy</T></Link>
         <Link className="btn" href={nav(addDays(date, step))} aria-label={tr("Siguiente")}>→</Link>
-        <div className="ml-2 inline-flex overflow-hidden rounded-md border border-line">
-          <Link href={nav(date, "day")} className={`px-3 py-1.5 text-sm ${view === "day" ? "bg-ink text-white" : "bg-white"}`}><T>Día</T></Link>
-          <Link href={nav(date, "week")} className={`px-3 py-1.5 text-sm ${view === "week" ? "bg-ink text-white" : "bg-white"}`}><T>Semana</T></Link>
+        <div className="inline-flex overflow-hidden rounded-md border border-line sm:ml-2">
+          <Link href={nav(date, "day")} className={`flex items-center px-3 py-1.5 text-sm pointer-coarse:min-h-10 ${view === "day" ? "bg-ink text-white" : "bg-white"}`}><T>Día</T></Link>
+          <Link href={nav(date, "week")} className={`flex items-center px-3 py-1.5 text-sm pointer-coarse:min-h-10 ${view === "week" ? "bg-ink text-white" : "bg-white"}`}><T>Semana</T></Link>
         </div>
-        <form className="ml-auto flex flex-wrap items-center gap-2">
+        <FilterToggle active={[sp.artist, sp.category, sp.bridal, sp.due, showCancelled, q].filter(Boolean).length} className="w-full sm:ml-auto sm:w-auto">
+        <form className="grid grid-cols-2 items-center gap-2 max-sm:rounded-lg max-sm:border max-sm:border-line max-sm:bg-white max-sm:p-3 sm:flex sm:flex-wrap sm:justify-end">
           <input type="hidden" name="view" value={view} />
-          <input type="date" name="date" defaultValue={date} className="input w-auto" />
+          <input type="date" name="date" defaultValue={date} className="input sm:w-auto" aria-label={tr("Fecha")} />
           {!onlyOwn && (
-            <select name="artist" defaultValue={sp.artist ?? ""} className="input w-auto">
+            <select name="artist" defaultValue={sp.artist ?? ""} className="input sm:w-auto" aria-label={tr("Artista")}>
               <Opt value="">Todas las artistas</Opt>
               {data.artists.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           )}
-          <select name="category" defaultValue={sp.category ?? ""} className="input w-auto">
+          <select name="category" defaultValue={sp.category ?? ""} className="input sm:w-auto" aria-label={tr("Servicio")}>
             <Opt value="">Todos los servicios</Opt>
             <Opt value="social">Social</Opt><Opt value="hair">Peinado</Opt><Opt value="brows">Cejas</Opt><Opt value="bridal">Novias</Opt>
           </select>
-          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="bridal" value="1" defaultChecked={!!sp.bridal} className="accent-ink" /> <T>Sólo bodas</T></label>
-          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="due" value="1" defaultChecked={!!sp.due} className="accent-ink" /> <T>Sólo con pago pendiente</T></label>
-          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="cancelled" value="1" defaultChecked={showCancelled} className="accent-ink" /> <T>Mostrar canceladas</T></label>
-          <input type="search" name="q" defaultValue={q} placeholder={tr("Buscar clienta (nombre, teléfono o @)")} aria-label={tr("Buscar clienta")} className="input w-64" />
-          <button className="btn"><T>Filtrar</T></button>
+          <div className="col-span-2 flex flex-wrap gap-x-4 gap-y-2 py-1 sm:contents">
+            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="bridal" value="1" defaultChecked={!!sp.bridal} className="size-4 accent-ink" /> <T>Sólo bodas</T></label>
+            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="due" value="1" defaultChecked={!!sp.due} className="size-4 accent-ink" /> <T>Sólo con pago pendiente</T></label>
+            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="cancelled" value="1" defaultChecked={showCancelled} className="size-4 accent-ink" /> <T>Mostrar canceladas</T></label>
+          </div>
+          <input type="search" name="q" defaultValue={q} placeholder={tr("Buscar clienta (nombre, teléfono o @)")} aria-label={tr("Buscar clienta")} className="input col-span-2 sm:w-64" />
+          <button className="btn col-span-2 sm:col-span-1"><T>Filtrar</T></button>
         </form>
+        </FilterToggle>
       </div>
       {q && (
         <div className="card mb-3 p-3 text-sm" data-testid="client-search">

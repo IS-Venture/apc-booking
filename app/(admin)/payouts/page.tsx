@@ -62,7 +62,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         </>}
       />
       <Flash sp={sp} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3">
         <Stat label="Total de la semana" value={money(total)} />
         <Stat label="Ya pagado" value={money(paid)} tone={paid > 0 ? "ok" : undefined} />
         <Stat label="Por pagar" value={money(pending)} tone={pending > 0 ? "bad" : undefined} />
@@ -83,7 +83,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         ) : undefined}
       >
         {current.length ? (
-          <div className="overflow-x-auto"><table className="table">
+          <div className="table-wrap"><table className="table">
             <thead><tr><th><T>Artista</T></th><th><T>Comisión</T></th><th><T>Citas</T></th><th><T>Bodas</T></th><th className="text-right"><T>Ventas</T></th><th className="text-right"><T>A pagar</T></th><th><T>Estado</T></th><th></th></tr></thead>
             {current.map((r) => {
               const st = STATE[r.state];
@@ -93,7 +93,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
                     <td><span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: r.artist.color }} />{r.artist.name}</span></td>
                     <td>
                       <Link href={`/settings/artists/${r.artist.id}#comision`} className="link">
-                        {r.hasRate ? rateText(r) : <T>Poner comisión</T>}
+                        <span className="whitespace-nowrap">{r.hasRate ? rateText(r) : <T>Poner comisión</T>}</span>
                       </Link>
                     </td>
                     <td>{r.totals.appointments}</td>
@@ -157,7 +157,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
 
       {earlier.length > 0 && (
         <Card title="Semanas anteriores sin pagar" className="mt-4">
-          <table className="table"><tbody>
+          <div className="table-wrap"><table className="table"><tbody>
             {earlier.map((r) => (
               <tr key={`${r.artist.id}|${r.weekStart}`}>
                 <td><Link href={`/payouts?week=${r.weekStart}`} className="link">{tr("Semana del {date}", { date: fd(r.weekStart, "d MMM") })}</Link></td>
@@ -166,7 +166,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
                 <td className="text-right">{money(r.state === "changed" ? r.totals.totalCents - r.paid!.amountCents : r.totals.totalCents, r.totals.currency)}</td>
               </tr>
             ))}
-          </tbody></table>
+          </tbody></table></div>
           <p className="mt-2 text-xs text-muted">{tr("Últimas {n} semanas.", { n: LOOKBACK_WEEKS })}</p>
         </Card>
       )}

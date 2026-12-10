@@ -43,7 +43,7 @@ export default async function PublicQuote({ params }: { params: Promise<{ token:
     <div className="space-y-5">
       <div className="text-center">
         <p className="text-sm uppercase tracking-widest text-muted">{m.quote.heading}</p>
-        <h1 className="text-4xl">{d.client?.fullName}</h1>
+        <h1 className="text-3xl sm:text-4xl">{d.client?.fullName}</h1>
         <p className="mt-1 text-muted">{fmtFor(inq.weddingDate, "long", locale)} · {d.artist?.name ?? t("option", inq.option, locale)}{d.dest ? ` · ${d.dest.name}` : inq.destinationOther ? ` · ${inq.destinationOther}` : ""}</p>
       </div>
       {preview && <p role="status" className="rounded-md border border-warn/30 bg-warn/10 px-4 py-3 text-center text-sm text-warn">{m.quote.draftPreview}</p>}
