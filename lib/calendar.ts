@@ -1,5 +1,5 @@
 /** Calendar data and appointment mutations (run inside asStaff or the service connection). */
-import { and, asc, desc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
 import type { Executor } from "./db";
 import { servicePrice } from "./pricing/service-price";
 import { paymentBadge, type PaymentBadge } from "./payments/balance";
@@ -7,21 +7,75 @@ import { appointmentChanges, appointments, artists, clients, paymentInstallments
 
 export type { PaymentBadge };
 
-export async function loadCalendar(ex: Executor, p: { from: Date; to: Date; artistIds?: string[] }) {
+export async function loadCalendar(ex: Executor, p: { from: Date; to: Date; artistIds?: string[]; includeCancelled?: boolean; q?: string }) {
   const artistRows = await ex.select().from(artists).where(eq(artists.active, true)).orderBy(asc(artists.sort), asc(artists.name));
   const ids = p.artistIds?.length ? p.artistIds : artistRows.map((a) => a.id);
   if (!ids.length) return { artists: artistRows, appts: [], off: [], hours: [] };
   const appts = await ex
-    .select({ a: appointments, clientName: clients.fullName, clientPhone: clients.phoneE164, serviceName: services.nameEs, category: services.category })
+    .select({ a: appointments, clientName: clients.fullName, clientPhone: clients.phoneE164, clientInstagram: clients.instagramHandle, serviceName: services.nameEs, serviceNameEn: services.nameEn, category: services.category })
     .from(appointments)
     .leftJoin(clients, eq(clients.id, appointments.clientId))
     .leftJoin(services, eq(services.id, appointments.serviceId))
-    .where(and(inArray(appointments.artistId, ids), lt(appointments.startsAt, p.to), gt(appointments.endsAt, p.from), ne(appointments.status, "cancelled")))
+    .where(and(
+      inArray(appointments.artistId, ids), lt(appointments.startsAt, p.to), gt(appointments.endsAt, p.from),
+      p.includeCancelled ? undefined : ne(appointments.status, "cancelled"),
+      p.q?.trim() ? clientMatches(p.q) : undefined,
+    ))
     .orderBy(asc(appointments.startsAt));
   const off = await ex.select().from(timeOff).where(and(inArray(timeOff.artistId, ids), lt(timeOff.startsAt, p.to), gt(timeOff.endsAt, p.from)));
   const hours = await ex.select().from(workingHours).where(inArray(workingHours.artistId, ids));
   const badges = await paymentBadges(ex, appts.map((x) => x.a));
   return { artists: artistRows, appts: appts.map((x) => ({ ...x, payment: badges[x.a.id] ?? "none" })), off, hours };
+}
+
+const FOLD = (x: ReturnType<typeof sql>) => sql`translate(lower(${x}), 'áéíóúüñ', 'aeiouun')`;
+
+/** Client name, phone digits or Instagram handle containing the search text (case and accents ignored for the name). */
+function clientMatches(q: string) {
+  const text = q.trim().slice(0, 80);
+  const like = `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const digits = text.replace(/\D/g, "");
+  return or(
+    sql`${FOLD(sql`${clients.fullName}`)} like ${FOLD(sql`${like}`)}`,
+    sql`${clients.instagramHandle} ilike ${like.replace(/^%@/, "%")}`,
+    digits.length >= 4 ? sql`regexp_replace(coalesce(${clients.phoneE164}, ''), '\D', '', 'g') like ${`%${digits}%`}` : undefined,
+  );
+}
+
+/** Appointments of clients matching the search, on any date: the next ones first, then the most recent past ones. */
+export async function searchAppointments(ex: Executor, q: string, p: { artistIds?: string[]; limit?: number; now?: Date } = {}) {
+  if (q.trim().length < 2) return [];
+  const now = p.now ?? new Date();
+  const limit = p.limit ?? 12;
+  const base = () => ex
+    .select({ id: appointments.id, startsAt: appointments.startsAt, status: appointments.status, artistId: appointments.artistId, clientName: clients.fullName, serviceName: services.nameEs, serviceNameEn: services.nameEn, bridal: sql<boolean>`${appointments.bridalBookingId} is not null` })
+    .from(appointments)
+    .innerJoin(clients, eq(clients.id, appointments.clientId))
+    .leftJoin(services, eq(services.id, appointments.serviceId));
+  const scope = (time: ReturnType<typeof gte>) => and(clientMatches(q), time, p.artistIds?.length ? inArray(appointments.artistId, p.artistIds) : undefined);
+  const upcoming = await base().where(scope(gte(appointments.startsAt, now))).orderBy(asc(appointments.startsAt)).limit(limit);
+  const past = await base().where(scope(lt(appointments.startsAt, now))).orderBy(desc(appointments.startsAt)).limit(limit);
+  return [...upcoming, ...past].slice(0, limit);
+}
+
+/**
+ * A fingerprint of what the calendar shows for this range (appointments, time off, payments on them).
+ * Open calendars poll it and refresh when another staff member changed something.
+ */
+export async function calendarVersion(ex: Executor, p: { from: Date; to: Date; artistIds?: string[] }): Promise<string> {
+  const from = sql`${p.from.toISOString()}::timestamptz`;
+  const to = sql`${p.to.toISOString()}::timestamptz`;
+  const artistsCond = p.artistIds?.length ? sql`and artist_id in (${sql.join(p.artistIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``;
+  const rows = await ex.execute(sql`
+    select md5(
+      coalesce((select string_agg(concat_ws('|', a.id, a.artist_id, a.starts_at, a.ends_at, a.status, a.client_id, a.service_id, a.price_cents, a.notes,
+        (select string_agg(concat_ws(':', i.id, i.status, i.paid_cents, i.amount_cents), ',' order by i.id) from payment_installments i where i.owner_type = 'appointment' and i.owner_id = a.id)
+      ), ';' order by a.id) from appointments a where a.starts_at < ${to} and a.ends_at > ${from} ${artistsCond}), '')
+      || '#' ||
+      coalesce((select string_agg(concat_ws('|', t.id, t.artist_id, t.starts_at, t.ends_at, t.kind, t.reason), ';' order by t.id) from time_off t where t.starts_at < ${to} and t.ends_at > ${from} ${artistsCond}), '')
+    ) as v`);
+  const list = (Array.isArray(rows) ? rows : (rows as unknown as { rows: { v: string }[] }).rows) as { v: string }[];
+  return list[0]?.v ?? "";
 }
 
 export async function paymentBadges(ex: Executor, list: { id: string; priceCents: number | null; status: string; bridalBookingId: string | null }[]): Promise<Record<string, PaymentBadge>> {

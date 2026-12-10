@@ -2,14 +2,15 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
-import { loadCalendar } from "@/lib/calendar";
+import { loadCalendar, searchAppointments } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
-import { addDays, timeToMinutes, todayLocal, weekdayOf, zonedDateTime, TZ } from "@/lib/time";
+import { addDays, localDate, timeToMinutes, todayLocal, weekdayOf, zonedDateTime, TZ } from "@/lib/time";
 
 import { PageHeader, Flash } from "@/components/ui";
 import { CalendarBoard, type CalAppt } from "./board";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { pick } from "@/lib/i18n";
 
 export async function generateMetadata() {
   return { title: (await getStaffI18n()).tr("Calendario") };
@@ -17,7 +18,7 @@ export async function generateMetadata() {
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff();
-  const { tr, te, fd } = await getStaffI18n();
+  const { tr, te, fd, fdt, locale } = await getStaffI18n();
   if (!can(staff.role, "calendar.view") && !can(staff.role, "calendar.own")) return null;
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date : todayLocal();
@@ -27,9 +28,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const onlyOwn = !can(staff.role, "calendar.view");
   const artistFilter = onlyOwn ? (staff.artistId ? [staff.artistId] : ["00000000-0000-0000-0000-000000000000"]) : sp.artist ? [sp.artist] : undefined;
 
-  const { data, settings } = await asStaff(staff.id, async (tx) => ({
-    data: await loadCalendar(tx, { from: zonedDateTime(days[0], "00:00"), to: zonedDateTime(addDays(days.at(-1)!, 1), "00:00"), artistIds: artistFilter }),
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const showCancelled = sp.cancelled === "1";
+  const from = zonedDateTime(days[0], "00:00");
+  const to = zonedDateTime(addDays(days.at(-1)!, 1), "00:00");
+  const { data, settings, found } = await asStaff(staff.id, async (tx) => ({
+    data: await loadCalendar(tx, { from, to, artistIds: artistFilter, includeCancelled: showCancelled, q }),
     settings: await getSettings(tx),
+    found: q ? await searchAppointments(tx, q, { artistIds: artistFilter }) : [],
   }));
 
   const artistsShown = data.artists.filter((a) => !artistFilter || artistFilter.includes(a.id));
@@ -40,13 +46,19 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     .map((x) => ({
       id: x.a.id, artistId: x.a.artistId, start: x.a.startsAt.toISOString(), end: x.a.endsAt.toISOString(),
       title: x.clientName ?? tr(x.a.bridalBookingId ? "Boda" : "Sin cliente"),
+      service: (x.serviceName ? pick(locale, x.serviceName, x.serviceNameEn) : null) ?? tr(x.a.bridalBookingId ? "Novia" : "Bloque"),
+      statusLabel: te("appointmentStatus", x.a.status), notes: x.a.notes, phone: x.clientPhone, instagram: x.clientInstagram,
+      location: x.a.location, address: x.a.address,
       subtitle: [x.serviceName ?? tr(x.a.bridalBookingId ? "Novia" : "Bloque"), te("appointmentStatus", x.a.status), x.payment === "due" ? te("paymentBadge", "due") : null].filter(Boolean).join(" · "),
       status: x.a.status, payment: x.payment, bridal: !!x.a.bridalBookingId,
     }));
   const blocks = data.off.map((o) => ({ artistId: o.artistId, start: o.startsAt.toISOString(), end: o.endsAt.toISOString(), label: o.reason || tr({ time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" }[o.kind] || o.kind) }));
   const hours = data.hours.map((h) => ({ artistId: h.artistId, weekday: h.weekday, start: h.startTime, end: h.endTime }));
 
-  const nav = (d: string, v = view) => `/calendar?${new URLSearchParams({ ...sp, date: d, view: v })}`;
+  // links keep the filters but not a one-off flash message
+  const href = (over: Record<string, string>) => `/calendar?${new URLSearchParams(Object.entries({ ...sp, ...over }).filter(([k, v]) => v && k !== "ok" && k !== "error"))}`;
+  const nav = (d: string, v = view) => href({ date: d, view: v });
+  const artistName = Object.fromEntries(data.artists.map((a) => [a.id, a.name]));
   const step = view === "day" ? 1 : 7;
   const canEdit = can(staff.role, "calendar.edit");
   return (
@@ -86,12 +98,35 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </select>
           <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="bridal" value="1" defaultChecked={!!sp.bridal} className="accent-ink" /> <T>Sólo bodas</T></label>
           <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="due" value="1" defaultChecked={!!sp.due} className="accent-ink" /> <T>Sólo con pago pendiente</T></label>
+          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="cancelled" value="1" defaultChecked={showCancelled} className="accent-ink" /> <T>Mostrar canceladas</T></label>
+          <input type="search" name="q" defaultValue={q} placeholder={tr("Buscar clienta (nombre, teléfono o @)")} aria-label={tr("Buscar clienta")} className="input w-64" />
           <button className="btn"><T>Filtrar</T></button>
         </form>
       </div>
+      {q && (
+        <div className="card mb-3 p-3 text-sm" data-testid="client-search">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="font-medium">{tr("Citas de clientas que coinciden con «{q}»", { q })}</span>
+            <Link className="link text-xs" href={href({ q: "" })}><T>Quitar búsqueda</T></Link>
+          </div>
+          {found.length === 0 ? <p className="text-muted"><T>No se encontraron citas.</T></p> : (
+            <ul className="divide-y divide-line">
+              {found.map((f) => (
+                <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+                  <Link className="link font-medium" href={`/calendar/${f.id}`}>{fdt(f.startsAt, "EEE d MMM yyyy, HH:mm")}</Link>
+                  <span>{f.clientName}</span>
+                  <span className="text-muted">{(f.serviceName ? pick(locale, f.serviceName, f.serviceNameEn) : null) ?? tr(f.bridal ? "Novia" : "Bloque")} · {artistName[f.artistId] ?? ""} · {te("appointmentStatus", f.status)}</span>
+                  <Link className="link ml-auto text-xs" href={nav(localDate(f.startsAt), "day")}><T>Ver en el calendario</T></Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <CalendarBoard
         view={view} days={days} artists={artistsShown.map((a) => ({ id: a.id, name: a.name, color: a.color }))}
-        appts={appts} blocks={blocks} hours={hours} canEdit={canEdit} tz={TZ}
+        appts={appts} blocks={blocks} hours={hours} canEdit={canEdit} tz={TZ} today={todayLocal()}
+        range={{ from: from.toISOString(), to: to.toISOString(), artistIds: artistFilter ?? [] }}
         dayStart={timeToMinutes(settings["calendar.day_start"])} dayEnd={timeToMinutes(settings["calendar.day_end"])} slotMin={settings["calendar.slot_min"]}
       />
     </>

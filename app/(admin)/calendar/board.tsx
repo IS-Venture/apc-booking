@@ -1,8 +1,10 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
-import { moveAppt } from "./actions";
+import { calendarVersionAction, moveAppt, quickApptStatus } from "./actions";
+import { ChatLinks } from "@/components/chat-links";
 import { T, useTr } from "@/components/staff-lang";
 import { Modal } from "@/components/modal";
 import { zonedDateTime } from "@/lib/time";
@@ -11,6 +13,8 @@ import { scheduleWarnings, type ScheduleWarning } from "@/lib/availability/sched
 export type CalAppt = {
   id: string; artistId: string; start: string; end: string; title: string; subtitle: string;
   status: string; payment: "none" | "unpaid" | "deposit" | "paid" | "due"; bridal: boolean;
+  service: string; statusLabel: string; notes: string | null; phone: string | null; instagram: string | null;
+  location: "studio" | "on_site"; address: string | null;
 };
 export type CalBlock = { artistId: string; start: string; end: string; label: string };
 export type CalHours = { artistId: string; weekday: number; start: string; end: string };
@@ -18,9 +22,15 @@ export type BoardProps = {
   view: "day" | "week"; days: string[]; artists: { id: string; name: string; color: string }[];
   appts: CalAppt[]; blocks: CalBlock[]; hours: CalHours[]; dayStart: number; dayEnd: number; slotMin: number;
   canEdit: boolean; tz: string;
+  /** local studio date when the page was rendered (the board keeps its own clock after that) */
+  today: string;
+  /** what the page loaded, so open calendars can notice changes made by other staff */
+  range: { from: string; to: string; artistIds: string[] };
 };
 
 const ROW_PX = 26;
+const LIVE_POLL_MS = 20_000;
+const LONG_PRESS_MS = 500;
 const PAY: Record<CalAppt["payment"], { label: string; cls: string }> = {
   none: { label: "", cls: "" },
   unpaid: { label: "Sin anticipo", cls: "bg-bad" },
@@ -56,17 +66,40 @@ export function CalendarBoard(p: BoardProps) {
 
   // a drop only proposes the move; it is saved once the confirmation dialog is accepted
   const [move, setMove] = useState<Move | null>(null);
+  // "move" mode (from the quick view or a long press on touch screens): the next tap on a free slot proposes the move
+  const [moving, setMoving] = useState<CalAppt | null>(null);
+  const [peek, setPeek] = useState<Peek | null>(null);
+  const now = useNow();
 
-  function drop(artistId: string, date: string, time: string) {
-    const id = dragId;
-    setDragId(null);
+  function propose(id: string | null, artistId: string, date: string, time: string) {
     if (!id || !p.canEdit) return;
     const appt = p.appts.find((x) => x.id === id);
-    if (!appt) return;
+    if (!appt || appt.status === "cancelled") return;
     const to = zonedDateTime(date, time, p.tz);
     if (+to === +new Date(appt.start) && artistId === appt.artistId) return; // dropped where it was
     setMove({ appt, artistId, date, time, to });
   }
+
+  function drop(artistId: string, date: string, time: string) {
+    const id = dragId;
+    setDragId(null);
+    propose(id, artistId, date, time);
+  }
+
+  function pick(artistId: string, date: string, time: string) {
+    const m = moving;
+    setMoving(null);
+    propose(m?.id ?? null, artistId, date, time);
+  }
+
+  useEffect(() => {
+    if (!moving) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMoving(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moving]);
+
+  useLiveRefresh(p.range, !!(move || moving || peek || pending || dragId));
 
   function confirmMove(reason: string, notify: boolean) {
     const m = move;
@@ -81,12 +114,41 @@ export function CalendarBoard(p: BoardProps) {
     });
   }
 
+  function setStatus(x: CalAppt, status: "confirmed" | "no_show" | "cancelled") {
+    start(async () => {
+      const r = await quickApptStatus(x.id, status);
+      if (!r.ok) setError(tr(r.error ?? "No se pudo guardar"));
+      else setError(null);
+      setNotice(r.ok ? tr("Estado actualizado") : null);
+      setPeek(null);
+      router.refresh();
+    });
+  }
+
+  const view: ViewProps = {
+    ...p, now, moving, onDragStart: setDragId, onDrop: drop, onPick: pick,
+    onOpen: (x, el) => { if (!moving) setPeek({ appt: x, rect: el.getBoundingClientRect() }); },
+    onLongPress: (x) => { if (p.canEdit && x.status !== "cancelled") { setPeek(null); setMoving(x); navigator.vibrate?.(30); } },
+  };
+
   return (
     <div className={clsx(pending && "opacity-70")}>
       {notice && <div role="status" className="mb-3 rounded-md border border-ok/30 bg-ok/10 px-3 py-2 text-sm text-ok">{notice}</div>}
       {error && <div role="alert" className="mb-3 rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</div>}
+      {moving && (
+        <div role="status" data-testid="move-mode" className="sticky top-0 z-30 mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/40 bg-white px-3 py-2 text-sm shadow-sm">
+          <span>{tr("Moviendo {title}: toca el nuevo horario en el calendario.", { title: `${hhmm(localParts(moving.start, p.tz).minutes)} ${moving.title}` })}</span>
+          <button type="button" className="btn btn-sm ml-auto" onClick={() => setMoving(null)}><T>Cancelar</T></button>
+        </div>
+      )}
       <MoveDialog move={move} artists={p.artists} hours={p.hours} blocks={p.blocks} tz={p.tz} pending={pending} onCancel={() => setMove(null)} onConfirm={confirmMove} />
-      {p.view === "day" ? <DayView {...p} onDragStart={setDragId} onDrop={drop} /> : <WeekView {...p} onDragStart={setDragId} onDrop={drop} />}
+      {peek && (
+        <QuickView
+          peek={peek} artist={p.artists.find((a) => a.id === peek.appt.artistId)} canEdit={p.canEdit} pending={pending} tz={p.tz}
+          onClose={() => setPeek(null)} onMove={() => { setMoving(peek.appt); setPeek(null); }} onStatus={(s) => setStatus(peek.appt, s)}
+        />
+      )}
+      {p.view === "day" ? <DayView {...view} /> : <WeekView {...view} />}
       <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-bad" /> <T>Sin anticipo</T></span>
         <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-warn" /> <T>Anticipo pagado</T></span>
@@ -94,8 +156,168 @@ export function CalendarBoard(p: BoardProps) {
         <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 border border-dashed border-ink" /> <T>Apartada (esperando pago)</T></span>
         <span className="flex items-center gap-1"><span className="font-bold text-ok">✓</span> <T>Completada y pagada</T></span>
         <span className="flex items-center gap-1"><span className="rounded bg-bad px-1 text-[9px] font-semibold uppercase leading-3.5 text-white"><T>Falta pago</T></span> <T>Completada, falta pago</T></span>
-        {p.canEdit && <span><T>Arrastra una cita para moverla; haz clic en un espacio vacío para crear una.</T></span>}
+        {p.canEdit && <span><T>Haz clic en una cita para ver sus datos; arrástrala (o mantén el dedo encima) para moverla; haz clic en un espacio vacío para crear una.</T></span>}
       </div>
+    </div>
+  );
+}
+
+/** The current time, ticking every 30 seconds; null until mounted so server and client render the same. */
+function useNow() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const first = setTimeout(tick, 0);
+    const t = setInterval(tick, 30_000);
+    return () => { clearTimeout(first); clearInterval(t); };
+  }, []);
+  return now;
+}
+
+/**
+ * Live updates between staff: polls a fingerprint of the visible range and refreshes the page when
+ * someone else changed it. Waits while a dialog, the quick view or a move is open so nothing jumps under the user.
+ */
+function useLiveRefresh(range: BoardProps["range"], busy: boolean) {
+  const router = useRouter();
+  const seen = useRef<string | null>(null);
+  const stale = useRef(false);
+  const busyRef = useRef(busy);
+  const key = `${range.from}|${range.to}|${range.artistIds.join(",")}`;
+
+  useEffect(() => {
+    seen.current = null;
+    stale.current = false;
+    let alive = true;
+    let running = false;
+    async function check() {
+      if (running || document.hidden) return;
+      running = true;
+      try {
+        const v = await calendarVersionAction(range.from, range.to, range.artistIds);
+        if (!alive || !v) return;
+        if (seen.current === null) seen.current = v;
+        else if (v !== seen.current) {
+          seen.current = v;
+          stale.current = true;
+        }
+        if (stale.current && !busyRef.current) {
+          stale.current = false;
+          router.refresh();
+        }
+      } catch {
+        // offline or signed out: try again on the next tick
+      } finally {
+        running = false;
+      }
+    }
+    check();
+    const t = setInterval(check, LIVE_POLL_MS);
+    const onVisible = () => { if (!document.hidden) check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  // a change that arrived while busy is shown as soon as the dialog closes
+  useEffect(() => {
+    busyRef.current = busy;
+    if (!busy && stale.current) {
+      stale.current = false;
+      router.refresh();
+    }
+  }, [busy, router]);
+}
+
+type Peek = { appt: CalAppt; rect: DOMRect };
+const HIDDEN: React.CSSProperties = { visibility: "hidden" };
+
+/** Quick view of an appointment next to where it was clicked, with the common actions. */
+function QuickView({ peek, artist, canEdit, pending, tz, onClose, onMove, onStatus }: {
+  peek: Peek; artist?: { name: string; color: string }; canEdit: boolean; pending: boolean; tz: string;
+  onClose: () => void; onMove: () => void; onStatus: (s: "confirmed" | "no_show" | "cancelled") => void;
+}) {
+  const { tr, te, fdt } = useTr();
+  const ref = useRef<HTMLDivElement>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const x = peek.appt;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    // placed by hand once its size is known: next to the appointment, or as a bottom sheet on phones
+    const r = peek.rect;
+    const place = vw < 640
+      ? { left: "8px", right: "8px", bottom: "8px", top: "" }
+      : { left: `${r.right + 8 + w <= vw - 8 ? r.right + 8 : Math.max(8, r.left - 8 - w)}px`, top: `${Math.min(Math.max(8, r.top), Math.max(8, vh - h - 8))}px`, right: "", bottom: "" };
+    Object.assign(el.style, place, { visibility: "visible" });
+  }, [peek, confirmCancel]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onDown = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("resize", onClose);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [onClose]);
+
+  const open = !["cancelled", "completed", "no_show"].includes(x.status);
+  return (
+    <div
+      ref={ref} role="dialog" aria-label={x.title} data-testid="quick-view"
+      className="fixed z-40 w-auto rounded-lg border border-line bg-white p-4 text-sm text-ink shadow-xl sm:w-80"
+      style={HIDDEN}
+    >
+      <div className="flex items-start gap-2">
+        <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ background: artist?.color }} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-base font-semibold">{x.bridal ? "💍 " : ""}{x.title}</div>
+          <div className="text-muted">{fdt(x.start, "EEE d MMM")} · {hhmm(localParts(x.start, tz).minutes)}–{hhmm(localParts(x.end, tz).minutes)}</div>
+        </div>
+        <button type="button" className="-mr-1 -mt-1 px-1 text-lg leading-none text-muted hover:text-ink" onClick={onClose} aria-label={tr("Cerrar")}>×</button>
+      </div>
+      <dl className="mt-3 space-y-1">
+        <div className="flex gap-2"><dt className="w-20 shrink-0 text-muted"><T>Servicio</T></dt><dd>{x.service}</dd></div>
+        <div className="flex gap-2"><dt className="w-20 shrink-0 text-muted"><T>Artista</T></dt><dd>{artist?.name}</dd></div>
+        <div className="flex gap-2"><dt className="w-20 shrink-0 text-muted"><T>Estado</T></dt><dd>{x.statusLabel}{x.payment !== "none" && ` · ${te("paymentBadge", x.payment)}`}</dd></div>
+        {x.location === "on_site" && <div className="flex gap-2"><dt className="w-20 shrink-0 text-muted"><T>Lugar</T></dt><dd>{te("location", x.location)}{x.address ? ` · ${x.address}` : ""}</dd></div>}
+        {x.phone && <div className="flex gap-2"><dt className="w-20 shrink-0 text-muted"><T>Teléfono</T></dt><dd><a className="link" href={`tel:${x.phone}`}>{x.phone}</a></dd></div>}
+        {x.notes && <div className="flex gap-2"><dt className="w-20 shrink-0 text-muted"><T>Notas</T></dt><dd className="line-clamp-3 whitespace-pre-line">{x.notes}</dd></div>}
+      </dl>
+      {(x.phone || x.instagram) && <div className="mt-3"><ChatLinks phone={x.phone} instagram={x.instagram} inbox={false} /></div>}
+      {confirmCancel ? (
+        <div className="mt-4 rounded-md border border-bad/30 bg-bad/5 p-2">
+          <p><T>¿Cancelar esta cita? Se libera el horario.</T></p>
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" className="btn btn-sm" onClick={() => setConfirmCancel(false)} disabled={pending}><T>No</T></button>
+            <button type="button" className="btn btn-sm border-bad text-bad" onClick={() => onStatus("cancelled")} disabled={pending}><T>Sí, cancelar</T></button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link href={`/calendar/${x.id}`} className="btn btn-sm btn-primary"><T>Abrir cita</T></Link>
+          {canEdit && open && <button type="button" className="btn btn-sm" onClick={onMove} disabled={pending}><T>Mover</T></button>}
+          {canEdit && x.status === "held" && <button type="button" className="btn btn-sm" onClick={() => onStatus("confirmed")} disabled={pending}><T>Confirmar</T></button>}
+          {canEdit && x.status === "confirmed" && <button type="button" className="btn btn-sm" onClick={() => onStatus("no_show")} disabled={pending}><T>No asistió</T></button>}
+          {canEdit && open && <button type="button" className="btn btn-sm text-bad" onClick={() => setConfirmCancel(true)} disabled={pending}><T>Cancelar cita</T></button>}
+          {canEdit && x.status === "cancelled" && <button type="button" className="btn btn-sm" onClick={() => onStatus("confirmed")} disabled={pending}><T>Reactivar</T></button>}
+        </div>
+      )}
     </div>
   );
 }
@@ -160,12 +382,60 @@ function MoveDialog({ move, artists, hours, blocks, tz, pending, onCancel, onCon
   );
 }
 
-type ViewProps = BoardProps & { onDragStart: (id: string) => void; onDrop: (artistId: string, date: string, time: string) => void };
+type ViewProps = BoardProps & {
+  now: Date | null; moving: CalAppt | null;
+  onDragStart: (id: string | null) => void; onDrop: (artistId: string, date: string, time: string) => void;
+  onPick: (artistId: string, date: string, time: string) => void;
+  onOpen: (x: CalAppt, el: HTMLElement) => void; onLongPress: (x: CalAppt) => void;
+};
+
+/**
+ * Click opens the quick view (a modifier click still opens the page), mouse drag moves,
+ * and a long press on a touch screen starts "move" mode, since touch screens cannot drag.
+ */
+function useApptHandlers(p: ViewProps) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressed = useRef(false);
+  const clear = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  return (x: CalAppt, extra?: { onDragStart?: (e: React.DragEvent) => void }) => ({
+    href: `/calendar/${x.id}`,
+    draggable: p.canEdit && x.status !== "cancelled",
+    onDragStart: (e: React.DragEvent) => { extra?.onDragStart?.(e); p.onDragStart(x.id); },
+    onDragEnd: () => p.onDragStart(null),
+    onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      if (pressed.current) { pressed.current = false; return; }
+      if (p.moving) return;
+      p.onOpen(x, e.currentTarget);
+    },
+    onTouchStart: () => {
+      pressed.current = false;
+      clear();
+      timer.current = setTimeout(() => { pressed.current = true; p.onLongPress(x); }, LONG_PRESS_MS);
+    },
+    onTouchMove: clear,
+    onTouchEnd: clear,
+    onTouchCancel: clear,
+    onContextMenu: (e: React.MouseEvent) => { if (pressed.current || timer.current) e.preventDefault(); },
+    style: { WebkitTouchCallout: "none" } as React.CSSProperties,
+  });
+}
+
+/** Cancelled appointments share the slot with whatever replaced them: they take the right half, and an active one next to them the left half. */
+function laneOf(x: CalAppt, all: CalAppt[]): "full" | "left" | "right" {
+  if (x.status === "cancelled") return all.some((y) => y.status !== "cancelled" && y.start < x.end && x.start < y.end) ? "right" : "full";
+  return all.some((y) => y.status === "cancelled" && y.start < x.end && x.start < y.end) ? "left" : "full";
+}
+const LANE = { full: "inset-x-1", left: "left-1 right-1/2 mr-0.5", right: "left-1/2 right-1 ml-0.5" } as const;
 
 function DayView(p: ViewProps) {
   const router = useRouter();
   const { tr } = useTr();
+  const handlers = useApptHandlers(p);
   const date = p.days[0];
+  const nowLocal = p.now ? localParts(p.now.toISOString(), p.tz) : null;
+  const nowMin = nowLocal?.date === date && nowLocal.minutes >= p.dayStart && nowLocal.minutes <= p.dayEnd ? nowLocal.minutes : null;
   const rows = Math.ceil((p.dayEnd - p.dayStart) / p.slotMin);
   const height = rows * ROW_PX;
   const yOf = (min: number) => ((min - p.dayStart) / p.slotMin) * ROW_PX;
@@ -186,6 +456,9 @@ function DayView(p: ViewProps) {
               {(p.dayStart + i * p.slotMin) % 60 === 0 ? hhmm(p.dayStart + i * p.slotMin) : ""}
             </div>
           ))}
+          {nowMin !== null && (
+            <div className="pointer-events-none absolute right-0 z-20 -translate-y-1/2 rounded bg-bad px-1 text-[10px] font-semibold text-white" style={{ top: yOf(nowMin) }} data-testid="now-label">{hhmm(nowMin)}</div>
+          )}
         </div>
         {p.artists.map((a) => {
           const working = p.hours.filter((h) => h.artistId === a.id && h.weekday === weekday(date));
@@ -193,7 +466,7 @@ function DayView(p: ViewProps) {
             <div
               key={a.id}
               data-testid={`col-${a.name}`}
-              className="relative border-l border-line"
+              className={clsx("relative border-l border-line", p.moving && "cursor-copy")}
               style={{ height, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW_PX - 1}px, #efe8dd ${ROW_PX - 1}px, #efe8dd ${ROW_PX}px)` }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -203,9 +476,12 @@ function DayView(p: ViewProps) {
               onClick={(e) => {
                 if (!p.canEdit || e.target !== e.currentTarget) return;
                 const r = e.currentTarget.getBoundingClientRect();
-                router.push(`/calendar/new?artist=${a.id}&date=${date}&time=${hhmm(timeAt(e.clientY - r.top))}`);
+                const time = hhmm(timeAt(e.clientY - r.top));
+                if (p.moving) p.onPick(a.id, date, time);
+                else router.push(`/calendar/new?artist=${a.id}&date=${date}&time=${time}`);
               }}
             >
+              {nowMin !== null && <div className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-bad" style={{ top: yOf(nowMin) }} data-testid="now-line" />}
               {/* outside working hours */}
               <div className="pointer-events-none absolute inset-0 bg-sand/70" style={{ clipPath: working.length ? undefined : "none" }}>
                 {working.map((w, i) => {
@@ -224,25 +500,28 @@ function DayView(p: ViewProps) {
                   </div>
                 );
               })}
-              {p.appts.filter((x) => x.artistId === a.id).map((x) => {
+              {p.appts.filter((x) => x.artistId === a.id).map((x, _, mine) => {
                 const s = clampMin(x.start, date, p, "start");
                 const e = clampMin(x.end, date, p, "end");
                 if (e <= s) return null;
+                const h = handlers(x);
                 return (
                   <a
                     key={x.id}
-                    href={`/calendar/${x.id}`}
-                    draggable={p.canEdit}
-                    onDragStart={() => p.onDragStart(x.id)}
+                    {...h}
                     data-testid="appt"
+                    data-status={x.status}
                     className={clsx(
-                      "absolute inset-x-1 overflow-hidden rounded border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm hover:z-10 hover:ring-accent",
+                      "absolute select-none overflow-hidden rounded border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm hover:z-10 hover:ring-accent",
+                      LANE[laneOf(x, mine)],
                       x.payment === "due" ? "bg-[#fbf1f1] ring-2 ring-bad" : "bg-white ring-1 ring-line",
                       x.status === "held" && "border-dashed ring-dashed",
                       x.status === "completed" && x.payment !== "due" && "opacity-60",
                       x.status === "no_show" && "line-through opacity-60",
+                      x.status === "cancelled" && "bg-white/70 line-through opacity-50",
+                      p.moving?.id === x.id && "z-10 ring-2! ring-accent!",
                     )}
-                    style={{ top: yOf(s) + 1, height: Math.max(ROW_PX - 2, yOf(e) - yOf(s) - 2), borderLeftColor: a.color }}
+                    style={{ ...h.style, top: yOf(s) + 1, height: Math.max(ROW_PX - 2, yOf(e) - yOf(s) - 2), borderLeftColor: a.color }}
                     title={`${x.title} · ${x.subtitle}`}
                   >
                     <div className="flex items-center gap-1 font-medium">
@@ -272,6 +551,8 @@ function clampMin(iso: string, date: string, p: BoardProps, edge: "start" | "end
 function WeekView(p: ViewProps) {
   const router = useRouter();
   const { locale } = useTr();
+  const handlers = useApptHandlers(p);
+  const today = p.now ? localParts(p.now.toISOString(), p.tz).date : p.today;
   const fmt = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   return (
     <div className="card overflow-x-auto">
@@ -280,7 +561,7 @@ function WeekView(p: ViewProps) {
           <tr>
             <th className="w-32 border-b border-line p-2 text-left font-medium text-muted"><T>Artista</T></th>
             {p.days.map((d) => (
-              <th key={d} className="border-b border-l border-line p-2 text-left font-medium">
+              <th key={d} className={clsx("border-b border-l border-line p-2 text-left font-medium", d === today && "bg-bad/10 text-bad")} data-today={d === today || undefined}>
                 <a className="link capitalize" href={`/calendar?view=day&date=${d}`}>{fmt.format(new Date(`${d}T12:00:00Z`))}</a>
               </th>
             ))}
@@ -299,26 +580,30 @@ function WeekView(p: ViewProps) {
                 return (
                   <td
                     key={d}
-                    className={clsx("h-20 border-b border-l border-line p-1 align-top", !works && "bg-sand/60")}
+                    className={clsx("h-20 border-b border-l border-line p-1 align-top", !works && "bg-sand/60", d === today && works && "bg-bad/[0.03]", p.moving && "cursor-copy")}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       const id = e.dataTransfer.getData("text/appt-time");
                       p.onDrop(a.id, d, id || "10:00");
                     }}
-                    onDoubleClick={() => p.canEdit && router.push(`/calendar/new?artist=${a.id}&date=${d}&time=10:00`)}
+                    onClick={(e) => {
+                      // in move mode a tap on the day keeps the appointment's time
+                      if (!p.moving || (e.target as HTMLElement).closest("a")) return;
+                      p.onPick(a.id, d, hhmm(localParts(p.moving.start, p.tz).minutes));
+                    }}
+                    onDoubleClick={() => p.canEdit && !p.moving && router.push(`/calendar/new?artist=${a.id}&date=${d}&time=10:00`)}
                   >
                     {blocks.map((b, i) => <div key={i} className="mb-1 rounded bg-sand px-1 text-[10px] text-muted">{b.label}</div>)}
-                    {items.map((x) => (
+                    {items.map((x) => {
+                      const h = handlers(x, { onDragStart: (e) => e.dataTransfer.setData("text/appt-time", hhmm(localParts(x.start, p.tz).minutes)) });
+                      return (
                       <a
                         key={x.id}
-                        href={`/calendar/${x.id}`}
-                        draggable={p.canEdit}
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData("text/appt-time", hhmm(localParts(x.start, p.tz).minutes));
-                          p.onDragStart(x.id);
-                        }}
-                        className={clsx("mb-1 flex items-center gap-1 truncate rounded border-l-2 px-1 py-0.5 hover:ring-accent", x.payment === "due" ? "bg-[#fbf1f1] ring-2 ring-bad" : "bg-white ring-1 ring-line", x.status === "held" && "border-dashed", x.status === "completed" && x.payment !== "due" && "opacity-60")}
-                        style={{ borderLeftColor: a.color }}
+                        {...h}
+                        data-testid="appt"
+                        data-status={x.status}
+                        className={clsx("mb-1 flex select-none items-center gap-1 truncate rounded border-l-2 px-1 py-0.5 hover:ring-accent", x.payment === "due" ? "bg-[#fbf1f1] ring-2 ring-bad" : "bg-white ring-1 ring-line", x.status === "held" && "border-dashed", x.status === "completed" && x.payment !== "due" && "opacity-60", x.status === "cancelled" && "line-through opacity-50", p.moving?.id === x.id && "ring-2! ring-accent!")}
+                        style={{ ...h.style, borderLeftColor: a.color }}
                         title={`${x.title} · ${x.subtitle}`}
                       >
                         {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full", PAY[x.payment].cls)} />}
@@ -326,7 +611,8 @@ function WeekView(p: ViewProps) {
                         <span className="font-medium">{hhmm(localParts(x.start, p.tz).minutes)}</span>
                         <span className="truncate">{x.bridal ? "💍 " : ""}{x.title}</span>
                       </a>
-                    ))}
+                      );
+                    })}
                   </td>
                 );
               })}

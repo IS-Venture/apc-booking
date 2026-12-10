@@ -38,6 +38,7 @@ test("completing a service asks how the rest was paid; unpaid stays flagged unti
   await page.goto(`/calendar?date=${date}&due=1`);
   await expect(page.locator("[data-testid=appt]", { hasText: "Cierre E2E" })).toContainText(/Falta pago/i);
   await page.locator("[data-testid=appt]", { hasText: "Cierre E2E" }).click();
+  await page.getByTestId("quick-view").getByRole("link", { name: "Abrir cita" }).click();
 
   await page.getByRole("button", { name: "Cobrar saldo" }).click();
   await page.getByRole("dialog").getByLabel("Efectivo").check();
