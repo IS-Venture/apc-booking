@@ -559,7 +559,7 @@ function WeekView(p: ViewProps) {
       <table className="w-full min-w-[900px] table-fixed border-collapse text-xs">
         <thead>
           <tr>
-            <th className="w-32 border-b border-line p-2 text-left font-medium text-muted"><T>Artista</T></th>
+            <th className="sticky left-0 z-10 w-24 border-b border-line bg-white p-2 text-left font-medium text-muted sm:w-32"><T>Artista</T></th>
             {p.days.map((d) => (
               <th key={d} className={clsx("border-b border-l border-line p-2 text-left font-medium", d === today && "bg-bad/10 text-bad")} data-today={d === today || undefined}>
                 <a className="link capitalize" href={`/calendar?view=day&date=${d}`}>{fmt.format(new Date(`${d}T12:00:00Z`))}</a>
@@ -570,7 +570,7 @@ function WeekView(p: ViewProps) {
         <tbody>
           {p.artists.map((a) => (
             <tr key={a.id}>
-              <td className="border-b border-line p-2 align-top text-sm font-medium">
+              <td className="sticky left-0 z-10 border-b border-line bg-white p-2 align-top text-sm font-medium break-words">
                 <span className="mr-1.5 inline-block size-2.5 rounded-full" style={{ background: a.color }} />{a.name}
               </td>
               {p.days.map((d) => {

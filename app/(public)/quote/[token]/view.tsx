@@ -67,17 +67,17 @@ export function QuoteView(p: {
       {state.error && <p role="alert" className="rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-sm text-bad">{state.error}</p>}
       {canAccept && (
         <div className="text-center">
-          <button className="btn btn-primary px-8 py-3 text-base" disabled={pending}>{pending ? L.wait : L.accept}</button>
+          <button className="btn btn-primary px-8 py-3 text-base max-sm:w-full" disabled={pending}>{pending ? L.wait : L.accept}</button>
           {p.validUntil && <p className="mt-2 text-xs text-muted">{fill(L.validUntil, { date: p.validUntil })}</p>}
         </div>
       )}
       {p.status === "accepted" && (
-        <div className="card p-5 text-center">
+        <div className="card p-4 text-center sm:p-5">
           {p.depositPaid ? <p>{L.booked}</p> : <><p>{L.acceptedNoDeposit}</p>{p.payUrl && <a className="btn btn-primary mt-3" href={p.payUrl}>{L.payDeposit}</a>}</>}
         </div>
       )}
-      {p.status === "expired" && <p className="card p-5 text-center">{L.expired}</p>}
-      {p.status === "superseded" && <p className="card p-5 text-center">{L.superseded}</p>}
+      {p.status === "expired" && <p className="card p-4 text-center sm:p-5">{L.expired}</p>}
+      {p.status === "superseded" && <p className="card p-4 text-center sm:p-5">{L.superseded}</p>}
     </form>
   );
 }

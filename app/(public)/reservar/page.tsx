@@ -23,9 +23,9 @@ export default async function ReservarPage() {
   const svcs = await bookingCatalog(db);
   const today = todayLocal();
   return (
-    <div className="space-y-5">
-      <h1 className="text-center text-4xl">{m.book.title}</h1>
-      <BookingForm locale={locale} t={m.book}
+    <div className="mx-auto max-w-xl space-y-5">
+      <h1 className="text-center text-3xl sm:text-4xl">{m.book.title}</h1>
+      <BookingForm locale={locale} t={m.book} common={m.common}
         services={svcs.map(({ service: x, fromCents, toCents }) => ({
           id: x.id, name: pick(locale, x.nameEs, x.nameEn), description: pick(locale, x.descriptionEs, x.descriptionEn), durationMin: x.durationMin, fromCents, toCents,
           deposit: x.depositType === "none" || x.depositValue <= 0 ? null : x.depositType === "fixed" ? { fixedCents: x.depositValue * 100 } : { percent: x.depositValue },

@@ -117,12 +117,13 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 ### 6. Bridal inquiry page ✅
 
 **Built**
-- `/novias`:
+- `/novias`, one step at a time ("Paso 1 de 4", Atrás, a summary of earlier answers with "Cambiar"): date → artist → the wedding → her details:
   - date first;
   - one card per artist the studio offers for brides (photo, package price, socials included, price per extra social), plus an optional "any artist from the team" card; each is greyed out when not available that day (optional "few spots left");
   - a WhatsApp message when no artist is free;
   - then a short form: destination, ready-by time, extra socials (in groups of 5–6 per extra artist), hair (shown only if a hair artist is free), how she found the studio.
-- Shareable link with the date filled in (`/novias?fecha=2027-05-22`).
+- Shareable link with the date filled in (`/novias?fecha=2027-05-22`); it opens on the artist step.
+- `/` is the clients' front door: "¿Qué quieres reservar?" with one card for an appointment (`/reservar`, hidden while online booking is paused) and one for brides (`/novias`), plus a small "Acceso del equipo" link. Signed-in staff who open `/` go to their home page.
 - **How far ahead brides can ask**: Ajustes → Novias y disponibilidad → "Agenda de bodas abierta (meses hacia adelante)", e.g. 12. A later wedding date shows "Aún no abrimos la agenda para esa fecha. Recibimos solicitudes de bodas hasta el …" and the form, the availability check and the submit all refuse it. 0 (the default) = no limit.
 - Spam guards: a hidden honeypot field and a minimum time on the page.
 - A validation error keeps everything she typed.
@@ -173,7 +174,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 ### 10. Public booking ✅
 
 **Built**
-- `/reservar`, in four steps: **service** (card shows "desde" the cheapest artist's price, and the deposit rule) → **date** → **artist**, each with her photo, name, price and deposit (artists with no free time that day are shown greyed out) → **time** with that artist. There is no "any artist": prices differ per artist, so the client always sees the price she will pay. Ana Paula is never offered here. Times come from working hours, appointments, time off and buffers.
+- `/reservar`, one step at a time (five screens: service, day with a 12-day picker plus "Otra fecha", artist, time, details; Atrás and "Cambiar" go back): **service** (card shows "desde" the cheapest artist's price, and the deposit rule) → **date** → **artist**, each with her photo, name, price and deposit (artists with no free time that day are shown greyed out) → **time** with that artist. There is no "any artist": prices differ per artist, so the client always sees the price she will pay. Ana Paula is never offered here. Times come from working hours, appointments, time off and buffers.
 - **Price per artist**: Ajustes → the artist → **Precios** (one field per service she does; empty = general price). The price used is her own price, else her level's price (Ajustes → Precios por artista o nivel), else the service base price (`lib/pricing/service-price.ts`). Staff appointments created without a price get the same price.
 - **Deposit from the artist's price**: a percentage deposit is worked out from the chosen artist's price; a fixed deposit stays fixed.
 - **Artist photo**: Ajustes → the artist → **Foto** (JPG, PNG or WebP, up to 4 MB). Without a photo the card shows her initials in her calendar color.

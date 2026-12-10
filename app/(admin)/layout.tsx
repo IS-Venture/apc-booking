@@ -5,6 +5,7 @@ import { can, ROLE_LABELS, type Permission } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
 import { bridalInquiries, conversations } from "@/db/schema";
 import { NavLink } from "./nav-link";
+import { MobileNav } from "./mobile-nav";
 import { redirect } from "next/navigation";
 import { T, StaffLangProvider, StaffLangSwitch } from "@/components/staff-lang";
 import { trStaff } from "@/lib/staff-i18n";
@@ -32,6 +33,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const staff = await requireStaff();
   const L = staff.language;
   const items = NAV.filter((n) => (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff.role, p)));
+  const hrefs = items.map((i) => i.href);
   let badges: Record<string, number> = {};
   if (can(staff.role, "inbox")) {
     badges = await asStaff(staff.id, async (tx) => {
@@ -43,12 +45,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <StaffLangProvider locale={L}>
     <div lang={L} className="flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-52 shrink-0 flex-col border-r border-line bg-white/60 px-3 py-5 max-md:hidden">
+      <aside className="sticky top-0 flex h-screen w-52 shrink-0 flex-col border-r border-line bg-white/60 px-3 py-5 max-lg:hidden">
         <Link href="/" className="serif px-2 text-2xl">APC Studio</Link>
         <div className="mb-5 px-2 [&>div]:mt-2"><StaffLangSwitch /></div>
-        <nav className="flex flex-1 flex-col gap-0.5">
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
           {items.map((i) => (
-            <NavLink key={i.href} href={i.href} count={badges[i.href]}>{trStaff(i.label, L)}</NavLink>
+            <NavLink key={i.href} href={i.href} count={badges[i.href]} siblings={hrefs}>{trStaff(i.label, L)}</NavLink>
           ))}
         </nav>
         <div className="border-t border-line px-2 pt-3 text-xs text-muted">
@@ -58,13 +60,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <nav className="flex gap-1 overflow-x-auto border-b border-line bg-white px-3 py-2 md:hidden">
-          {items.map((i) => (
-            <NavLink key={i.href} href={i.href} count={badges[i.href]} compact>{trStaff(i.label, L)}</NavLink>
-          ))}
-          <div className="ml-auto shrink-0 [&>div]:mt-0"><StaffLangSwitch /></div>
-        </nav>
-        <main className="mx-auto max-w-[1400px] px-4 py-6 md:px-8">{children}</main>
+        <MobileNav items={items.map((i) => ({ href: i.href, label: i.label, count: badges[i.href] }))} name={staff.name} role={ROLE_LABELS[staff.role]} signOut={signOut} />
+        <main className="mx-auto max-w-[1400px] px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-6">{children}</main>
       </div>
     </div>
     </StaffLangProvider>

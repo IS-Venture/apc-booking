@@ -3,7 +3,7 @@ import { desc } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
 import { emailLog } from "@/db/schema";
-import { PageHeader, Badge } from "@/components/ui";
+import { PageHeader, Badge, Empty } from "@/components/ui";
 
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
@@ -16,6 +16,7 @@ export default async function Emails() {
   return (
     <>
       <PageHeader title="Correos enviados" subtitle={process.env.RESEND_API_KEY ? "Enviados por Resend" : "Resend no está configurado: los correos sólo se registran aquí."} actions={<Link href={settingsHref("logs")} className="btn"><T>← Ajustes</T></Link>} />
+      {rows.length === 0 ? <Empty>Aún no hay correos registrados.</Empty> : (
       <div className="card overflow-x-auto">
         <table className="table">
           <thead><tr><th><T>Fecha</T></th><th><T>Para</T></th><th><T>Asunto</T></th><th><T>Estado</T></th><th><T>Texto</T></th></tr></thead>
@@ -32,6 +33,7 @@ export default async function Emails() {
           </tbody>
         </table>
       </div>
+      )}
     </>
   );
 }

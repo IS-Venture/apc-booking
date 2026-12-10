@@ -54,7 +54,7 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
       </form>
         <details className="relative ml-auto">
           <summary className="btn cursor-pointer"><T>+ Solicitud manual</T></summary>
-          <form action={createInquiryManual} className="card absolute right-0 z-10 mt-2 grid w-80 gap-2 p-3">
+          <form action={createInquiryManual} className="card absolute right-0 z-10 mt-2 grid w-[min(20rem,calc(100vw-2rem))] gap-2 p-3 shadow-lg">
             <input name="fullName" placeholder={tr("Nombre de la novia")} required className="input" />
             <input name="phone" placeholder="WhatsApp" className="input" />
             <input name="instagram" placeholder="@instagram" className="input" />
@@ -72,7 +72,7 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
           <div className="card divide-y divide-line">
             {[...byDate.entries()].map(([date, list]) => (
               <div key={date} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <div className="w-48 font-medium">{fd(date, "EEE d MMM yyyy")}</div>
+                <div className="w-full font-medium sm:w-48">{fd(date, "EEE d MMM yyyy")}</div>
                 <Badge tone={list.length > 1 ? "warn" : "neutral"}>{list.length} {list.length === 1 ? <T>interesada</T> : <T>interesadas</T>}</Badge>
                 <div className="flex flex-1 flex-wrap gap-2">
                   {list.map(({ i, name, artist }) => <Link key={i.id} href={`/brides/${i.id}`} className="badge border-line hover:bg-sand">{name} · {artist ?? tr("por asignar")} · {te("stage", i.stage)}</Link>)}
@@ -83,11 +83,11 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
           </div>
         ) : <Empty><T>Sin solicitudes en ese rango.</T></Empty>
       ) : (
-        <div className="flex gap-3 overflow-x-auto pb-4">
+        <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:snap-none lg:px-0">
           {stages.map((st) => {
             const list = rows.filter((r) => r.i.stage === st);
             return (
-              <div key={st} className="w-64 shrink-0">
+              <div key={st} className="w-[78vw] max-w-72 shrink-0 snap-start sm:w-64">
                 <div className="mb-2 flex items-center justify-between text-sm font-semibold"><span>{te("stage", st)}</span><span className="text-muted">{list.length}</span></div>
                 <div className="space-y-2">
                   {list.map(({ i, name, dest, artist }) => {

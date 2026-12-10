@@ -70,7 +70,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title={tr("Hola, {name}", { name: staff.name.split(" ")[0] })} subtitle={fd(today, "EEEE d 'de' MMMM yyyy")} />
       <Flash sp={sp} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-4">
         <Stat label="Citas hoy" value={d.todays.length} />
         {can(staff.role, "inbox") && <Stat label="Por responder" value={d.inbox.length} hint={late ? tr("{n} atrasadas", { n: late }) : undefined} tone={late ? "bad" : undefined} />}
         {can(staff.role, "brides") && <Stat label="Novias con acción" value={d.brides.length} />}

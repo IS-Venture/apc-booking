@@ -31,10 +31,10 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   const due = i.amountCents - i.paidCents;
   const holdGone = ctx.holdGone;
   return (
-    <div className="card mx-auto max-w-md space-y-4 p-6">
+    <div className="card mx-auto max-w-md space-y-4 p-5 sm:p-6">
       <div className="text-center">
         <p className="text-sm uppercase tracking-widest text-muted">{installmentLabel(i, locale)}</p>
-        <h1 className="text-4xl">{money(Math.max(due, 0), i.currency)}</h1>
+        <h1 className="text-3xl sm:text-4xl">{money(Math.max(due, 0), i.currency)}</h1>
         <p className="text-muted">{ctx.title}</p>
         {i.status !== "paid" && <p className="text-xs text-muted">{fmt(L.dueBy, { date: fmtFor(i.dueDate, "short", locale) })}{i.paidCents > 0 ? ` · ${fmt(L.alreadyPaid, { amount: money(i.paidCents, i.currency) })}` : ""}</p>}
       </div>

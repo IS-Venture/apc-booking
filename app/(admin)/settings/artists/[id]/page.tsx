@@ -53,7 +53,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
       <PageHeader title={a.name} subtitle="Horario, precios, foto, ausencias y calendario del teléfono" actions={<Link href={settingsHref("team")} className="btn"><T>← Ajustes</T></Link>} />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
         <Card title="Horario semanal">
           <form action={saveHours} className="space-y-2">
             <input type="hidden" name="artistId" value={id} />
@@ -61,15 +61,17 @@ export default async function ArtistSettings({ params, searchParams }: { params:
             {ORDER.map((wd) => {
               const day = hours.filter((h) => h.weekday === wd);
               return (
-                <div key={wd} className="grid grid-cols-[90px_1fr_1fr] items-center gap-2">
-                  <span className="text-sm">{tr(DAYS[wd])}</span>
+                <div key={wd} className="grid grid-cols-1 items-center gap-2 border-b border-line/60 pb-3 last:border-0 sm:grid-cols-[90px_1fr_1fr] sm:border-0 sm:pb-0">
+                  <span className="text-sm max-sm:font-medium">{tr(DAYS[wd])}</span>
+                  <div className="grid grid-cols-1 gap-1.5 sm:contents">
                   {[0, 1].map((slot) => (
-                    <div key={slot} className="flex items-center gap-1">
-                      <input type="time" name={`d${wd}_${slot}_start`} defaultValue={day[slot]?.startTime.slice(0, 5)} className="input px-1.5" aria-label={tr("{day} turno {n} inicio", { day: tr(DAYS[wd]), n: slot + 1 })} />
+                    <div key={slot} className="flex min-w-0 items-center gap-1">
+                      <input type="time" name={`d${wd}_${slot}_start`} defaultValue={day[slot]?.startTime.slice(0, 5)} className="input min-w-0 px-1.5" aria-label={tr("{day} turno {n} inicio", { day: tr(DAYS[wd]), n: slot + 1 })} />
                       <span className="text-muted">–</span>
-                      <input type="time" name={`d${wd}_${slot}_end`} defaultValue={day[slot]?.endTime.slice(0, 5)} className="input px-1.5" aria-label={tr("{day} turno {n} fin", { day: tr(DAYS[wd]), n: slot + 1 })} />
+                      <input type="time" name={`d${wd}_${slot}_end`} defaultValue={day[slot]?.endTime.slice(0, 5)} className="input min-w-0 px-1.5" aria-label={tr("{day} turno {n} fin", { day: tr(DAYS[wd]), n: slot + 1 })} />
                     </div>
                   ))}
+                  </div>
                 </div>
               );
             })}
@@ -84,7 +86,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
               const own = prices.find((p) => p.serviceId === x.id && p.artistId === id);
               const general = servicePrice(x, { id: "", level: a.level }, prices);
               return (
-                <div key={x.id} className="grid grid-cols-[1fr_140px] items-center gap-2">
+                <div key={x.id} className="grid grid-cols-[1fr_7.5rem] items-center gap-2 sm:grid-cols-[1fr_140px]">
                   <span className="text-sm">{pick(locale, x.nameEs, x.nameEn)}<span className="block text-xs text-muted">{tr("General: {amount}", { amount: money(general, x.currency) })}</span></span>
                   <input name={`price_${x.id}`} inputMode="decimal" defaultValue={own ? String(own.priceCents / 100) : ""} placeholder={String(general / 100)} className="input" aria-label={tr("Precio de {service}", { service: x.nameEs })} />
                 </div>
@@ -95,7 +97,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
           </form>
         </Card>
         </div>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {a.skills.includes("makeup") && (
             <Card title="Novias" id="novias">
               <form action={saveArtistBridal} className="space-y-3">
@@ -127,8 +129,8 @@ export default async function ArtistSettings({ params, searchParams }: { params:
             <TimeOffForm artistId={id} ret={ret} />
             <ul className="mt-4 divide-y divide-line">
               {off.map((o) => (
-                <li key={o.id} className="flex items-center justify-between py-2 text-sm">
-                  <span><Badge>{o.kind}</Badge> {fdt(o.startsAt)} → {fdt(o.endsAt)} {o.reason && <span className="text-muted">· {o.reason}</span>}</span>
+                <li key={o.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                  <span className="min-w-0"><Badge>{o.kind}</Badge> {fdt(o.startsAt)} → {fdt(o.endsAt)} {o.reason && <span className="text-muted">· {o.reason}</span>}</span>
                   <form action={deleteTimeOff}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="_return" value={ret} /><SubmitButton className="btn-sm btn-ghost"><T>Quitar</T></SubmitButton></form>
                 </li>
               ))}
@@ -145,7 +147,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
                 <p className="text-xs text-muted"><T>Se muestra a las clientas al elegir artista en la página de reservas. JPG, PNG o WebP, hasta 4 MB; mejor cuadrada.</T></p>
                 <form action={saveArtistPhotoAction} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="artistId" value={id} />
-                  <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required className="text-sm" aria-label={tr("Foto")} />
+                  <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required className="max-w-full min-w-0 text-sm file:mr-2 file:rounded-md file:border file:border-line file:bg-white file:px-2.5 file:py-1 file:text-sm file:font-medium" aria-label={tr("Foto")} />
                   <SubmitButton className="btn-sm btn-primary">Subir foto</SubmitButton>
                 </form>
                 {photo && (

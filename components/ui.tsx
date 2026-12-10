@@ -10,8 +10,8 @@ export { clsx };
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-3xl font-semibold leading-tight">{tx(title)}</h1>
+      <div className="min-w-0">
+        <h1 className="text-[1.75rem] font-semibold leading-tight text-balance sm:text-3xl">{tx(title)}</h1>
         {subtitle && <div className="mt-1 text-sm text-muted">{tx(subtitle)}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -23,7 +23,7 @@ export function Card({ title, actions, children, className, id }: { title?: Reac
   return (
     <section id={id} className={clsx("card", className)}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line px-4 py-2.5">
           <h2 className="font-sans text-sm font-semibold">{tx(title)}</h2>
           {actions}
         </div>
@@ -74,9 +74,9 @@ export function Flash({ sp }: { sp: Record<string, string | string[] | undefined
 
 export function Tabs({ items, active }: { items: { href: string; label: React.ReactNode; key: string }[]; active: string }) {
   return (
-    <div className="mb-4 flex flex-wrap gap-1 border-b border-line">
+    <div className="mb-4 flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none]">
       {items.map((i) => (
-        <Link key={i.key} href={i.href} className={clsx("-mb-px border-b-2 px-3 py-1.5 text-sm", i.key === active ? "border-ink font-medium" : "border-transparent text-muted hover:text-ink")}>
+        <Link key={i.key} href={i.href} className={clsx("shrink-0 px-3 py-2 text-sm whitespace-nowrap", i.key === active ? "font-medium shadow-[inset_0_-2px_0_var(--color-ink)]" : "text-muted hover:text-ink")}>
           {tx(i.label)}
         </Link>
       ))}

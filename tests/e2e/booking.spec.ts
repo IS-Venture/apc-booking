@@ -13,6 +13,7 @@ test("client books online, pays the deposit, reschedules and cancels", async ({ 
   await page.goto("/reservar");
   await page.getByText("Diseño de cejas").click();
   await page.getByLabel("Fecha").fill(wednesday(10 + Math.floor(Math.random() * 40)));
+  await page.getByRole("button", { name: "Continuar" }).click();
   // artists free that day, each with her price; pick the first one with times
   const artist = page.locator("label:has(input[name=artistId]:not([disabled]))").first();
   await expect(artist).toBeVisible();
@@ -45,4 +46,20 @@ test("client books online, pays the deposit, reschedules and cancels", async ({ 
   await page.getByRole("button", { name: "Cancelar mi cita" }).click();
   await page.waitForURL("**ok=cancelled");
   expect(errors).toEqual([]);
+});
+
+test("the landing page leads to both flows, one step at a time", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "¿Qué quieres reservar?" })).toBeVisible();
+  await page.getByRole("link", { name: /Reservar una cita/ }).click();
+  await page.waitForURL("**/reservar");
+  await expect(page.getByText("Paso 1 de 5")).toBeVisible();
+  await page.getByText("Diseño de cejas").click();
+  await expect(page.getByText("Paso 2 de 5")).toBeVisible();
+  await page.getByRole("button", { name: "Atrás" }).click();
+  await expect(page.getByText("Paso 1 de 5")).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("link", { name: /Cotizar mi boda/ }).click();
+  await page.waitForURL("**/novias");
+  await expect(page.getByText("Paso 1 de 4")).toBeVisible();
 });

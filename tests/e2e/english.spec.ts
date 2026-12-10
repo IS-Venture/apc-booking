@@ -29,6 +29,7 @@ test("English client books via /book, pays, reschedules and cancels in English",
   await expect(page.getByRole("heading", { name: "Book your appointment" })).toBeVisible();
   await page.getByText("Brow design").click();
   await page.getByLabel("Date").fill(wednesday(10 + Math.floor(Math.random() * 40)));
+  await page.getByRole("button", { name: "Continue" }).click();
   // artists free that day, each with her price; pick the first one with times
   const artist = page.locator("label:has(input[name=artistId]:not([disabled]))").first();
   await expect(artist).toBeVisible();
@@ -81,12 +82,13 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   await bride.goto(`/novias?fecha=${d}`);
   await expect(bride.getByRole("heading", { name: "Brides" })).toBeVisible();
   await bride.locator("label:has-text('Carla')").first().click();
-  await bride.fill("input[name=fullName]", name);
-  await bride.fill("input[name=phone]", phone());
-  await bride.fill("input[name=email]", `bride.${Date.now()}@example.com`);
   await bride.selectOption("select[name=destinationId]", { index: 1 });
   await bride.selectOption("select[name=extraSocials]", "5");
   await bride.selectOption("select[name=hairInterest]", "yes");
+  await bride.getByRole("button", { name: "Continue" }).click();
+  await bride.fill("input[name=fullName]", name);
+  await bride.fill("input[name=phone]", phone());
+  await bride.fill("input[name=email]", `bride.${Date.now()}@example.com`);
   await expect(bride.locator("select[name=howFound] option", { hasText: "Recommendation" })).toHaveCount(1);
   await bride.check("input[name=privacy]");
   await bride.waitForTimeout(3_200);

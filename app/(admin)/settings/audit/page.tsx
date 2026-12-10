@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
 import { auditLog, staffUsers } from "@/db/schema";
-import { PageHeader } from "@/components/ui";
+import { PageHeader, Empty } from "@/components/ui";
 
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
@@ -17,6 +17,7 @@ export default async function Audit() {
   return (
     <>
       <PageHeader title="Bitácora de cambios" actions={<Link href={settingsHref("logs")} className="btn"><T>← Ajustes</T></Link>} />
+      {rows.length === 0 ? <Empty>Aún no hay cambios registrados.</Empty> : (
       <div className="card overflow-x-auto">
         <table className="table">
           <thead><tr><th><T>Fecha</T></th><th><T>Quién</T></th><th><T>Acción</T></th><th><T>Qué</T></th><th><T>Detalle</T></th></tr></thead>
@@ -33,6 +34,7 @@ export default async function Audit() {
           </tbody>
         </table>
       </div>
+      )}
     </>
   );
 }
