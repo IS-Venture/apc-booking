@@ -15,12 +15,15 @@ const MAX_STEPS = 10;
 /** The conversation is kept in the browser; past this size the panel asks to start a new one. */
 export const MAX_HISTORY_CHARS = 600_000;
 
+/**
+ * The system prompt must stay byte-identical for the whole conversation: Claude's thinking blocks are bound to
+ * it, and the API rejects the history if it changes. So no clock here; the time goes in each question.
+ */
 function system(who: ToolWho & { name: string }, mode: AssistantMode, studio: string): string {
-  const today = todayLocal();
   return `You are the assistant inside the staff app of ${studio}, a bridal and social makeup & hair studio in Guadalajara, Mexico. You help ${who.name} (role: ${ROLE_LABELS[who.role as keyof typeof ROLE_LABELS] ?? who.role}) with the calendar, clients, prices, studio rules and numbers.
 
 Reply in ${who.language === "en" ? "English" : "Mexican Spanish"}, briefly, in plain text (short "- " lists are fine; no tables, no headings, no Markdown emphasis).
-Today is ${WEEKDAYS[weekdayOf(today)]} ${today}; the studio's local time is ${localTime(new Date())}. All dates and times you read and write are local studio time. Money is Mexican pesos unless a tool says cents.
+Each question starts with the current local date and time ("Now: …"). All dates and times you read and write are local studio time. Money is Mexican pesos unless a tool says cents.
 
 How to work:
 - Look things up with the tools before answering (query_data reads any table you have access to: appointments, clients, bridal_inquiries, quotes, quote_lines, payments, payment_installments, artist_commissions, artist_payouts, conversations, messages, tasks…); never guess appointments, prices, rules or numbers. Say so when a tool returns nothing or an error.
@@ -55,7 +58,9 @@ export async function assistantStep(p: {
   const messages: Msg[] = [...p.history];
   if (p.text !== undefined) {
     const notes = p.decisions.map((d) => `[${d.accepted ? `Accepted and applied${d.result ? ` (${d.result})` : ""}` : "Rejected"}: ${d.title}]`);
-    messages.push({ role: "user", content: [...notes.map((t) => ({ type: "text" as const, text: t })), { type: "text", text: p.text }] });
+    const today = todayLocal();
+    const now = `[Now: ${WEEKDAYS[weekdayOf(today)]} ${today}, ${localTime(new Date())} studio time]`;
+    messages.push({ role: "user", content: [now, ...notes].map((t) => ({ type: "text" as const, text: t })).concat({ type: "text", text: p.text }) });
   } else if (messages.at(-1)?.role !== "user") {
     return { history: messages, items: [], done: true };
   }
@@ -122,12 +127,17 @@ async function create(ai: Anthropic, r: { model: string; system: string; tools: 
     // the tools and system prompt repeat on every step: cache the conversation prefix
     cache_control: { type: "ephemeral" as const },
     output_config: { effort: "medium" as const },
-  };
+    // Thinking blocks from earlier steps are only valid while the system prompt, tools and history stay the same.
+    // The history is append-only, but the tool list follows the user's access and a fallback switches models:
+    // drop stale blocks instead of failing the whole request.
+    thinking: { type: "adaptive" as const, block_binding: { prefix_mismatch_behavior: "drop_block" as const } },
+  } as Anthropic.Beta.MessageCreateParamsNonStreaming;
+  const binding = "thinking-binding-controls-2026-08-01";
   try {
     // if the model declines, the API retries on its default fallback model
-    return await ai.beta.messages.create({ ...base, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
+    return await ai.beta.messages.create({ ...base, betas: [binding, "server-side-fallback-2026-07-01"], fallbacks: "default" } as Anthropic.Beta.MessageCreateParamsNonStreaming);
   } catch (e) {
-    if (e instanceof Anthropic.BadRequestError) return ai.beta.messages.create(base);
+    if (e instanceof Anthropic.BadRequestError && !/signature|thinking/i.test(e.message)) return ai.beta.messages.create({ ...base, betas: [binding] });
     throw e;
   }
 }
