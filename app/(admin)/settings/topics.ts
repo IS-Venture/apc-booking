@@ -175,6 +175,10 @@ export function settingsTopics(x: TopicInput): Topic[] {
         ...(settingsOk ? [
           { label: "Inbox", hint: "Cuándo una conversación está atrasada, etiquetas", value: tr("{n} min", { n: s["inbox.reply_threshold_min"] }), href: rule("inbox") },
           { label: "Asistente de IA", hint: "Tono y modelos", value: tr(s["ai.enabled"] ? "Activo" : "Apagado"), href: rule("ai") },
+          {
+            label: "Asistente (chat del equipo)", hint: "Preguntas, números y cambios que la persona acepta", href: rule("ai", "ai.assistant_mode"),
+            value: tr(({ off: "Apagado", read_only: "Solo consultas", on: "Puede proponer cambios" } as Record<string, string>)[s["ai.assistant_mode"]] ?? "Apagado"),
+          },
         ] : []),
       ],
     },

@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import { and, eq, sql } from "drizzle-orm";
+import { asStaff, db } from "@/lib/db";
+import { appointmentChanges, appointments, auditLog, quoteExtras, services, staffUsers } from "@/db/schema";
+import { effectivePermissions } from "@/lib/auth/permissions";
+import { runTool, toolsFor, type ToolWho } from "@/lib/assistant/tools";
+import { applyProposal, readProposal } from "@/lib/assistant/proposals";
+import { getSettings } from "@/lib/settings";
+import { localDate, localTime } from "@/lib/time";
+import type { ProposalCard } from "@/lib/assistant/types";
+import { artistId, uniq } from "./helpers";
+import { createAppointment } from "@/lib/calendar";
+import { zonedDateTime } from "@/lib/time";
+
+async function who(email: string): Promise<ToolWho & { name: string }> {
+  const [u] = await db.select().from(staffUsers).where(sql`lower(${staffUsers.email}) = ${email}`);
+  return { id: u.id, name: u.name, role: u.role, language: "es", permissions: effectivePermissions(u.role, u.permissions) };
+}
+
+async function card(w: ToolWho, name: string, input: unknown): Promise<ProposalCard> {
+  const r = await runTool(toolsFor(w, "on"), w, name, input);
+  if (!("proposal" in r)) throw new Error(`expected a proposal: ${JSON.stringify(r)}`);
+  return r.proposal;
+}
+
+async function accept(w: ToolWho, c: ProposalCard) {
+  const { id, action } = await readProposal(c.token, w.id);
+  return asStaff(w.id, (tx) => applyProposal(tx, w, id, action));
+}
+
+/** A new appointment with Carla on a free morning a few weeks ahead (her own week, so nothing overlaps). */
+let weeks = 20;
+async function futureAppt() {
+  const date = localDate(new Date(Date.now() + 7 * 86_400_000 * weeks++));
+  return createAppointment(db, { artistId: await artistId("Carla"), serviceId: null, clientId: null, startsAt: zonedDateTime(date, "10:00"), durationMin: 60, notes: "prueba" });
+}
+
+describe("assistant tools", () => {
+  it("offers only the tools the user's access and the mode allow", async () => {
+    const owner = await who("ines@example.com");
+    const artist = await who("carla@example.com");
+    const names = (w: ToolWho, m: "on" | "read_only") => toolsFor(w, m).map((t) => t.name);
+    expect(names(owner, "on")).toContain("propose_appointment_change");
+    expect(names(owner, "read_only").some((n) => n.startsWith("propose_"))).toBe(false);
+    expect(names(artist, "on")).toContain("list_appointments");
+    expect(names(artist, "on")).not.toContain("get_report");
+    expect(names(artist, "on").some((n) => n.startsWith("propose_"))).toBe(false);
+    // a tool the user does not have is refused even if the model asks for it
+    expect(await runTool(toolsFor(artist, "on"), artist, "get_report", { from: "2026-01-01", to: "2026-01-31" })).toEqual({ error: expect.stringContaining("not available") });
+  });
+
+  it("an artist only sees her own appointments (RLS)", async () => {
+    const artist = await who("carla@example.com");
+    const [u] = await db.select().from(staffUsers).where(eq(staffUsers.email, "carla@example.com"));
+    const today = localDate(new Date());
+    const r = await runTool(toolsFor(artist, "read_only"), artist, "list_appointments", { from: today, to: localDate(new Date(Date.now() + 60 * 86_400_000)) });
+    if (!("data" in r)) throw new Error(JSON.stringify(r));
+    const [carla] = (await db.execute(sql`select name from artists where id = ${u.artistId}`)) as unknown as { name: string }[];
+    const list = (r.data as { appointments: { artist: string }[] }).appointments;
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every((x) => x.artist === carla.name)).toBe(true);
+  });
+
+  it("answers stats and settings questions with read tools", async () => {
+    const owner = await who("ines@example.com");
+    const report = await runTool(toolsFor(owner, "read_only"), owner, "get_report", { from: "2026-01-01", to: "2026-12-31" });
+    expect(report).toHaveProperty("data.byService");
+    const settings = await runTool(toolsFor(owner, "read_only"), owner, "get_settings", { group: "payments" });
+    expect((settings as { data: { key: string }[] }).data.map((x) => x.key)).toContain("payments.deposit_ana_paula");
+  });
+
+  it("moving an appointment is a proposal until accepted, then it goes through the edit history", async () => {
+    const owner = await who("ines@example.com");
+    const a = await futureAppt();
+    const date = localDate(a.startsAt);
+    const time = localTime(new Date(+a.startsAt - 30 * 60_000));
+    const c = await card(owner, "propose_appointment_change", { appointment_id: a.id, date, time, reason: "La clienta pidió antes" });
+    expect(c.view.lines[0].label).toBe("Fecha y hora");
+    const [still] = await db.select().from(appointments).where(eq(appointments.id, a.id));
+    expect(+still.startsAt).toBe(+a.startsAt); // nothing changed yet
+
+    await accept(owner, c);
+    const [after] = await db.select().from(appointments).where(eq(appointments.id, a.id));
+    expect(+after.startsAt).toBe(+a.startsAt - 30 * 60_000);
+    const [hist] = await db.select().from(appointmentChanges).where(eq(appointmentChanges.appointmentId, a.id));
+    expect(hist).toMatchObject({ source: "edit", reason: "La clienta pidió antes", changedBy: owner.id });
+    // accepting the same card again is refused: the appointment no longer matches it
+    await expect(accept(owner, c)).rejects.toThrow(/cambió desde la propuesta/);
+  });
+
+  it("a proposal cannot be applied by someone else or after a change", async () => {
+    const owner = await who("ines@example.com");
+    const admin = await who("asistente@example.com");
+    const a = await futureAppt();
+    const c = await card(owner, "propose_appointment_change", { appointment_id: a.id, notes: `nota ${uniq()}` });
+    await expect(readProposal(c.token, admin.id)).rejects.toThrow(/no es válida/);
+    await expect(readProposal(c.token.slice(0, -2) + "xx", owner.id)).rejects.toThrow(/no es válida/);
+    await db.update(appointments).set({ notes: "otra" }).where(eq(appointments.id, a.id));
+    await expect(accept(owner, c)).rejects.toThrow(/cambió desde la propuesta/);
+  });
+
+  it("a user without calendar.edit cannot get a proposal for appointments", async () => {
+    const quoter = await who("camila@example.com");
+    const a = await futureAppt();
+    expect(toolsFor(quoter, "on").map((t) => t.name)).not.toContain("propose_appointment_change");
+    expect(await runTool(toolsFor(quoter, "on"), quoter, "propose_appointment_change", { appointment_id: a.id, notes: "x" })).toEqual({ error: expect.stringContaining("not available") });
+  });
+
+  it("changes a service price, a fee and a rule only after accepting, with an audit row", async () => {
+    const owner = await who("ines@example.com");
+    // a service of its own, so the other test files keep the seed's prices
+    const [svc] = await db.insert(services).values({ nameEs: uniq("Servicio "), category: "social", durationMin: 60, priceCents: 180000, active: false }).returning();
+    const newPrice = (svc.priceCents ?? 0) / 100 + 50;
+    const c = await card(owner, "propose_record_change", { table: "services", id: svc.id, values: { priceCents: newPrice } });
+    expect(c.view.lines).toEqual([{ label: "Precio base", before: expect.any(String), after: expect.stringContaining(newPrice.toLocaleString("en-US")) }]);
+    await accept(owner, c);
+    const [after] = await db.select().from(services).where(eq(services.id, svc.id));
+    expect(after.priceCents).toBe(Math.round(newPrice * 100));
+    const audits = await db.select().from(auditLog).where(and(eq(auditLog.entity, "services"), eq(auditLog.entityId, svc.id)));
+    expect(audits.length).toBeGreaterThan(0);
+
+    // a new fee: accepting the same card twice adds it once
+    const label = uniq("Extra ");
+    const add = await card(owner, "propose_record_change", { table: "quote_extras", values: { nameEs: label, amountCents: 300 } });
+    await accept(owner, add);
+    await expect(accept(owner, add)).rejects.toThrow(/ya se aplicó/);
+    expect(await db.select().from(quoteExtras).where(eq(quoteExtras.nameEs, label))).toHaveLength(1);
+
+    const rule = await card(owner, "propose_setting_change", { key: "quotes.validity_days", value: 21 });
+    expect((await getSettings(db))["quotes.validity_days"]).not.toBe(21);
+    const before = (await getSettings(db))["quotes.validity_days"];
+    await accept(owner, rule);
+    expect((await getSettings(db))["quotes.validity_days"]).toBe(21);
+    await db.execute(sql`update settings set value = ${JSON.stringify(before)}::jsonb where key = 'quotes.validity_days'`);
+  });
+
+  it("refuses rules outside the user's access and the assistant's own settings", async () => {
+    const quoter = await who("camila@example.com");
+    expect(await runTool(toolsFor(quoter, "on"), quoter, "propose_setting_change", { key: "booking.hold_minutes", value: 5 })).toEqual({ error: expect.stringContaining("no puede cambiar") });
+    const owner = await who("ines@example.com");
+    expect(await runTool(toolsFor(owner, "on"), owner, "propose_setting_change", { key: "ai.assistant_mode", value: "on" })).toEqual({ error: expect.stringContaining("propios ajustes") });
+    expect(await runTool(toolsFor(owner, "on"), owner, "propose_record_change", { table: "staff_users", values: { role: "owner" } })).toEqual({ error: "Tabla desconocida" });
+  });
+});

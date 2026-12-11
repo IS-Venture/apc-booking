@@ -1,13 +1,13 @@
 "use server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
-import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
 import { ENTITIES, coerceEntity, type EntityKey } from "@/lib/admin/entities";
+import { saveEntityRow } from "@/lib/admin/save-entity";
 import { back, friendlyError, isRedirect, str } from "@/lib/actions";
 import { audit } from "@/lib/audit";
-import { SETTING_DEFS, coerceSetting, settingCategory, type SettingKey } from "@/lib/settings";
+import { SETTING_DEFS, canEditSettingGroup, coerceSetting, writeSetting, type SettingKey } from "@/lib/settings";
 import { artistBridal, artists, servicePrices, settings, timeOff, workingHours } from "@/db/schema";
 import { deleteArtistPhoto, saveArtistPhoto } from "@/lib/storage";
 import { zonedDateTime } from "@/lib/time";
@@ -24,17 +24,7 @@ export async function saveEntity(fd: FormData) {
   const id = str(fd, "_id");
   try {
     const row = coerceEntity(def, fd);
-    const table = def.table as unknown as AnyTable & Record<string, unknown>;
-    await asStaff(staff.id, async (tx) => {
-      if (id) {
-        const [before] = await tx.select().from(table).where(eq((table as unknown as { id: never }).id, id as never));
-        await tx.update(table).set(row as never).where(eq((table as unknown as { id: never }).id, id as never));
-        if ((def as { audit?: boolean }).audit) await audit(tx, staff.id, "update", key, id, before, row);
-      } else {
-        const [created] = await tx.insert(table).values(row as never).returning();
-        if ((def as { audit?: boolean }).audit) await audit(tx, staff.id, "create", key, (created as { id: string }).id, null, row);
-      }
-    });
+    await asStaff(staff.id, (tx) => saveEntityRow(tx, staff.id, key, id || null, row));
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(ret, { error: friendlyError(e) });
@@ -69,8 +59,7 @@ export async function saveSettings(fd: FormData) {
   const group = str(fd, "_group");
   const ret = `/settings/rules?group=${group}`;
   const keys = (Object.keys(SETTING_DEFS) as SettingKey[]).filter((k) => k.startsWith(group + "."));
-  const allowed = can(staff, "settings") || (can(staff, "pricing") && ["bridal", "quotes"].includes(group));
-  if (!allowed) back(ret, { error: "Tu rol no puede cambiar estas reglas." });
+  if (!canEditSettingGroup(staff, group)) back(ret, { error: "Tu rol no puede cambiar estas reglas." });
   try {
     await asStaff(staff.id, async (tx) => {
       for (const k of keys) {
@@ -79,9 +68,7 @@ export async function saveSettings(fd: FormData) {
         if (def.type === "boolean") raw = fd.get(k) === "on";
         else if (def.type === "deposit") raw = { type: fd.get(`${k}.type`), value: fd.get(`${k}.value`) };
         else raw = fd.get(k);
-        const value = coerceSetting(k, raw);
-        await tx.execute(sql`insert into settings (key, value, category) values (${k}, ${JSON.stringify(value)}::jsonb, ${settingCategory(k)})
-          on conflict (key) do update set value = excluded.value`);
+        await writeSetting(tx, k, coerceSetting(k, raw));
       }
       await audit(tx, staff.id, "update", "settings", group, null, Object.fromEntries(keys.map((k) => [k, fd.get(k)])));
     });
@@ -102,8 +89,7 @@ export async function toggleSetting(fd: FormData) {
   const value = str(fd, "value") === "on";
   try {
     await asStaff(staff.id, async (tx) => {
-      await tx.execute(sql`insert into settings (key, value, category) values (${key}, ${JSON.stringify(value)}::jsonb, ${settingCategory(key)})
-        on conflict (key) do update set value = excluded.value`);
+      await writeSetting(tx, key, value);
       await audit(tx, staff.id, "update", "settings", key, null, { [key]: value });
     });
   } catch (e) {

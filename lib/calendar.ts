@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, gte, inArray, lt, ne, or, sql } from "drizzle-o
 import type { Executor } from "./db";
 import { servicePrice } from "./pricing/service-price";
 import { paymentBadge, type PaymentBadge } from "./payments/balance";
-import { appointmentChanges, appointments, artists, clients, paymentInstallments, services, servicePrices, staffUsers, timeOff, workingHours, type AppointmentStatus } from "@/db/schema";
+import { appointmentChanges, appointments, auditLog, artists, clients, paymentInstallments, services, servicePrices, staffUsers, timeOff, workingHours, type AppointmentStatus } from "@/db/schema";
 
 export type { PaymentBadge };
 
@@ -31,7 +31,7 @@ export async function loadCalendar(ex: Executor, p: { from: Date; to: Date; arti
 const FOLD = (x: ReturnType<typeof sql>) => sql`translate(lower(${x}), 'áéíóúüñ', 'aeiouun')`;
 
 /** Client name, phone digits or Instagram handle containing the search text (case and accents ignored for the name). */
-function clientMatches(q: string) {
+export function clientMatches(q: string) {
   const text = q.trim().slice(0, 80);
   const like = `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const digits = text.replace(/\D/g, "");
@@ -165,6 +165,42 @@ export async function moveAppointment(ex: Executor, id: string, artistId: string
   if (!u) throw new Error("No tienes permiso para mover esta cita");
   await recordAppointmentChange(ex, id, a, u, { staffId: by.staffId, source: "calendar", reason: by.reason });
   return u;
+}
+
+export type AppointmentEdit = {
+  artistId: string; startsAt: Date; durationMin: number; serviceId: string | null; clientId: string | null;
+  location: "studio" | "on_site"; address: string | null; notes: string | null; priceCents: number | null;
+};
+
+/**
+ * Saves the appointment's edit form (also used by the assistant): keeps the buffer, records a change of
+ * time or artist in the history, and clears the reminder flag when the time changes. Returns the change row, if any.
+ */
+export async function editAppointment(ex: Executor, id: string, e: AppointmentEdit, by: { staffId: string | null; reason?: string | null }) {
+  const [a] = await ex.select().from(appointments).where(eq(appointments.id, id));
+  if (!a) throw new Error("Cita no encontrada");
+  if (!(e.durationMin > 0)) throw new Error("Falta la duración");
+  const buffer = +a.blockedUntil - +a.endsAt;
+  const endsAt = new Date(+e.startsAt + e.durationMin * 60_000);
+  const change = await recordAppointmentChange(ex, id, a, { startsAt: e.startsAt, endsAt, artistId: e.artistId }, { staffId: by.staffId, source: "edit", reason: by.reason });
+  const [u] = await ex.update(appointments).set({
+    artistId: e.artistId, serviceId: e.serviceId, clientId: e.clientId, startsAt: e.startsAt, endsAt,
+    blockedUntil: new Date(+endsAt + buffer), reminderSentAt: +e.startsAt === +a.startsAt ? a.reminderSentAt : null,
+    location: e.location, address: e.address, notes: e.notes, priceCents: e.priceCents,
+  }).where(eq(appointments.id, id)).returning({ id: appointments.id });
+  if (!u) throw new Error("No tienes permiso para mover esta cita");
+  return { before: a, change };
+}
+
+export const QUICK_STATUSES = ["confirmed", "no_show", "cancelled"] as const;
+
+/** Confirm, cancel or mark a no-show (completing asks how the rest was paid, so it is not here). Audited. */
+export async function setAppointmentStatus(ex: Executor, id: string, status: (typeof QUICK_STATUSES)[number], by: { staffId: string; from: string; reason?: string | null }) {
+  if (!QUICK_STATUSES.includes(status)) throw new Error("Estado no válido");
+  const [u] = await ex.update(appointments).set({ status, holdExpiresAt: null, cancelledReason: status === "cancelled" ? by.reason?.trim() || "staff" : null })
+    .where(eq(appointments.id, id)).returning({ id: appointments.id });
+  if (!u) throw new Error("Cita no encontrada");
+  await ex.insert(auditLog).values({ staffUserId: by.staffId, action: "appointment.status", entity: "appointments", entityId: id, before: null, after: { status, from: by.from } });
 }
 
 /** Busy intervals per artist (time off + held/confirmed appointments that have not expired). */
