@@ -4,9 +4,37 @@ import { useRouter } from "next/navigation";
 import type Anthropic from "@anthropic-ai/sdk";
 import { T, useTr } from "@/components/staff-lang";
 import type { AssistantMode, ChatItem, ProposalCard } from "@/lib/assistant/types";
-import { acceptProposal, askAssistant } from "./actions";
+import type { AskResult } from "@/lib/assistant/ask";
+import { acceptProposal } from "./actions";
 
 type Decision = { title: string; accepted: boolean; result?: string };
+
+/** One step on the server; onText gets the answer piece by piece while Claude writes it. */
+async function askAssistant(history: Saved["history"], text: string | null, decisions: Decision[], step: number, onText: (t: string) => void): Promise<AskResult> {
+  try {
+    const res = await fetch("/api/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ history, text, decisions, step }) });
+    if (!res.ok || !res.body) return { ok: false, error: res.status === 401 ? "Tu sesión terminó: vuelve a entrar." : "El servidor respondió con un error.", retryAfterSec: res.status >= 500 ? 5 : undefined };
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        const m = JSON.parse(line) as { text?: string; result?: AskResult };
+        if (m.result) return m.result;
+        if (m.text) onText(m.text);
+      }
+    }
+    return { ok: false, error: "Se cortó la conexión con el servidor.", retryAfterSec: 5 };
+  } catch {
+    return { ok: false, error: "Se cortó la conexión con el servidor.", retryAfterSec: 5 };
+  }
+}
 type Saved = { history: Anthropic.Beta.BetaMessageParam[]; items: ChatItem[]; decisions: Decision[] };
 const EMPTY: Saved = { history: [], items: [], decisions: [] };
 
@@ -20,6 +48,8 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
   const [text, setText] = useState("");
   const [busy, startAsk] = useTransition();
   const [status, setStatus] = useState<string | null>(null);
+  // the answer being written right now, shown until the step ends and it becomes a chat item
+  const [live, setLive] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -34,7 +64,7 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
     setChat(next);
     try { sessionStorage.setItem(key, JSON.stringify(next)); } catch { /* full: the chat still works in memory */ }
   };
-  useEffect(() => { if (open) end.current?.scrollIntoView({ block: "end" }); }, [open, chat.items.length, busy]);
+  useEffect(() => { if (open) end.current?.scrollIntoView({ block: "end" }); }, [open, chat.items.length, busy, live]);
   useEffect(() => {
     if (!open) return;
     input.current?.focus();
@@ -55,16 +85,18 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
       let decisions = chat.decisions;
       let retries = 0;
       for (let step = 0; step < 14; ) {
-        const r = await askAssistant(history, step === 0 ? question : null, decisions, step);
+        setLive("");
+        const r = await askAssistant(history, step === 0 ? question : null, decisions, step, (t) => setLive((x) => x + t));
+        setLive("");
         if (!r.ok) {
           if (r.retryAfterSec && retries < 3) {
             retries++;
-            setStatus(r.error);
+            setStatus(tr(r.error));
             await new Promise((ok) => setTimeout(ok, Math.min(60, r.retryAfterSec!) * 1000));
             setStatus(null);
             continue;
           }
-          saved = { ...saved, items: [...saved.items, { type: "error", text: r.error }] };
+          saved = { ...saved, items: [...saved.items, { type: "error", text: tr(r.error) }] };
           break;
         }
         retries = 0;
@@ -130,7 +162,8 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
               : i.type === "error" ? <div key={n} className="rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-sm text-bad">{i.text}</div>
               : <Proposal key={i.card.id} item={i} onDecide={decide} />
             ))}
-            {busy && <div className="text-sm text-muted">{status ?? tr("Pensando…")}</div>}
+            {live && <div className="mr-4 text-sm leading-relaxed whitespace-pre-wrap">{live}</div>}
+            {busy && !live && <div className="text-sm text-muted">{status ?? tr("Pensando…")}</div>}
             <div ref={end} />
           </div>
           <form className="flex items-end gap-2 border-t border-line bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
