@@ -32,10 +32,10 @@ async function signOut() {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff();
   const L = staff.language;
-  const items = NAV.filter((n) => (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff.role, p)));
+  const items = NAV.filter((n) => (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff, p)));
   const hrefs = items.map((i) => i.href);
   let badges: Record<string, number> = {};
-  if (can(staff.role, "inbox")) {
+  if (can(staff, "inbox")) {
     badges = await asStaff(staff.id, async (tx) => {
       const [inbox] = await tx.select({ n: count() }).from(conversations).where(eq(conversations.status, "needs_reply"));
       const [brides] = await tx.select({ n: count() }).from(bridalInquiries).where(eq(bridalInquiries.stage, "new_inquiry"));

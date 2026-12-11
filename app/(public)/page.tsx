@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Front door for clients: one choice between booking an appointment and asking for a wedding quote. Signed-in staff go to their home. */
 export default async function Landing() {
   const staff = await getStaff();
-  if (staff) redirect(homeFor(staff.role));
+  if (staff) redirect(homeFor(staff));
   const s = await getSettings(db);
   const { m } = await getMessages();
   const L = m.landing;

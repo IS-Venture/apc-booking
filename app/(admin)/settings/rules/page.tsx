@@ -19,7 +19,7 @@ export default async function Rules({ searchParams }: { searchParams: Promise<Re
   const staff = await requireStaff();
   const { tr } = await getStaffI18n();
   const sp = await searchParams;
-  const groups = SETTING_GROUPS.filter((g) => (Object.keys(SETTING_DEFS) as string[]).some((k) => k.startsWith(g.prefix + "."))).filter((g) => can(staff.role, "settings") || (can(staff.role, "pricing") && ["bridal", "quotes"].includes(g.prefix)));
+  const groups = SETTING_GROUPS.filter((g) => (Object.keys(SETTING_DEFS) as string[]).some((k) => k.startsWith(g.prefix + "."))).filter((g) => can(staff, "settings") || (can(staff, "pricing") && ["bridal", "quotes"].includes(g.prefix)));
   if (!groups.length) return <p><T>Sin acceso.</T></p>;
   const group = groups.find((g) => g.prefix === sp.group) ?? groups[0];
   const settings = await asStaff(staff.id, (tx) => getSettings(tx));

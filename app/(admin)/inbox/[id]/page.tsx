@@ -47,7 +47,7 @@ export default async function ConversationPage({ params, searchParams }: { param
   const typedPhone = client && !client.phoneE164 ? d.msgs.filter(({ m }) => m.direction === "in").map(({ m }) => extractPhone(m.body)).find(Boolean) : null;
   const samePhone = typedPhone ? await asStaff(staff.id, async (tx) => (await tx.select({ id: clients.id, fullName: clients.fullName }).from(clients).where(eq(clients.phoneE164, typedPhone)))[0]) : null;
   const hasWhatsapp = c.channel === "whatsapp" || d.otherConvs.some((o) => o.channel === "whatsapp");
-  const canReply = can(staff.role, "inbox.reply");
+  const canReply = can(staff, "inbox.reply");
   // Without a Zernio key sends are mocked (stored locally), so the API path stays testable.
   const apiOk = !!c.zernioConversationId;
   const rm = replyMode({ channel: c.channel, lastInboundAt: c.lastInboundAt, apiConfigured: apiOk, draft: c.draftBody ?? "", phoneE164: client?.phoneE164, instagramHandle: client?.instagramHandle ?? c.participantUsername });
@@ -89,21 +89,21 @@ export default async function ConversationPage({ params, searchParams }: { param
           </Card>
         </div>
         <div className="space-y-4">
-          <Card title="Clienta" actions={client && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${client.id}`}><T>Ficha completa</T></Link>}>
+          <Card title="Clienta" actions={client && can(staff, "clients") && <Link className="link text-xs" href={`/clients/${client.id}`}><T>Ficha completa</T></Link>}>
             <Dl items={[["Nombre", client?.fullName], ["WhatsApp", client?.phoneE164], ["Instagram", client?.instagramHandle ? `@${client.instagramHandle}` : c.participantUsername], ["Notas", client?.notes]]} />
             {d.otherConvs.length > 0 && (
               <div className="mt-3"><div className="label"><T>Sus otros chats</T></div>
                 {d.otherConvs.map((o) => <Link key={o.id} href={`/inbox/${o.id}`} className="flex items-center gap-2 py-0.5 text-sm"><Badge tone={o.channel === "whatsapp" ? "ok" : "accent"}>{te("channel", o.channel)}</Badge><span className="truncate link">{o.lastMessagePreview}</span></Link>)}
               </div>
             )}
-            {samePhone && samePhone.id !== client?.id && can(staff.role, "clients") && (
+            {samePhone && samePhone.id !== client?.id && can(staff, "clients") && (
               <div className="mt-3 space-y-2 rounded-md bg-sand/60 p-3 text-sm">
                 <p>{tr("Escribió el número {phone}, que ya está en la ficha de {name}. Si es la misma persona, une las fichas.", { phone: typedPhone!, name: samePhone.fullName })}</p>
                 <form action={joinClient}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="from" value={samePhone.id} />
                   <SubmitButton className="btn-sm" confirm={tr("¿Unir a {name} en esta ficha? No se puede deshacer.", { name: samePhone.fullName })}><T>Unir en esta ficha</T></SubmitButton></form>
               </div>
             )}
-            {client && can(staff.role, "clients") && <Link className="mt-3 block text-xs link" href={`/clients/${client.id}#unir`}><T>¿Escribió también por otro canal? Unir fichas</T></Link>}
+            {client && can(staff, "clients") && <Link className="mt-3 block text-xs link" href={`/clients/${client.id}#unir`}><T>¿Escribió también por otro canal? Unir fichas</T></Link>}
             {d.upcoming.length > 0 && <div className="mt-3"><div className="label"><T>Próximas citas</T></div>{d.upcoming.map(({ a, s }) => <Link key={a.id} href={`/calendar/${a.id}`} className="block text-sm link">{fdt(a.startsAt)} · {s ?? <T>cita</T>}</Link>)}</div>}
           </Card>
           {d.notices.length > 0 && (
@@ -140,7 +140,7 @@ export default async function ConversationPage({ params, searchParams }: { param
               </form>
             </Card>
           )}
-          {can(staff.role, "brides") && (
+          {can(staff, "brides") && (
             <Card title="Novia">
               {d.inquiries.length ? d.inquiries.map((i) => (
                 <Link key={i.id} href={`/brides/${i.id}`} className="block text-sm link">{fd(i.weddingDate)} · {i.artistName ?? tr("artista por asignar")} · {te("stage", i.stage)}</Link>

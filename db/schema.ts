@@ -42,6 +42,8 @@ export const staffUsers = pgTable("staff_users", {
   lastLoginAt: ts("last_login_at"),
   /** Language of the staff app for this person (0005_staff_language.sql). */
   language: text("language").$type<"es" | "en">().notNull().default("es"),
+  /** Own access list of an admin/quoter user; null = the role's defaults (0016_staff_permissions.sql, lib/auth/permissions.ts). */
+  permissions: text("permissions").array(),
   ...stamps,
 });
 

@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { db } from "../db";
 import { authTokens, staffUsers, type Role } from "@/db/schema";
-import { can, type Permission } from "./permissions";
+import { can, effectivePermissions, type Permission } from "./permissions";
 
 export const SESSION_COOKIE = "apc_session";
 const SESSION_DAYS = 30;
@@ -18,7 +18,7 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export type Staff = { id: string; name: string; email: string; role: Role; artistId: string | null; language: "es" | "en" };
+export type Staff = { id: string; name: string; email: string; role: Role; artistId: string | null; language: "es" | "en"; permissions: Permission[] };
 
 export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -64,7 +64,7 @@ export async function loginByEmail(email: string): Promise<Staff | null> {
 }
 
 function toStaff(u: typeof staffUsers.$inferSelect): Staff {
-  return { id: u.id, name: u.name, email: u.email, role: u.role, artistId: u.artistId, language: u.language === "en" ? "en" : "es" };
+  return { id: u.id, name: u.name, email: u.email, role: u.role, artistId: u.artistId, language: u.language === "en" ? "en" : "es", permissions: effectivePermissions(u.role, u.permissions) };
 }
 
 export async function getStaff(): Promise<Staff | null> {
@@ -84,7 +84,7 @@ export async function getStaff(): Promise<Staff | null> {
 export async function requireStaff(perm?: Permission): Promise<Staff> {
   const s = await getStaff();
   if (!s) redirect("/login");
-  if (perm && !can(s.role, perm)) redirect("/forbidden");
+  if (perm && !can(s, perm)) redirect("/forbidden");
   return s;
 }
 

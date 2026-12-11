@@ -3,7 +3,7 @@
  * with its current value and a link to the page that edits it. Pure, so it can be tested; the
  * page loads the data and passes `tr` for the staff member's language.
  */
-import { can } from "@/lib/auth/permissions";
+import { can, ROLE_DEFAULTS, type Permission } from "@/lib/auth/permissions";
 import type { Role } from "@/db/schema";
 import { ENTITIES, type EntityKey } from "@/lib/admin/entities";
 import type { DepositSetting, SettingKey, Settings } from "@/lib/settings";
@@ -31,6 +31,8 @@ export type Topic = { id: TopicId; title: string; summary: string; description: 
 
 export type TopicInput = {
   role: Role;
+  /** the staff member's access; the role's defaults when left out */
+  permissions?: readonly Permission[];
   locale: Locale;
   tr: (text: string, vars?: Vars) => string;
   /** the package tier's name ("Ana Paula", "Equipo (otras artistas)") in the staff member's language */
@@ -61,10 +63,11 @@ const rule = (group: string, key?: string) => `/settings/rules?group=${group}${k
 
 export function settingsTopics(x: TopicInput): Topic[] {
   const { role, tr, settings: s } = x;
-  const settingsOk = can(role, "settings");
-  const pricingOk = settingsOk || can(role, "pricing");
-  const entity = (k: EntityKey, row: Omit<SettingRow, "href" | "label"> & { label?: string }): SettingRow[] =>
-    can(role, ENTITIES[k].perm) ? [{ label: row.label ?? ENTITIES[k].title, href: `/settings/e/${k}`, ...row }] : [];
+  const who = { permissions: x.permissions ?? ROLE_DEFAULTS[role] };
+  const settingsOk = can(who, "settings");
+  const pricingOk = settingsOk || can(who, "pricing");
+  const entity = (k: EntityKey, row: Omit<SettingRow, "href" | "label"> & { label?: string; href?: string }): SettingRow[] =>
+    can(who, ENTITIES[k].perm) ? [{ label: row.label ?? ENTITIES[k].title, href: `/settings/e/${k}`, ...row }] : [];
   const n = (k: EntityKey) => String(x.counts[k] ?? 0);
   const deposit = (d: DepositSetting) => (d.type === "percent" ? `${d.value}%` : money(d.value));
   const hm = (t: string) => clock(t.slice(0, 5), x.locale);
@@ -77,7 +80,7 @@ export function settingsTopics(x: TopicInput): Topic[] {
     {
       id: "mine", title: "Mi agenda", summary: tr("Tiempo libre y calendario"),
       description: "Bloquea tu tiempo libre y suscríbete a tu calendario en el teléfono.",
-      rows: can(role, "timeoff.own") ? [{ label: "Mis bloqueos", hint: "Días libres, vacaciones o compromisos", href: "/calendar/time-off" }, { label: "Ver mis citas en el teléfono", hint: "Enlace de calendario (iCal)", href: "/calendar/time-off" }] : [],
+      rows: can(who, "timeoff.own") ? [{ label: "Mis bloqueos", hint: "Días libres, vacaciones o compromisos", href: "/calendar/time-off" }, { label: "Ver mis citas en el teléfono", hint: "Enlace de calendario (iCal)", href: "/calendar/time-off" }] : [],
     },
     {
       id: "studio", title: "Estudio y marca", summary: tr("Contacto, colores y usuarios"),
@@ -87,7 +90,7 @@ export function settingsTopics(x: TopicInput): Topic[] {
           { label: "Datos del estudio", hint: "Nombre, razón social, WhatsApp, dirección y correos", value: s["studio.name"], href: rule("studio") },
           { label: "Marca de las páginas públicas", hint: "Colores y logo", swatches: [s["brand.primary_color"], s["brand.accent_color"], s["brand.background_color"]], href: rule("brand") },
         ] : []),
-        ...entity("staff_users", { hint: "Entran con un enlace al correo", value: tr("{n} activos", { n: x.staffActive }) }),
+        ...entity("staff_users", { label: "Usuarios y accesos", hint: "Quién entra al sistema y qué puede ver o hacer cada quien", value: tr("{n} activos", { n: x.staffActive }), href: "/settings/users" }),
       ],
     },
     {
@@ -95,8 +98,8 @@ export function settingsTopics(x: TopicInput): Topic[] {
       description: "Quién atiende y cuándo.",
       rows: [
         ...entity("artists", { hint: "Nivel, habilidades y color en el calendario", value: String(activeArtists.length) }),
-        ...(settingsOk ? activeArtists.map((a) => ({ label: a.name, hint: can(role, "payouts") ? "Horario semanal, ausencias y comisión" : "Horario semanal y ausencias", swatches: [a.color], href: `/settings/artists/${a.id}` })) : []),
-        ...(can(role, "payouts") ? [{ label: "Pagos a artistas", hint: "Lo que gana cada artista por semana; marcar como pagado", href: "/payouts" }] : []),
+        ...(settingsOk ? activeArtists.map((a) => ({ label: a.name, hint: can(who, "payouts") ? "Horario semanal, ausencias y comisión" : "Horario semanal y ausencias", swatches: [a.color], href: `/settings/artists/${a.id}` })) : []),
+        ...(can(who, "payouts") ? [{ label: "Pagos a artistas", hint: "Lo que gana cada artista por semana; marcar como pagado", href: "/payouts" }] : []),
         ...(settingsOk ? [{ label: "Calendario", hint: "Horas visibles y minutos por fila", value: `${hm(s["calendar.day_start"])}–${hm(s["calendar.day_end"])}`, href: rule("calendar") }] : []),
       ],
     },

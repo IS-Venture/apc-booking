@@ -9,7 +9,7 @@ async function confirm(fd: FormData) {
   "use server";
   const token = String(fd.get("token") ?? "");
   const staff = token ? await consumeLoginToken(token) : null;
-  redirect(staff ? homeFor(staff.role) : "/login?error=El%20enlace%20venci%C3%B3%20o%20ya%20se%20us%C3%B3.%20Pide%20uno%20nuevo.");
+  redirect(staff ? homeFor(staff) : "/login?error=El%20enlace%20venci%C3%B3%20o%20ya%20se%20us%C3%B3.%20Pide%20uno%20nuevo.");
 }
 
 // The link opens this page and the person presses a button, so email

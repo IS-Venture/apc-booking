@@ -10,5 +10,5 @@ export async function GET(req: Request) {
   const email = new URL(req.url).searchParams.get("email") ?? "";
   const staff = await loginByEmail(email);
   if (!staff) return new NextResponse("Unknown staff email", { status: 404 });
-  return NextResponse.redirect(new URL(homeFor(staff.role), req.url));
+  return NextResponse.redirect(new URL(homeFor(staff), req.url));
 }

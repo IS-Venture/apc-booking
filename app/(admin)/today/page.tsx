@@ -43,7 +43,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       .orderBy(asc(appointments.startsAt));
     const tBadges = await paymentBadges(tx, tomorrow.map(({ a }) => a));
     // services done in the last 60 days whose price was not fully collected
-    const done = can(staff.role, "payments.view") ? await tx.select({ a: appointments, c: clients.fullName, s: services.nameEs }).from(appointments)
+    const done = can(staff, "payments.view") ? await tx.select({ a: appointments, c: clients.fullName, s: services.nameEs }).from(appointments)
       .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId))
       .where(and(eq(appointments.status, "completed"), isNull(appointments.bridalBookingId), gt(appointments.priceCents, 0), gte(appointments.startsAt, dayBounds(addDays(today, -60)).start), lte(appointments.startsAt, end)))
       .orderBy(asc(appointments.startsAt)) : [];
@@ -51,16 +51,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     return {
       unpaidDone: done.filter(({ a }) => doneBadges[a.id] === "due"),
       noDeposit: tomorrow.filter(({ a }) => tBadges[a.id] === "unpaid"),
-      unmatched: can(staff.role, "payments.view") ? (await tx.select({ n: count() }).from(payments).where(isNull(payments.installmentId)))[0].n : 0,
-      draftQuotes: can(staff.role, "quotes") ? (await tx.select({ n: count() }).from(quotes).where(eq(quotes.status, "draft")))[0].n : 0,
+      unmatched: can(staff, "payments.view") ? (await tx.select({ n: count() }).from(payments).where(isNull(payments.installmentId)))[0].n : 0,
+      draftQuotes: can(staff, "quotes") ? (await tx.select({ n: count() }).from(quotes).where(eq(quotes.status, "draft")))[0].n : 0,
       s, todays,
       badges: await paymentBadges(tx, todays.map(({ a }) => a)),
-      inbox: can(staff.role, "inbox") ? await tx.select({ c: conversations, name: clients.fullName }).from(conversations).leftJoin(clients, eq(clients.id, conversations.clientId)).where(eq(conversations.status, "needs_reply")).orderBy(asc(conversations.lastInboundAt)).limit(8) : [],
+      inbox: can(staff, "inbox") ? await tx.select({ c: conversations, name: clients.fullName }).from(conversations).leftJoin(clients, eq(clients.id, conversations.clientId)).where(eq(conversations.status, "needs_reply")).orderBy(asc(conversations.lastInboundAt)).limit(8) : [],
       tasks: await tx.select().from(tasks).where(and(isNull(tasks.doneAt), lte(tasks.dueAt, end), or(isNull(tasks.assigneeId), eq(tasks.assigneeId, staff.id)))).orderBy(asc(tasks.dueAt)).limit(30),
-      brides: can(staff.role, "brides") ? await tx.select({ i: bridalInquiries, name: clients.fullName }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
+      brides: can(staff, "brides") ? await tx.select({ i: bridalInquiries, name: clients.fullName }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
         .where(or(eq(bridalInquiries.stage, "new_inquiry"), and(lte(bridalInquiries.nextActionAt, end), inArray(bridalInquiries.stage, ["quote_drafted", "quote_sent", "accepted", "deposit_paid", "balance_due", "date_taken"])))).orderBy(asc(bridalInquiries.nextActionAt)).limit(12) : [],
-      notices: can(staff.role, "inbox") ? await pendingNotices(tx) : [],
-      due: can(staff.role, "payments.view") ? await tx.select({ i: paymentInstallments, name: clients.fullName }).from(paymentInstallments).leftJoin(clients, eq(clients.id, paymentInstallments.clientId))
+      notices: can(staff, "inbox") ? await pendingNotices(tx) : [],
+      due: can(staff, "payments.view") ? await tx.select({ i: paymentInstallments, name: clients.fullName }).from(paymentInstallments).leftJoin(clients, eq(clients.id, paymentInstallments.clientId))
         .where(and(inArray(paymentInstallments.status, ["open", "partially_paid", "overdue"]), lte(paymentInstallments.dueDate, addDays(today, 7)), eq(paymentInstallments.ownerType, "bridal_booking"))).orderBy(asc(paymentInstallments.dueDate)).limit(10) : [],
     };
   });
@@ -72,8 +72,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <Flash sp={sp} />
       <div className="mb-4 grid grid-cols-2 gap-3 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-4">
         <Stat label="Citas hoy" value={d.todays.length} />
-        {can(staff.role, "inbox") && <Stat label="Por responder" value={d.inbox.length} hint={late ? tr("{n} atrasadas", { n: late }) : undefined} tone={late ? "bad" : undefined} />}
-        {can(staff.role, "brides") && <Stat label="Novias con acción" value={d.brides.length} />}
+        {can(staff, "inbox") && <Stat label="Por responder" value={d.inbox.length} hint={late ? tr("{n} atrasadas", { n: late }) : undefined} tone={late ? "bad" : undefined} />}
+        {can(staff, "brides") && <Stat label="Novias con acción" value={d.brides.length} />}
         <Stat label="Pendientes" value={d.tasks.length} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -95,7 +95,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </ul>
           ) : <Empty><T>Sin citas hoy.</T></Empty>}
         </Card>
-        {can(staff.role, "inbox") && (
+        {can(staff, "inbox") && (
           <Card title="Inbox: por responder" actions={<Link className="link text-xs" href="/inbox"><T>Abrir Inbox</T></Link>}>
             {d.inbox.length ? (
               <ul className="divide-y divide-line">{d.inbox.map(({ c, name }) => {
@@ -112,7 +112,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         {d.notices.length > 0 && (
           <Card title="Avisos por enviar" className="lg:col-span-2">
             <p className="mb-1 text-xs text-muted"><T>WhatsApp e Instagram no dejan enviar desde la app si la clienta no escribió en las últimas 24 horas. Ábrelos en el teléfono con el texto listo y márcalos como enviados.</T></p>
-            <NoticeList items={d.notices} canSend={can(staff.role, "inbox.reply")} ret="/today" fdt={(x) => fdt(x)} tr={tr} />
+            <NoticeList items={d.notices} canSend={can(staff, "inbox.reply")} ret="/today" fdt={(x) => fdt(x)} tr={tr} />
           </Card>
         )}
         <Card title="Pendientes">
@@ -125,7 +125,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             ))}</ul>
           ) : <Empty><T>Nada pendiente.</T></Empty>}
         </Card>
-        {can(staff.role, "brides") && (
+        {can(staff, "brides") && (
           <Card title="Novias" actions={<Link className="link text-xs" href="/brides"><T>Tablero</T></Link>}>
             {d.brides.length ? (
               <ul className="divide-y divide-line">{d.brides.map(({ i, name }) => (
@@ -151,7 +151,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </ul>
           </Card>
         )}
-        {can(staff.role, "payments.view") && d.due.length > 0 && (
+        {can(staff, "payments.view") && d.due.length > 0 && (
           <Card title="Saldos de novias (7 días)" actions={<Link className="link text-xs" href="/payments"><T>Pagos</T></Link>}>
             <ul className="divide-y divide-line">{d.due.map(({ i, name }) => (
               <li key={i.id} className="flex justify-between py-2 text-sm"><span>{name} · {installmentLabel(i, locale)}</span><span className={i.status === "overdue" ? "text-bad" : ""}>{money(i.amountCents - i.paidCents)} · {fd(i.dueDate)}</span></li>

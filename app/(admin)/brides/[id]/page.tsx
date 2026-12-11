@@ -52,7 +52,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
         .innerJoin(bridalInquiries, eq(bridalInquiries.id, bridalInquiryArtists.inquiryId)).where(and(eq(bridalInquiries.weddingDate, i.weddingDate), ne(bridalInquiries.id, id))),
       dests: await tx.select().from(destinations).orderBy(asc(destinations.sort)),
       staffList: await tx.select({ id: staffUsers.id, name: staffUsers.name }).from(staffUsers).where(and(eq(staffUsers.active, true), ne(staffUsers.role, "artist"))),
-      chats: can(staff.role, "inbox") ? (await chatsFor(tx, [i.clientId]))[i.clientId] : undefined,
+      chats: can(staff, "inbox") ? (await chatsFor(tx, [i.clientId]))[i.clientId] : undefined,
       tpl: (await tx.select().from(messageTemplates).where(eq(messageTemplates.key, "wa_date_taken")))[0],
       followTpl: (await tx.select().from(messageTemplates).where(eq(messageTemplates.key, "wa_quote_followup")))[0],
     };
@@ -109,7 +109,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
   return (
     <>
       <PageHeader title={client?.fullName ?? tr("Novia")} subtitle={<span className="flex flex-wrap items-center gap-2">{fd(i.weddingDate, "EEEE d 'de' MMMM yyyy")} · {lead?.name ?? tr("Cualquier artista (por asignar)")} <Badge tone="accent">{te("stage", i.stage)}</Badge>{lang === "en" && <Badge><T>Inglés</T></Badge>}</span>}
-        actions={<><ChatLinks phone={client?.phoneE164} instagram={client?.instagramHandle} chats={d.chats} inbox={can(staff.role, "inbox")} /><Link href="/brides" className="btn"><T>← Novias</T></Link></>} />
+        actions={<><ChatLinks phone={client?.phoneE164} instagram={client?.instagramHandle} chats={d.chats} inbox={can(staff, "inbox")} /><Link href="/brides" className="btn"><T>← Novias</T></Link></>} />
       <Flash sp={sp} />
       <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
         <div className="space-y-4">
@@ -168,7 +168,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
             </form>
             {issues.length > 0 && <ul className="mt-3 list-inside list-disc text-sm text-bad">{issues.map((x) => <li key={x}>{x}</li>)}</ul>}
           </Card>
-          <Card title="Cotizaciones" actions={can(staff.role, "quotes") && <form action={createQuote}><input type="hidden" name="id" value={i.id} /><SubmitButton className="btn-sm btn-primary" pendingText="Calculando…" disabled={issues.length > 0}>{d.qs.length ? <T>Recalcular nueva versión</T> : <T>Generar cotización</T>}</SubmitButton></form>}>
+          <Card title="Cotizaciones" actions={can(staff, "quotes") && <form action={createQuote}><input type="hidden" name="id" value={i.id} /><SubmitButton className="btn-sm btn-primary" pendingText="Calculando…" disabled={issues.length > 0}>{d.qs.length ? <T>Recalcular nueva versión</T> : <T>Generar cotización</T>}</SubmitButton></form>}>
             {d.qs.length ? (
               <div className="table-wrap"><table className="table"><thead><tr><th><T>Versión</T></th><th><T>Estado</T></th><th><T>Total</T></th><th><T>Vigencia</T></th><th></th></tr></thead><tbody>
                 {d.qs.map((q) => (
@@ -178,14 +178,14 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
                     <td>{money(q.totalCents, q.currency)}</td><td>{q.validUntil ? fd(q.validUntil) : "—"}</td>
                     <td className="space-x-2 text-right">
                       {["sent", "accepted"].includes(q.status) && <CopyButton text={quoteUrl(q.publicToken)} label="Copiar enlace" className="btn-sm" />}
-                      {can(staff.role, "quotes") && <form action={newVersion} className="inline"><input type="hidden" name="inquiryId" value={i.id} /><input type="hidden" name="quoteId" value={q.id} /><SubmitButton className="btn-sm btn-ghost"><T>Copiar como nueva versión</T></SubmitButton></form>}
+                      {can(staff, "quotes") && <form action={newVersion} className="inline"><input type="hidden" name="inquiryId" value={i.id} /><input type="hidden" name="quoteId" value={q.id} /><SubmitButton className="btn-sm btn-ghost"><T>Copiar como nueva versión</T></SubmitButton></form>}
                     </td>
                   </tr>
                 ))}
               </tbody></table></div>
             ) : <p className="text-sm text-muted">{issues.length ? <T>Asigna primero las artistas (arriba); luego “Generar” calcula la cotización.</T> : <T>Aún no hay cotización. “Generar” calcula todo con las reglas de precios (paquete, socials, peinado, traslado, hospedaje, extras).</T>}</p>}
           </Card>
-          {(d.booking || d.inst.length > 0) && can(staff.role, "payments.view") && (
+          {(d.booking || d.inst.length > 0) && can(staff, "payments.view") && (
             <Card title={d.booking ? "Boda confirmada: pagos" : "Plan de pagos (aún sin anticipo)"}>
               <div className="table-wrap"><table className="table"><tbody>
                 {d.inst.map((x) => (
@@ -194,7 +194,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
                     <td>{x.status !== "paid" && x.status !== "void" && <CopyButton text={payUrl(x.publicToken)} label="Enlace de pago" className="btn-sm" />}</td></tr>
                 ))}
               </tbody></table></div>
-              {can(staff.role, "payments.record") && <div className="mt-3"><RecordPaymentForm installments={d.inst.filter((x) => x.status !== "paid" && x.status !== "void").map((x) => ({ id: x.id, label: `${installmentLabel(x, locale)} (${money(x.amountCents - x.paidCents)})` }))} ret={`/brides/${i.id}`} /></div>}
+              {can(staff, "payments.record") && <div className="mt-3"><RecordPaymentForm installments={d.inst.filter((x) => x.status !== "paid" && x.status !== "void").map((x) => ({ id: x.id, label: `${installmentLabel(x, locale)} (${money(x.amountCents - x.paidCents)})` }))} ret={`/brides/${i.id}`} /></div>}
             </Card>
           )}
           {d.booking && (
@@ -241,7 +241,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
           <Card title="Contacto">
             <Dl items={[["Nombre", client?.fullName], ["WhatsApp", client?.phoneE164], ["Instagram", client?.instagramHandle && `@${client.instagramHandle}`], ["Correo", client?.email], ["Cómo nos conoció", i.howFound && howFoundLabel(d.settings, i.howFound, locale)], ["Destino", dest?.name ?? i.destinationOther]]} />
             <div className="mt-3 flex flex-wrap gap-2">
-              <ChatLinks phone={client?.phoneE164} instagram={client?.instagramHandle} chats={d.chats} inbox={can(staff.role, "inbox")} />
+              <ChatLinks phone={client?.phoneE164} instagram={client?.instagramHandle} chats={d.chats} inbox={can(staff, "inbox")} />
               {client?.phoneE164 && waText && <a className="btn btn-sm" href={waLink(client.phoneE164, waText)} target="_blank"><T>WhatsApp con mensaje</T></a>}
               {client && <Link className="btn btn-sm" href={`/clients/${client.id}`}><T>Ficha</T></Link>}
             </div>

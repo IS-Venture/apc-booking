@@ -78,7 +78,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           })}
         </ul>
       ) : <Empty>{status === "needs_reply" ? <T>¡Todo respondido! 🎉</T> : <T>Sin conversaciones.</T>}</Empty>}
-      {can(staff.role, "inbox.reply") && (!zernioConfigured() || process.env.NODE_ENV !== "production") && (
+      {can(staff, "inbox.reply") && (!zernioConfigured() || process.env.NODE_ENV !== "production") && (
         <details className="card mt-6 p-4">
           <summary className="cursor-pointer text-sm font-medium"><T>Simular un mensaje entrante (pruebas)</T></summary>
           <form action={simulateInbound} className="mt-3 grid gap-2 sm:grid-cols-4">
