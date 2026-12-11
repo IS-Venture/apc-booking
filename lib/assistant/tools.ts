@@ -7,7 +7,13 @@ import "server-only";
 import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import * as schema from "@/db/schema";
 import { appointments, artists, clients, services, workingHours } from "@/db/schema";
+import { getTableColumns, getTableName, is, isNull, lte } from "drizzle-orm";
+import { PgTable } from "drizzle-orm/pg-core";
+import { WEBSITE_ACTIONS } from "./website-actions";
+import { loadPayoutWeeks } from "../payouts/service";
+import { mondayOf } from "../payouts";
 import { asStaff, isRlsViolation, type Tx } from "../db";
 import { can, type HasPermissions, type Permission } from "../auth/permissions";
 import { appointmentHistory, busyByArtist, clientMatches, loadCalendar, QUICK_STATUSES } from "../calendar";
@@ -16,7 +22,7 @@ import { ENTITIES, type EntityKey } from "../admin/entities";
 import { freeSlots } from "../availability/slots";
 import { addDays, dayBounds, localDate, localTime, zonedDateTime } from "../time";
 import { loadReport } from "../reports";
-import { ASSISTANT_TABLES, proposeAppointmentChange, proposeAppointmentStatus, proposeRecord, proposeSetting, refLabels } from "./proposals";
+import { ASSISTANT_TABLES, proposeAppointmentChange, proposeAppointmentStatus, proposeRecord, proposeSetting, proposeWebsiteAction, refLabels } from "./proposals";
 import type { AssistantMode, ProposalCard } from "./types";
 
 export type ToolWho = HasPermissions & { id: string; language: "es" | "en"; role: string };
@@ -38,6 +44,15 @@ const pesos = (cents: number | null | undefined) => (cents === null || cents ===
 const days = (a: string, b: string) => Math.round((+new Date(`${b}T00:00:00Z`) - +new Date(`${a}T00:00:00Z`)) / 86_400_000);
 
 const CAL: Permission[] = ["calendar.view", "calendar.own"];
+
+/** Tables query_data reads (never login tokens, webhooks, settings or the assistant's own records). */
+const QUERY_TABLES: Record<string, PgTable> = Object.fromEntries(
+  (Object.values(schema) as unknown[]).filter((v): v is PgTable => is(v, PgTable))
+    .map((t) => [getTableName(t), t] as const)
+    .filter(([name]) => !["auth_tokens", "webhook_events", "assistant_proposals", "settings"].includes(name)),
+);
+const HIDDEN = /token|hash|secret|stripe|bsuid|handoff|zernio|password|^photoFile$|^receiptFile$/i;
+type AnyColumn = Parameters<typeof eq>[0] & { columnType: string };
 
 const TOOLS = [
   tool({
@@ -166,6 +181,39 @@ const TOOLS = [
     },
   }),
 
+  tool({
+    name: "query_data", perms: [],
+    description: `Read rows of any studio table, as the signed-in user may see them (row-level security applies, so a table the user has no access to returns nothing). Tables: ${Object.keys(QUERY_TABLES).join(", ")}. filters: {column: value} equality on camelCase columns (null = empty). Optional date range on date_column (a timestamp or date column) with local dates from/to (both included). Money columns ending in Cents are integer cents. Returns at most 100 rows; tokens and payment-provider ids are left out.`,
+    schema: z.object({ table: z.string(), filters: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(), date_column: z.string().optional(), from: DATE.optional(), to: DATE.optional(), order_by: z.string().optional(), descending: z.boolean().optional(), limit: z.number().int().min(1).max(100).optional() }),
+    run: async ({ tx }, i) => {
+      const t = QUERY_TABLES[i.table];
+      if (!t) throw new Error("Tabla desconocida");
+      const cols = getTableColumns(t) as Record<string, AnyColumn>;
+      const col = (k: string) => { const c = cols[k]; if (!c || HIDDEN.test(k)) throw new Error(`Columna desconocida: ${k}`); return c; };
+      const conds = Object.entries(i.filters ?? {}).map(([k, v]) => (v === null ? isNull(col(k)) : eq(col(k), v as never)));
+      if (i.date_column && (i.from || i.to)) {
+        const c = col(i.date_column);
+        const isDate = c.columnType === "PgDateString" || c.columnType === "PgDate";
+        if (i.from) conds.push(gte(c, (isDate ? i.from : zonedDateTime(i.from, "00:00")) as never));
+        if (i.to) conds.push(isDate ? lte(c, i.to as never) : lt(c, zonedDateTime(addDays(i.to, 1), "00:00") as never));
+      }
+      const order = i.order_by ? (i.descending ? desc(col(i.order_by)) : asc(col(i.order_by))) : undefined;
+      const q = tx.select().from(t).where(conds.length ? and(...conds) : undefined).limit(i.limit ?? 50);
+      const rows = (await (order ? q.orderBy(order) : q)) as Record<string, unknown>[];
+      return { data: { table: i.table, count: rows.length, rows: rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !HIDDEN.test(k)).map(([k, v]) => [k, v instanceof Date ? `${localDate(v)} ${localTime(v)}` : v]))) } };
+    },
+  }),
+  tool({
+    name: "get_payouts", perms: ["payouts"],
+    description: "What each artist earned per week (Monday to Sunday) between two dates: appointments, weddings, sales and commission in cents, her commission percent (percentBp, 4000 = 40%) and whether the week was paid.",
+    schema: z.object({ from: DATE, to: DATE, artist_id: ID.optional() }),
+    run: async ({ tx }, i) => {
+      if (days(i.from, i.to) < 0 || days(i.from, i.to) > 120) throw new Error("Rango inválido");
+      const weeks = await loadPayoutWeeks(tx, mondayOf(i.from), mondayOf(i.to), i.artist_id);
+      return { data: weeks.map((w) => ({ artist: w.artist.name, artist_id: w.artist.id, week: w.weekStart, state: w.state, percentBp: w.rate.percentBp, totals: w.totals })) };
+    },
+  }),
+
   // ── proposals: nothing is saved until the staff member presses Aceptar ──
   tool({
     name: "propose_appointment_change", perms: ["calendar.edit"], write: true,
@@ -192,6 +240,12 @@ const TOOLS = [
     description: "Propose changing one row of an Ajustes table (list_records shows tables, fields and ids), or adding a row when id is omitted. values holds only the fields to change, keyed by field key; money in pesos, booleans true/false, multiselect as arrays, refs as ids. Use it for service prices, prices per artist or level, bridal packages, destinations, seasons, travel rates, hotel rules and quote extras (fees).",
     schema: z.object({ table: z.string(), id: ID.optional(), values: z.record(z.string(), z.unknown()) }),
     run: async ({ tx, who }, i) => ({ proposal: await proposeRecord(tx, who, i as { table: string; id?: string; values: Record<string, unknown> }) }),
+  }),
+  tool({
+    name: "propose_website_action", perms: [], write: true,
+    description: `Propose doing anything the website's forms do, as the signed-in user, with the same checks. The person sees the fields and accepts or rejects; nothing happens before that. Forms that save a whole record are pre-filled, so send only what changes. fields are form values (true/false for checkboxes, lists as arrays, money in pesos). Actions:\n${Object.entries(WEBSITE_ACTIONS).map(([k, a]) => `- ${k}: ${a.description}${a.sendsToClient ? " SENDS TO THE CLIENT." : ""} Fields: ${Object.entries(a.fields).map(([f, d]) => `${f}${d.desc ? ` (${d.desc})` : ""}`).join(", ")}`).join("\n")}`,
+    schema: z.object({ action: z.enum(Object.keys(WEBSITE_ACTIONS) as [string, ...string[]]), fields: z.record(z.string(), z.unknown()) }),
+    run: async ({ tx, who }, i) => ({ proposal: await proposeWebsiteAction(tx, who, i as { action: string; fields: Record<string, unknown> }) }),
   }),
 ];
 

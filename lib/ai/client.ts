@@ -5,7 +5,7 @@ let client: Anthropic | null | undefined;
 
 /** Returns null when no API key is set: every AI feature then falls back to rules/templates. */
 export function anthropic(): Anthropic | null {
-  if (client === undefined) client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
+  if (client === undefined) client = process.env.ANTHROPIC_API_KEY ? new Anthropic({ maxRetries: 3 }) : null;
   return client;
 }
 

@@ -600,3 +600,11 @@ export const artistPayouts = pgTable("artist_payouts", {
   note: text("note"),
   ...stamps,
 });
+
+/** Accepted assistant proposals (0017_assistant_proposals.sql): one row per proposal so it is applied once. */
+export const assistantProposals = pgTable("assistant_proposals", {
+  id: uuid("id").primaryKey(),
+  staffUserId: uuid("staff_user_id").notNull(),
+  action: text("action").notNull(),
+  ...stamps,
+});
