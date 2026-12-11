@@ -3,8 +3,10 @@
  * setting with a default. Owners (and quoters for bridal/quote settings)
  * change them in Ajustes → Reglas; nothing below needs a code change.
  */
+import { sql } from "drizzle-orm";
 import { settings as settingsTable } from "@/db/schema";
 import type { Executor } from "./db";
+import { can, type HasPermissions } from "./auth/permissions";
 
 export type SettingType = "string" | "text" | "number" | "boolean" | "time" | "list" | "number_list" | "deposit" | "select" | "money";
 export type DepositSetting = { type: "fixed" | "percent"; value: number };
@@ -92,6 +94,9 @@ export const SETTING_DEFS = {
   "ai.enabled": { label: "Borradores con IA activos", type: "boolean", default: true },
   "ai.triage_model": { label: "Modelo para clasificar mensajes", type: "string", default: "claude-haiku-5-5" },
   "ai.draft_model": { label: "Modelo para redactar respuestas", type: "string", default: "claude-sonnet-5-5" },
+  "ai.assistant_mode": { label: "Asistente (chat del equipo)", help: "Un chat con Claude para preguntar por citas, clientas y números. \"Puede proponer cambios\": también propone mover o cambiar citas y cambiar precios o reglas; nada se guarda hasta que la persona lo acepta. Cada quien solo ve y propone lo que su acceso permite.", type: "select", default: "off",
+    options: [{ value: "off", label: "Apagado" }, { value: "read_only", label: "Solo consultas" }, { value: "on", label: "Puede proponer cambios" }] },
+  "ai.assistant_model": { label: "Modelo del asistente", type: "string", default: "claude-opus-5-5" },
   "ai.tone_es": { label: "Tono del estudio (instrucciones para la IA)", type: "text", default: "Cálido, cercano y profesional. Tutea a la clienta, usa frases cortas y como máximo un emoji. Firma como \"Equipo APC\"." },
 } satisfies Record<string, Def>;
 
@@ -165,6 +170,22 @@ export function coerceSetting(key: SettingKey, raw: unknown): unknown {
       if (!Number.isFinite(n) || n < 0) throw new Error(`${def.label}: valor inválido`);
       return { type, value: type === "fixed" ? Math.round(n * 100) : Math.min(100, n) };
     }
+    case "select": {
+      const v = String(str ?? "");
+      if (!def.options?.some((o) => o.value === v)) throw new Error(`${def.label}: opción no válida`);
+      return v;
+    }
     default: return String(str ?? "");
   }
+}
+
+/** Groups of Ajustes → Reglas a staff member may change: all with "settings", bridal and quotes with "pricing". */
+export function canEditSettingGroup(who: HasPermissions | null | undefined, group: string): boolean {
+  return can(who, "settings") || (can(who, "pricing") && ["bridal", "quotes"].includes(group));
+}
+
+/** Saves one already coerced value (coerceSetting). The caller writes the audit row. */
+export async function writeSetting(ex: Executor, key: SettingKey, value: unknown) {
+  await ex.execute(sql`insert into settings (key, value, category) values (${key}, ${JSON.stringify(value)}::jsonb, ${settingCategory(key)})
+    on conflict (key) do update set value = excluded.value`);
 }

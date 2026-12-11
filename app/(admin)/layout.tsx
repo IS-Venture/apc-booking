@@ -9,6 +9,9 @@ import { MobileNav } from "./mobile-nav";
 import { redirect } from "next/navigation";
 import { T, StaffLangProvider, StaffLangSwitch } from "@/components/staff-lang";
 import { trStaff } from "@/lib/staff-i18n";
+import { getSettings } from "@/lib/settings";
+import { aiConfigured } from "@/lib/ai/client";
+import { AssistantPanel } from "./assistant/panel";
 
 const NAV: { href: string; label: string; perm: Permission | Permission[] }[] = [
   { href: "/today", label: "Hoy", perm: "today" },
@@ -42,6 +45,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       return { "/inbox": inbox.n, "/brides": brides.n };
     });
   }
+  // the assistant (Ajustes → Reglas → Asistente de IA) needs ANTHROPIC_API_KEY
+  const assistant = aiConfigured() ? (await asStaff(staff.id, (tx) => getSettings(tx)))["ai.assistant_mode"] : "off";
   return (
     <StaffLangProvider locale={L}>
     <div lang={L} className="flex min-h-screen">
@@ -63,6 +68,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <MobileNav items={items.map((i) => ({ href: i.href, label: i.label, count: badges[i.href] }))} name={staff.name} role={ROLE_LABELS[staff.role]} signOut={signOut} />
         <main className="mx-auto max-w-[1400px] px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-6">{children}</main>
       </div>
+      {(assistant === "on" || assistant === "read_only") && <AssistantPanel staffId={staff.id} mode={assistant} />}
     </div>
     </StaffLangProvider>
   );

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
 import { appointments } from "@/db/schema";
-import { calendarVersion, createAppointment, moveAppointment, recordAppointmentChange } from "@/lib/calendar";
+import { calendarVersion, createAppointment, editAppointment, moveAppointment, setAppointmentStatus } from "@/lib/calendar";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
@@ -92,20 +92,14 @@ export async function updateAppt(fd: FormData) {
     await asStaff(staff.id, async (tx) => {
       const [a] = await tx.select().from(appointments).where(eq(appointments.id, id));
       if (!a) throw new Error("Cita no encontrada");
-      const startsAt = zonedDateTime(str(fd, "date"), str(fd, "time"));
-      const duration = int(fd, "durationMin", Math.round((+a.endsAt - +a.startsAt) / 60_000));
-      const buffer = +a.blockedUntil - +a.endsAt;
-      const endsAt = new Date(+startsAt + duration * 60_000);
-      const clientId = (await clientFromForm(tx, fd)) ?? a.clientId;
-      const artistId = str(fd, "artistId");
-      const change = await recordAppointmentChange(tx, id, a, { startsAt, endsAt, artistId }, { staffId: staff.id, source: "edit", reason: strOrNull(fd, "changeReason") });
-      notify = !!change && bool(fd, "notifyClient");
-      await tx.update(appointments).set({
-        artistId, serviceId: strOrNull(fd, "serviceId"), clientId, startsAt, endsAt,
-        blockedUntil: new Date(+endsAt + buffer), reminderSentAt: +startsAt === +a.startsAt ? a.reminderSentAt : null, location: (str(fd, "location") || "studio") as "studio" | "on_site",
-        address: strOrNull(fd, "address"), notes: strOrNull(fd, "notes"),
+      const { change } = await editAppointment(tx, id, {
+        artistId: str(fd, "artistId"), startsAt: zonedDateTime(str(fd, "date"), str(fd, "time")),
+        durationMin: int(fd, "durationMin", Math.round((+a.endsAt - +a.startsAt) / 60_000)),
+        serviceId: strOrNull(fd, "serviceId"), clientId: (await clientFromForm(tx, fd)) ?? a.clientId,
+        location: (str(fd, "location") || "studio") as "studio" | "on_site", address: strOrNull(fd, "address"), notes: strOrNull(fd, "notes"),
         priceCents: str(fd, "price") ? Math.round(Number(str(fd, "price")) * 100) : a.priceCents,
-      }).where(eq(appointments.id, id));
+      }, { staffId: staff.id, reason: strOrNull(fd, "changeReason") });
+      notify = !!change && bool(fd, "notifyClient");
       if (notify) notice = noticeMessage(await sendRescheduleNotice(tx, id, a.startsAt));
     });
   } catch (e) {
@@ -122,13 +116,7 @@ const STATUSES = ["confirmed", "completed", "no_show", "cancelled"] as const;
 export async function quickApptStatus(id: string, status: "confirmed" | "no_show" | "cancelled"): Promise<{ ok: boolean; error?: string }> {
   const staff = await requireStaff("calendar.edit");
   try {
-    if (!["confirmed", "no_show", "cancelled"].includes(status)) throw new Error("Estado no válido");
-    await asStaff(staff.id, async (tx) => {
-      const [u] = await tx.update(appointments).set({ status, holdExpiresAt: null, cancelledReason: status === "cancelled" ? "staff" : null })
-        .where(eq(appointments.id, id)).returning({ id: appointments.id });
-      if (!u) throw new Error("Cita no encontrada");
-      await audit(tx, staff.id, "appointment.status", "appointments", id, null, { status, from: "calendar" });
-    });
+    await asStaff(staff.id, (tx) => setAppointmentStatus(tx, id, status, { staffId: staff.id, from: "calendar" }));
     revalidatePath(`/calendar/${id}`);
     revalidatePath("/calendar");
     return { ok: true };
