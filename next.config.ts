@@ -4,6 +4,9 @@ import type { NextConfig } from "next";
 // (bookings, chats, payments) per request, so classic dynamic rendering fits.
 const nextConfig: NextConfig = {
   cacheComponents: false,
+  // Let an ngrok tunnel load the dev server's scripts; without this the page renders but never
+  // hydrates, so nothing is clickable. Only affects `next dev`.
+  allowedDevOrigins: ["*.ngrok-free.dev", "*.ngrok-free.app", "*.ngrok.app"],
   // English-friendly addresses for the public pages: /bridal and /book open them in English.
   async redirects() {
     return [

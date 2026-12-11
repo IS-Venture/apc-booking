@@ -2,32 +2,38 @@
  * Artist payouts: what each artist earns in a week. Pure functions; the page loads the
  * appointments and the rates (lib/payouts/service.ts) and the owner marks weeks paid.
  *
- * Rule: an appointment with a price earns the artist's commission percent of that price;
- * a wedding appointment (no price, the wedding is billed as a whole) earns her fixed wedding fee.
+ * Rule: an appointment with a price earns the artist's commission percent of that price. A wedding
+ * earns the same percent of her own lines on the accepted quote (her package, her additional socials,
+ * her hair), at the price the bride pays; travel, hotel and extras earn nothing.
  * Weeks run Monday to Sunday in studio time.
  */
 import { addDays, weekdayOf, zonedDateTime } from "../time";
 
-export type CommissionRate = { percentBp: number; weddingFeeCents: number; currency: string };
+export type CommissionRate = { percentBp: number; currency: string };
 
+/** priceCents: the appointment's price, or for a wedding the sum of her lines on the accepted quote */
 export type PayoutItem = { priceCents: number | null; currency: string; wedding: boolean };
 
 export type PayoutTotals = {
   appointments: number;
   weddings: number;
-  /** sum of the prices the percent applies to */
+  /** sum of the prices the percent applies to (appointments and weddings) */
   salesCents: number;
+  /** the part of salesCents from weddings */
+  weddingSalesCents: number;
+  /** commission on appointments */
   commissionCents: number;
+  /** commission on weddings */
   weddingCents: number;
   totalCents: number;
   currency: string;
   /** appointments in another currency, left out of the total */
   skipped: number;
-  /** appointments with no price (earn nothing) */
+  /** appointments with no price, and weddings with none of her lines (earn nothing) */
   unpriced: number;
 };
 
-export const NO_RATE: CommissionRate = { percentBp: 0, weddingFeeCents: 0, currency: "MXN" };
+export const NO_RATE: CommissionRate = { percentBp: 0, currency: "MXN" };
 
 /** Commission on one price, rounded to the cent. */
 export function commissionOn(priceCents: number, percentBp: number): number {
@@ -35,20 +41,18 @@ export function commissionOn(priceCents: number, percentBp: number): number {
 }
 
 export function computePayout(rate: CommissionRate, items: PayoutItem[]): PayoutTotals {
-  const t: PayoutTotals = { appointments: 0, weddings: 0, salesCents: 0, commissionCents: 0, weddingCents: 0, totalCents: 0, currency: rate.currency, skipped: 0, unpriced: 0 };
+  const t: PayoutTotals = { appointments: 0, weddings: 0, salesCents: 0, weddingSalesCents: 0, commissionCents: 0, weddingCents: 0, totalCents: 0, currency: rate.currency, skipped: 0, unpriced: 0 };
   for (const i of items) {
-    if (i.wedding) {
-      t.weddings++;
-      t.weddingCents += rate.weddingFeeCents;
-      continue;
-    }
     if (i.currency !== rate.currency) { t.skipped++; continue; }
-    t.appointments++;
+    if (i.wedding) t.weddings++;
+    else t.appointments++;
     if (!i.priceCents) { t.unpriced++; continue; }
     t.salesCents += i.priceCents;
+    if (i.wedding) t.weddingSalesCents += i.priceCents;
   }
-  // percent of the week's sales (one rounding, not one per appointment)
-  t.commissionCents = commissionOn(t.salesCents, rate.percentBp);
+  // percent of the week's sales (one rounding for appointments, one for weddings)
+  t.commissionCents = commissionOn(t.salesCents - t.weddingSalesCents, rate.percentBp);
+  t.weddingCents = commissionOn(t.weddingSalesCents, rate.percentBp);
   t.totalCents = t.commissionCents + t.weddingCents;
   return t;
 }

@@ -31,15 +31,16 @@ export async function updateInquiry(fd: FormData) {
         destinationOther: str(fd, "destinationOther") || null,
         venue: str(fd, "venue") || null,
         readyByTime: str(fd, "readyByTime") || null,
-        extraSocials: int(fd, "extraSocials", 0),
+        extraSocials: Math.max(0, int(fd, "extraSocials", 0)),
         hairInterest: (str(fd, "hairInterest") || "no") as "yes" | "unsure" | "no",
+        hairSocials: str(fd, "hairInterest") === "no" ? 0 : Math.max(0, int(fd, "hairSocials", 0)),
         notes: str(fd, "notes") || null,
         nextAction: str(fd, "nextAction") || null,
         nextActionAt: str(fd, "nextActionAt") ? new Date(`${str(fd, "nextActionAt")}T15:00:00Z`) : null,
         assignedTo: str(fd, "assignedTo") || null,
       };
       const [after] = await tx.update(bridalInquiries).set(patch).where(eq(bridalInquiries.id, id)).returning();
-      // fewer socials → fewer additional artists; no hair → no hair artist; hair wanted → a free one is picked
+      // other socials → the additional artists share them again; no hair → no hairstylists; hair wanted → free ones are picked
       await fitAssignment(tx, after, await getSettings(tx));
       await audit(tx, staff.id, "inquiry.update", "bridal_inquiries", id, before, patch);
     });
@@ -58,7 +59,14 @@ export async function assignArtists(fd: FormData) {
   try {
     clashes = await asStaff(staff.id, async (tx) => {
       const before = await tx.select().from(bridalInquiries).where(eq(bridalInquiries.id, id));
-      const a = { leadId: str(fd, "leadId") || null, socialIds: fd.getAll("socialId").map(String).filter(Boolean), hairId: str(fd, "hairId") || null };
+      // each picker sends an artist and how many socials she does (same order); empty pickers are left out
+      const ids = fd.getAll("socialId").map(String);
+      const counts = fd.getAll("socialCount").map((x) => Math.max(0, Math.floor(Number(x) || 0)));
+      const keep = ids.map((id, n) => ({ id, n: counts[n] ?? 0 })).filter((x) => x.id);
+      const a = {
+        leadId: str(fd, "leadId") || null, socialIds: keep.map((x) => x.id), socialCounts: counts.length === ids.length ? keep.map((x) => x.n) : undefined,
+        hairId: str(fd, "hairId") || null, hairHelperIds: fd.getAll("hairHelperId").map(String).filter(Boolean),
+      };
       const r = await setAssignment(tx, id, a);
       await audit(tx, staff.id, "inquiry.artists", "bridal_inquiries", id, { artistId: before[0]?.artistId ?? null }, a);
       return r.clashes;

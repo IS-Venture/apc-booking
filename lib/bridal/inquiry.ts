@@ -1,9 +1,10 @@
 /** Public bridal form → client + inquiry + draft quote + notifications. Service connection. */
 import { and, eq, inArray } from "drizzle-orm";
 import type { Executor } from "../db";
-import { bridalInquiries } from "@/db/schema";
+import { bridalInquiries, bridalInquiryArtists } from "@/db/schema";
 import { findOrCreateClient } from "../clients/match";
 import { generateQuote, inquiryDay, loadBridalArtists, OPEN_STAGES, fitAssignment } from "./service";
+import { isAnaPaula } from "../availability/bridal";
 import { tierFor } from "../pricing/quote";
 import { getSettings } from "../settings";
 import { alertStaff } from "../notifications/email";
@@ -17,29 +18,48 @@ export type InquiryForm = {
   /** the artist she chose; null = "any artist of the team" (staff assign one) */
   artistId: string | null;
   destinationId?: string | null; destinationOther?: string | null; venue?: string | null; readyByTime?: string | null;
-  extraSocials: number; hairInterest: "yes" | "unsure" | "no"; howFound?: string | null; notes?: string | null; answers?: Record<string, unknown>;
+  extraSocials: number;
+  /** the artists she chose for the additional socials and how many each does (they add up to extraSocials) */
+  socials?: { artistId: string; n: number }[];
+  hairInterest: "yes" | "unsure" | "no";
+  /** guests who want hair besides her */
+  hairSocials?: number;
+  howFound?: string | null; notes?: string | null; answers?: Record<string, unknown>;
   language?: Locale;
 };
 
 export class InquiryArtistError extends Error {}
 
 export async function submitInquiry(ex: Executor, f: InquiryForm) {
-  const artist = f.artistId ? (await loadBridalArtists(ex)).find((a) => a.id === f.artistId && a.active && a.bridal?.offered && a.skills.includes("makeup")) : null;
+  const all = await loadBridalArtists(ex);
+  const artist = f.artistId ? all.find((a) => a.id === f.artistId && a.active && a.bridal?.offered && a.skills.includes("makeup")) : null;
   if (f.artistId && !artist) throw new InquiryArtistError("artist not offered");
+  // additional socials only by active makeup artists other than Ana Paula and her own artist
+  const picks = (f.socials ?? []).filter((x) => x.n > 0);
+  for (const x of picks) {
+    const a = all.find((y) => y.id === x.artistId);
+    if (!a || !a.active || !a.skills.includes("makeup") || isAnaPaula(a) || a.id === artist?.id) throw new InquiryArtistError("social artist not offered");
+  }
+  const extraSocials = f.socials ? picks.reduce((x, y) => x + y.n, 0) : f.extraSocials;
   const client = await findOrCreateClient(ex, { fullName: f.fullName, phone: f.phone, instagram: f.instagram, email: f.email, source: "bridal_form", language: f.language });
   // same bride, same date, still open → update instead of duplicating
   const [existing] = await ex.select().from(bridalInquiries).where(and(eq(bridalInquiries.clientId, client.id), eq(bridalInquiries.weddingDate, f.weddingDate), inArray(bridalInquiries.stage, [...OPEN_STAGES])));
   const values = {
     clientId: client.id, weddingDate: f.weddingDate, option: tierFor(artist?.level), artistId: artist?.id ?? null, requestedArtistId: artist?.id ?? null,
     destinationId: f.destinationId || null, destinationOther: f.destinationOther || null,
-    venue: f.venue || null, readyByTime: f.readyByTime || null, extraSocials: f.extraSocials, hairInterest: f.hairInterest, howFound: f.howFound || null,
+    venue: f.venue || null, readyByTime: f.readyByTime || null, extraSocials, hairInterest: f.hairInterest, hairSocials: f.hairInterest === "no" ? 0 : f.hairSocials ?? 0, howFound: f.howFound || null,
     travelNotes: f.notes || null, answers: f.answers ?? {},
   };
   const [inq] = existing
     ? await ex.update(bridalInquiries).set(values).where(eq(bridalInquiries.id, existing.id)).returning()
     : await ex.insert(bridalInquiries).values(values).returning();
   const s = await getSettings(ex);
-  // an updated inquiry may need fewer artists; hair wanted → the first free hair artist, so the quote can name her
+  if (f.socials) {
+    // the artists she chose for the additional socials (an updated inquiry replaces her earlier choice)
+    await ex.delete(bridalInquiryArtists).where(and(eq(bridalInquiryArtists.inquiryId, inq.id), eq(bridalInquiryArtists.role, "makeup")));
+    if (picks.length) await ex.insert(bridalInquiryArtists).values(picks.map((x, sort) => ({ inquiryId: inq.id, artistId: x.artistId, role: "makeup" as const, sort, socials: x.n })));
+  }
+  // hair wanted → the first free hairstylists, so the quote can name them
   await fitAssignment(ex, inq, s);
   // the quote is drafted at once when her artist is chosen and free and nobody else needs picking;
   // otherwise staff assign the artists first (an "any artist" bride, additional socials)
@@ -52,6 +72,6 @@ export async function submitInquiry(ex: Executor, f: InquiryForm) {
     link: `/brides/${inq.id}`, ownerType: "inquiry", ownerId: inq.id, dedupeKey: `new_inquiry:${inq.id}:${inq.updatedAt.getTime()}`,
   });
   await notifyClient(ex, "inquiry_received", client, { name: client.fullName.split(" ")[0], wedding_date: fmtFor(f.weddingDate, "short", lang) }, lang);
-  await alertStaff("Nueva solicitud de novia", `${client.fullName} · ${date} · ${artist?.name ?? "Cualquier artista"} · ${f.extraSocials} socials adicionales.`);
+  await alertStaff("Nueva solicitud de novia", `${client.fullName} · ${date} · ${artist?.name ?? "Cualquier artista"} · ${extraSocials} socials adicionales.`);
   return { inquiry: inq, client, updated: !!existing };
 }

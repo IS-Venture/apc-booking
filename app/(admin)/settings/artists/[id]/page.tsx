@@ -21,6 +21,7 @@ import { appUrl } from "@/lib/actions";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
 import { settingsHref } from "../../topics";
+import { getSettings } from "@/lib/settings";
 
 const DAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -41,10 +42,19 @@ export default async function ArtistSettings({ params, searchParams }: { params:
     const prices = await tx.select().from(servicePrices);
     const [bridal] = await tx.select().from(artistBridal).where(eq(artistBridal.artistId, id));
     const [pkg] = await tx.select().from(packages).where(and(eq(packages.option, tierFor(a.level)), eq(packages.active, true))).limit(1);
-    return { a, hours, off, rate, svcs, prices, bridal, pkg };
+    const markup = (await getSettings(tx))["bridal.extra_social_markup_pct"];
+    return { a, hours, off, rate, svcs, prices, bridal, pkg, markup };
   });
   if (!data) notFound();
-  const { a, hours, off, rate, svcs, prices, bridal, pkg } = data;
+  const { a, hours, off, rate, svcs, prices, bridal, pkg, markup } = data;
+  // empty price for a place = her home-city price, else the package's price for that place, else the package's
+  const local = bridal?.priceCents ?? null;
+  const fallback = (place: number | null | undefined) => local ?? place ?? pkg?.basePriceCents ?? null;
+  const priceField = (name: "studioPriceCents" | "priceCents" | "travelPriceCents", label: string, empty: number | null) => (
+    <Field label={label} hint={empty != null && pkg ? tr("Vacío = {amount}", { amount: money(empty, pkg.currency) }) : undefined}>
+      <input name={name} inputMode="decimal" defaultValue={bridal?.[name] != null ? String(bridal[name]! / 100) : ""} placeholder={empty != null ? String(empty / 100) : ""} className="input" />
+    </Field>
+  );
   const photo = artistPhotoUrl(a);
   const feed = appUrl(`/api/ical/${a.icalToken}.ics`);
   const ret = `/settings/artists/${id}`;
@@ -104,13 +114,15 @@ export default async function ArtistSettings({ params, searchParams }: { params:
                 <input type="hidden" name="artistId" value={id} />
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="offered" defaultChecked={bridal?.offered ?? false} className="size-4 accent-ink" /> <T>Se ofrece a las novias (con su foto y precio en el formulario)</T></label>
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <Field label="Precio novia" hint={pkg ? tr("Vacío = {amount}", { amount: money(pkg.basePriceCents, pkg.currency) }) : undefined}>
-                    <input name="priceCents" inputMode="decimal" defaultValue={bridal?.priceCents != null ? String(bridal.priceCents / 100) : ""} placeholder={pkg ? String(pkg.basePriceCents / 100) : ""} className="input" />
-                  </Field>
-                  <Field label="Socials incluidos" hint={pkg ? tr("Vacío = {n}", { n: pkg.includedSocials }) : undefined}>
+                  {priceField("studioPriceCents", "Novia en el estudio", fallback(pkg?.studioPriceCents))}
+                  {priceField("priceCents", "Novia en Guadalajara (fuera del estudio)", pkg?.basePriceCents ?? null)}
+                  {priceField("travelPriceCents", "Novia en otra ciudad (más traslado)", fallback(pkg?.travelPriceCents))}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Socials incluidos (fuera del estudio)" hint={pkg ? tr("Vacío = {n}. En el estudio no incluye socials.", { n: pkg.includedSocials }) : undefined}>
                     <input name="includedSocials" type="number" min={0} step={1} defaultValue={bridal?.includedSocials ?? ""} placeholder={pkg ? String(pkg.includedSocials) : ""} className="input" />
                   </Field>
-                  <Field label="Precio por social adicional" hint={pkg ? tr("Vacío = {amount}", { amount: money(pkg.extraSocialPriceCents, pkg.currency) }) : undefined}>
+                  <Field label="Su precio por social en bodas" hint={tr("Cuando hace socials adicionales en la boda de otra novia; la cotización suma {pct} %. Normalmente su precio de maquillaje social en el estudio.", { pct: markup }) + (pkg ? ` ${tr("Vacío = {amount}", { amount: money(pkg.extraSocialPriceCents, pkg.currency) })}` : "")}>
                     <input name="socialPriceCents" inputMode="decimal" defaultValue={bridal?.socialPriceCents != null ? String(bridal.socialPriceCents / 100) : ""} placeholder={pkg ? String(pkg.extraSocialPriceCents / 100) : ""} className="input" />
                   </Field>
                 </div>
@@ -120,7 +132,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
                 <Field label="Qué incluye (inglés)" hint={tr("Para novias en inglés. Vacío = se usa el texto en español.")}>
                   <textarea name="includesEn" rows={2} defaultValue={bridal?.includesEn ?? ""} placeholder={pkg?.includesEn ?? ""} className="input" />
                 </Field>
-                <p className="text-xs text-muted"><T>Vacío = el precio del paquete de su nivel (Ajustes → Paquetes de novia). Los socials que pase de lo incluido los hacen artistas adicionales que asignas en la página de la novia.</T></p>
+                <p className="text-xs text-muted"><T>Vacío = el precio del paquete de su nivel (Ajustes → Paquetes de novia). Los socials que pasen de lo incluido los hacen artistas adicionales que la novia elige en el formulario (o asignas en su página).</T></p>
                 <SubmitButton className="btn-primary">Guardar</SubmitButton>
               </form>
             </Card>
@@ -165,11 +177,8 @@ export default async function ArtistSettings({ params, searchParams }: { params:
                 <input type="hidden" name="artistId" value={id} />
                 <input type="hidden" name="_return" value={`${ret}#comision`} />
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Comisión por cita (%)" hint="Porcentaje del precio de cada cita que hace.">
+                  <Field label="Comisión (%)" hint="Porcentaje del precio de cada cita que hace y, en cada boda, de sus líneas en la cotización (su paquete, sus socials o su peinado), sin traslado ni extras.">
                     <input name="percent" inputMode="decimal" defaultValue={rate ? percentText(rate.percentBp) : ""} placeholder="40" className="input" />
-                  </Field>
-                  <Field label="Pago fijo por boda" hint="Las bodas se cobran completas, sin precio por cita: se paga este monto por cada boda.">
-                    <input name="weddingFee" inputMode="decimal" defaultValue={rate?.weddingFeeCents ? String(rate.weddingFeeCents / 100) : ""} placeholder="0" className="input" />
                   </Field>
                 </div>
                 <p className="text-xs text-muted"><T>Solo la dueña ve y cambia las comisiones. Un cambio cuenta para las semanas que aún no se marcan como pagadas.</T></p>

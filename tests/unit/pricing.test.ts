@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { LineKind } from "@/db/schema";
 import { quoteSections, sectionOf } from "@/lib/pricing/sections";
-import { bridalIncludes, bridalPrices, tierFor, buildQuoteDraft, hotelNights, quoteTotals, seasonForDate, sortLines, type PricingArtist, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage } from "@/lib/pricing/quote";
+import { bridalIncludes, bridalPrices, tierFor, buildQuoteDraft, hotelNights, locationOf, quoteTotals, seasonForDate, sortLines, weddingSocialPrice, type PricingArtist, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage, type PricingSettings } from "@/lib/pricing/quote";
 
 const pkgAP: PricingPackage = { option: "ana_paula", nameEs: "Paquete Ana Paula", basePriceCents: 2_000_000, extraSocialPriceCents: 250_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 150_000, currency: "MXN" };
 const pkgTeam: PricingPackage = { ...pkgAP, option: "team", nameEs: "Paquete Equipo", basePriceCents: 1_000_000, extraSocialPriceCents: 150_000 };
@@ -24,7 +24,7 @@ const extras: PricingExtra[] = [
   { id: "off", nameEs: "Inactivo", option: "any", appliesWhen: "always", pricing: "fixed", amountCents: 1, optional: false, active: false, sort: 4, section: "extras" },
 ];
 const inq = (o: Partial<PricingInquiry> = {}): PricingInquiry => ({ option: "ana_paula", weddingDate: "2027-05-15", destinationId: "gdl", readyByTime: "14:00", extraSocials: 0, hairInterest: "no", ...o });
-const settings = { hairIncludesSocials: false };
+const settings: PricingSettings = {};
 const build = (o: Partial<PricingInquiry>, dest = gdl as typeof gdl | null, hotel: PricingHotelRule | null = null, pkg: PricingPackage | null = pkgAP) =>
   buildQuoteDraft({ inquiry: inq(o), pkg, destination: dest, seasons: [high, low], travelRates: rates, hotelRule: hotel, extras, settings });
 
@@ -52,10 +52,11 @@ describe("price per artist", () => {
   const carla: PricingArtist = { id: "carla", name: "Carla", priceCents: 1_500_000, socialPriceCents: 200_000, includedSocials: 2 };
   const buildWith = (artist: PricingArtist | null, o: Partial<PricingInquiry> = {}) =>
     buildQuoteDraft({ inquiry: inq({ option: "team", ...o }), pkg: pkgTeam, artist, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings });
-  it("the bride's artist has her own price and names the package line", () => {
+  it("the bride's artist has her own price, names the package line and earns it", () => {
     const d = buildWith(carla, { extraSocials: 5 });
-    expect(d.lines[0]).toMatchObject({ kind: "package", labelEs: "Paquete Equipo con Carla (incluye 2 socials)", unitCents: 1_500_000, sourceRuleId: "artist:carla" });
-    expect(d.lines[1]).toMatchObject({ kind: "socials", qty: 5, unitCents: 200_000 });
+    expect(d.lines[0]).toMatchObject({ kind: "package", labelEs: "Paquete Equipo con Carla (incluye 2 socials)", unitCents: 1_500_000, sourceRuleId: "artist:carla", artistId: "carla" });
+    // nobody chosen for the additional socials yet: the package's price per social, no artist
+    expect(d.lines[1]).toMatchObject({ kind: "socials", qty: 5, unitCents: 150_000, artistId: null });
   });
   it("an artist without her own prices uses her tier's package", () => {
     const d = buildWith({ ...carla, priceCents: null, socialPriceCents: null, includedSocials: null }, { extraSocials: 6 });
@@ -63,13 +64,13 @@ describe("price per artist", () => {
     expect(d.lines[1]).toMatchObject({ qty: 6, unitCents: 150_000 });
   });
   it("no artist yet: the package price and its included socials", () => {
-    expect(buildWith(null).lines[0]).toMatchObject({ labelEs: "Paquete Equipo", unitCents: 1_000_000 });
-    expect(bridalPrices({ ...pkgTeam, includedSocials: 1 }, null)).toEqual({ basePriceCents: 1_000_000, extraSocialPriceCents: 150_000, includedSocials: 1 });
+    expect(buildWith(null).lines[0]).toMatchObject({ labelEs: "Paquete Equipo", unitCents: 1_000_000, artistId: null });
+    expect(bridalPrices({ ...pkgTeam, includedSocials: 1 }, null)).toEqual({ basePriceCents: 1_000_000, includedSocials: 1 });
     expect(buildQuoteDraft({ inquiry: inq({ option: "team" }), pkg: { ...pkgTeam, includedSocials: 1 }, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings, locale: "en" }).lines[0].labelEs)
       .toBe("Paquete Equipo (includes 1 guest makeup)");
   });
-  it("hair for socials counts the included and the additional socials", () => {
-    const d = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes", extraSocials: 5 }), pkg: pkgTeam, artist: carla, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { hairIncludesSocials: true } });
+  it("hair for the guests who want it", () => {
+    const d = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes", extraSocials: 5, hairSocials: 7 }), pkg: pkgTeam, artist: carla, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings });
     expect(d.lines.filter((l) => l.kind === "hair").map((l) => l.qty)).toEqual([1, 7]);
   });
   it("what the package includes goes under the package line: the artist's own text, else the package's", () => {
@@ -88,17 +89,18 @@ describe("price per artist", () => {
     expect(build(own).lines[1].description ?? null).toBeNull(); // only the package line
     expect(bridalIncludes(pkg, own, "es")).toBe(own.includesEs);
   });
-  it("the socials and hair lines name the artists who do them", () => {
-    const team = { socials: ["Daniela", "Fernanda"], hair: "Héctor" };
-    const d = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes", extraSocials: 10 }), pkg: pkgTeam, artist: carla, team, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { hairIncludesSocials: true } });
-    expect(d.lines.map((l) => l.labelEs)).toEqual([
-      "Paquete Equipo con Carla (incluye 2 socials)",
-      "Maquillaje social adicional con Daniela y Fernanda",
-      "Peinado novia con Héctor",
-      "Peinado social con Héctor",
+  it("the socials and hair lines name the artists who do them and carry their ids", () => {
+    const team = { socials: [{ id: "dan", name: "Daniela", socials: 6, socialPriceCents: 140_000 }, { id: "fer", name: "Fernanda", socials: 5, socialPriceCents: null }], hair: [{ id: "hec", name: "Héctor" }] };
+    const d = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes", extraSocials: 11, hairSocials: 2 }), pkg: pkgTeam, artist: carla, team, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings });
+    expect(d.lines.map((l) => [l.labelEs, l.artistId])).toEqual([
+      ["Paquete Equipo con Carla (incluye 2 socials)", "carla"],
+      ["Maquillaje social adicional con Daniela", "dan"],
+      ["Maquillaje social adicional con Fernanda", "fer"],
+      ["Peinado novia con Héctor", "hec"],
+      ["Peinado social con Héctor", "hec"],
     ]);
-    const en = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "unsure", extraSocials: 15 }), pkg: pkgTeam, artist: carla, team: { socials: ["Daniela", "Fernanda", "Gabriela"], hair: "Itzel" }, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings, locale: "en" });
-    expect(en.lines.map((l) => l.labelEs)).toEqual(["Paquete Equipo with Carla (includes 2 guest makeups)", "Additional guest makeup with Daniela, Fernanda, and Gabriela", "Bridal hair with Itzel"]);
+    const en = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "unsure", extraSocials: 5 }), pkg: pkgTeam, artist: carla, team: { socials: [{ id: "gab", name: "Gabriela", socials: 5, socialPriceCents: null }], hair: [{ id: "itz", name: "Itzel" }] }, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings, locale: "en" });
+    expect(en.lines.map((l) => l.labelEs)).toEqual(["Paquete Equipo with Carla (includes 2 guest makeups)", "Additional guest makeup with Gabriela", "Bridal hair with Itzel"]);
     // nobody picked yet: the plain labels
     expect(buildWith(carla, { extraSocials: 5 }).lines[1].labelEs).toBe("Maquillaje social adicional");
   });
@@ -117,9 +119,10 @@ describe("rule 5: hair", () => {
   it("no → no hair line", () => {
     expect(build({ hairInterest: "no" }).lines.some((l) => l.kind === "hair")).toBe(false);
   });
-  it("hair for socials when the setting is on", () => {
-    const d = buildQuoteDraft({ inquiry: inq({ hairInterest: "yes", extraSocials: 2 }), pkg: pkgAP, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { hairIncludesSocials: true } });
+  it("hair for the guests the bride says want it", () => {
+    const d = buildQuoteDraft({ inquiry: inq({ hairInterest: "yes", extraSocials: 2, hairSocials: 2 }), pkg: pkgAP, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings });
     expect(d.lines.filter((l) => l.kind === "hair").map((l) => [l.qty, l.unitCents])).toEqual([[1, 300_000], [2, 150_000]]);
+    expect(build({ hairInterest: "yes" }).lines.filter((l) => l.kind === "hair")).toHaveLength(1);
   });
 });
 
@@ -207,9 +210,9 @@ describe("totals", () => {
 describe("English quotes", () => {
   it("writes line labels in English and uses English names when written", () => {
     const d = buildQuoteDraft({
-      inquiry: inq({ destinationId: "mid", readyByTime: "10:00", extraSocials: 2, hairInterest: "yes" }),
+      inquiry: inq({ destinationId: "mid", readyByTime: "10:00", extraSocials: 2, hairInterest: "yes", hairSocials: 2 }),
       pkg: { ...pkgAP, nameEn: "Ana Paula package" }, destination: merida, seasons: [high, low], travelRates: rates, hotelRule: hotelMid,
-      extras: extras.map((x) => (x.id === "bag" ? { ...x, nameEn: "Checked bag" } : x)), settings: { hairIncludesSocials: true }, locale: "en",
+      extras: extras.map((x) => (x.id === "bag" ? { ...x, nameEn: "Checked bag" } : x)), settings, locale: "en",
     });
     const labels = d.lines.map((l) => l.labelEs);
     expect(labels).toContain("Ana Paula package");
@@ -255,5 +258,74 @@ describe("quote sections", () => {
     // a caller can count optional lines by what the bride ticked on the page
     expect(quoteSections(lines, (x) => !x.optional || x.kind === "hair")[0].subtotalCents).toBe(2_300_000);
     expect(quoteSections([l("package", 1, 1)]).map((x) => x.section)).toEqual(["services"]);
+  });
+});
+
+describe("price by where the bride gets ready", () => {
+  const studio = { id: "std", name: "Estudio", requiresTravel: false, needsFlight: false, atStudio: true };
+  const team: PricingPackage = { ...pkgTeam, basePriceCents: 1_750_000, studioPriceCents: 1_050_000, travelPriceCents: 2_300_000, includedSocials: 4 };
+  const georgina: PricingArtist = { id: "geo", name: "Georgina", priceCents: 1_600_000, studioPriceCents: 900_000, travelPriceCents: 2_100_000, socialPriceCents: 100_000, includedSocials: null };
+  const at = (dest: typeof gdl | typeof studio | null, artist: PricingArtist | null = null, o: Partial<PricingInquiry> = {}, s: PricingSettings = settings) =>
+    buildQuoteDraft({ inquiry: inq({ option: "team", destinationId: dest?.id ?? null, ...o }), pkg: team, artist, destination: dest, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: s });
+  it("the studio, another city, or the home city", () => {
+    expect(locationOf(studio)).toBe("studio");
+    expect(locationOf(tequila)).toBe("travel");
+    expect(locationOf(gdl)).toBe("local");
+    expect(locationOf(null, "Tulum")).toBe("travel");
+    expect(locationOf(null, " ")).toBe("local");
+    expect(locationOf(null)).toBe("local");
+  });
+  it("the package's price for the place; in the studio no socials are included", () => {
+    expect(at(studio).lines[0]).toMatchObject({ labelEs: "Paquete Equipo (en el estudio)", unitCents: 1_050_000 });
+    expect(at(gdl).lines[0]).toMatchObject({ labelEs: "Paquete Equipo (incluye 4 socials)", unitCents: 1_750_000 });
+    expect(at(tequila as typeof gdl).lines[0]).toMatchObject({ unitCents: 2_300_000 });
+    expect(bridalPrices(team, null, "studio")).toEqual({ basePriceCents: 1_050_000, includedSocials: 0 });
+  });
+  it("the artist's own price for the place, else her home-city price, else the package's", () => {
+    expect(["studio", "local", "travel"].map((l) => bridalPrices(team, georgina, l as "studio").basePriceCents)).toEqual([900_000, 1_600_000, 2_100_000]);
+    const onlyLocal = { ...georgina, studioPriceCents: null, travelPriceCents: null };
+    expect(bridalPrices(team, onlyLocal, "studio").basePriceCents).toBe(1_600_000);
+    const none = { ...georgina, priceCents: null, studioPriceCents: null, travelPriceCents: null };
+    expect(bridalPrices(team, none, "travel").basePriceCents).toBe(2_300_000);
+    expect(bridalPrices({ ...team, travelPriceCents: null }, none, "travel").basePriceCents).toBe(1_750_000);
+  });
+  it("in the studio the package line says what it includes and no additional socials are quoted", () => {
+    const d = at(studio, georgina, { extraSocials: 5 }, { studioIncludesEs: "Prueba y maquillaje de novia.", studioIncludesEn: "Trial and bridal makeup." });
+    expect(d.lines.map((l) => [l.kind, l.labelEs, l.description])).toEqual([["package", "Paquete Equipo con Georgina (en el estudio)", "Prueba y maquillaje de novia."]]);
+  });
+});
+
+describe("additional socials at a wedding", () => {
+  it("the price per social of the artist doing them plus the wedding surcharge", () => {
+    expect(weddingSocialPrice(140_000, 20)).toBe(168_000);
+    expect(weddingSocialPrice(100_000, 30)).toBe(130_000);
+    expect(weddingSocialPrice(33_333, 20)).toBe(40_000); // 39_999.6
+    expect(weddingSocialPrice(100_000)).toBe(100_000);
+    const team = { socials: [{ id: "reg", name: "Regina", socials: 5, socialPriceCents: 140_000 }, { id: "isa", name: "Isabella", socials: 6, socialPriceCents: 100_000 }, { id: "nob", name: "Nadie", socials: 0, socialPriceCents: 1 }], hair: [] };
+    const d = buildQuoteDraft({ inquiry: inq({ option: "team", extraSocials: 11 }), pkg: pkgTeam, team, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { extraSocialMarkupPct: 20 } });
+    expect(d.lines.filter((l) => l.kind === "socials").map((l) => [l.qty, l.unitCents, l.artistId])).toEqual([[5, 168_000, "reg"], [6, 120_000, "isa"]]);
+    // nobody chosen yet: the package's price per social plus the surcharge
+    expect(build({ extraSocials: 5 }, gdl).lines[1].unitCents).toBe(250_000);
+    expect(buildQuoteDraft({ inquiry: inq({ extraSocials: 5 }), pkg: pkgAP, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: { extraSocialMarkupPct: 20 } }).lines[1].unitCents).toBe(300_000);
+  });
+});
+
+describe("bridal hair package", () => {
+  const pkg: PricingPackage = { ...pkgTeam, hairBridePriceCents: 1_040_000, hairSocialPriceCents: 120_000, hairIncludedSocials: 4, hairIncludesEs: "Prueba, novia y 4 socials.", hairIncludesEn: "Trial, bride and 4 guests." };
+  const s: PricingSettings = { hairRule: { leadMax: 7, helper: { min: 5, max: 7 } } };
+  const hair = (hairSocials: number, team = [{ id: "nay", name: "Nayelli" }, { id: "adr", name: "Adriana" }], locale: "es" | "en" = "es") =>
+    buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes", hairSocials }), pkg, team: { socials: [], hair: team }, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: s, locale })
+      .lines.filter((l) => l.kind === "hair").map((l) => [l.labelEs, l.qty, l.unitCents, l.artistId]);
+  it("the package includes the bride and 4 socials, with what it includes under the line", () => {
+    expect(hair(3)).toEqual([["Peinado novia con Nayelli (incluye 4 socials)", 1, 1_040_000, "nay"]]);
+    const line = buildQuoteDraft({ inquiry: inq({ option: "team", hairInterest: "yes" }), pkg, destination: gdl, seasons: [], travelRates: [], hotelRule: null, extras: [], settings: s, locale: "en" }).lines.find((l) => l.kind === "hair");
+    expect(line).toMatchObject({ labelEs: "Bridal hair (includes 4 guests)", description: "Trial, bride and 4 guests.", artistId: null });
+  });
+  it("up to 3 more with the bride's hairstylist", () => {
+    expect(hair(7)).toEqual([["Peinado novia con Nayelli (incluye 4 socials)", 1, 1_040_000, "nay"], ["Peinado social con Nayelli", 3, 120_000, "nay"]]);
+  });
+  it("beyond that, an additional hairstylist does all the extra ones", () => {
+    expect(hair(9)).toEqual([["Peinado novia con Nayelli (incluye 4 socials)", 1, 1_040_000, "nay"], ["Peinado social con Adriana", 5, 120_000, "adr"]]);
+    expect(hair(9, [{ id: "nay", name: "Nayelli" }]).at(-1)).toEqual(["Peinado social", 5, 120_000, null]);
   });
 });

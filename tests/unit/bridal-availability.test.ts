@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  assignmentIssues, bridalDay, bridalWindow, extraSocialsAllowed, extraSocialsOptions, onSiteMinutes, pickHairArtist,
-  socialArtistsNeeded, suggestSocialArtists, type BridalArtist, type BridalDayInput,
+  assignmentIssues, bridalDay, bridalWindow, extraSocialsAllowed, extraSocialsOptions, hairPlan, hairSocialsAllowed, hairSocialsOptions, onSiteMinutes, pickHairArtist,
+  socialArtistsNeeded, socialCountAllowed, splitEvenly, suggestHairHelpers, suggestSocialArtists, type BridalArtist, type BridalDayInput,
 } from "@/lib/availability/bridal";
 import { zonedDateTime } from "@/lib/time";
 
@@ -153,5 +153,58 @@ describe("the team of one wedding", () => {
     expect(suggestSocialArtists(day, 2, ["t1"])).toEqual(["t2"]);
     expect(pickHairArtist(day, [])).toBe("h1");
     expect(pickHairArtist(bridalDay({ ...base, busyByArtist: { h1: [window], h2: [window] } }), [])).toBeNull();
+  });
+});
+
+describe("additional socials chosen per artist", () => {
+  it("each artist takes none or min…max socials", () => {
+    expect([0, 1, 4, 5, 6, 7].map((n) => socialCountAllowed(n, rule))).toEqual([true, false, false, true, true, false]);
+    expect(socialCountAllowed(5.5, rule)).toBe(false);
+  });
+  it("splits a number evenly, the first ones taking one more", () => {
+    expect(splitEvenly(11, 2)).toEqual([6, 5]);
+    expect(splitEvenly(10, 3)).toEqual([4, 3, 3]);
+    expect(splitEvenly(5, 0)).toEqual([]);
+  });
+  it("with counts, the socials must add up to what the bride asked for", () => {
+    const day = bridalDay(base);
+    const a = (socialCounts: number[]) => ({ leadId: "t1", socialIds: socialCounts.map((_, i) => (i ? "t3" : "t2")), socialCounts, hairId: null });
+    expect(assignmentIssues(a([5]), day, 1, { extraSocials: 5 })).toEqual([]);
+    expect(assignmentIssues(a([5, 6]), day, 2, { extraSocials: 11 })).toEqual([]);
+    expect(assignmentIssues(a([]), day, 1, { extraSocials: 5 })).toEqual([{ code: "socials_unassigned", needed: 5, have: 0 }]);
+    expect(assignmentIssues(a([6]), day, 1, { extraSocials: 5 })).toEqual([{ code: "socials_overassigned", needed: 5, have: 6 }]);
+    expect(assignmentIssues(a([5, 0]), day, 1, { extraSocials: 5 })).toEqual([{ code: "socials_overassigned", needed: 5, have: 5 }]);
+  });
+});
+
+describe("hair: the bride's hairstylist, then additional hairstylists", () => {
+  // package includes 4 hair socials; the bride's hairstylist does up to 7; each additional one 5–7
+  const hr = { included: 4, leadMax: 7, helper: { min: 5, max: 7 } };
+  it("up to 7 socials stay with the bride's hairstylist", () => {
+    expect(hairPlan(0, hr)).toEqual({ leadExtra: 0, helpers: [] });
+    expect(hairPlan(4, hr)).toEqual({ leadExtra: 0, helpers: [] });
+    expect(hairPlan(7, hr)).toEqual({ leadExtra: 3, helpers: [] });
+  });
+  it("beyond that an additional hairstylist takes all the extra socials", () => {
+    expect(hairPlan(9, hr)).toEqual({ leadExtra: 0, helpers: [5] });
+    expect(hairPlan(11, hr)).toEqual({ leadExtra: 0, helpers: [7] });
+    expect(hairPlan(16, hr)).toEqual({ leadExtra: 0, helpers: [6, 6] });
+  });
+  it("an additional hairstylist takes at least her minimum", () => {
+    expect([0, 3, 7, 8, 9, 11, 12, 13, 14, 18, 19].map((n) => hairSocialsAllowed(n, hr))).toEqual([true, true, true, false, true, true, false, false, true, true, true]); // 19 = 4 + three hairstylists of 5
+    expect(hairSocialsAllowed(-1, hr)).toBe(false);
+  });
+  it("lists the numbers a bride can choose with the hairstylists free that day", () => {
+    expect(hairSocialsOptions(hr, 0, 20).map((o) => o.value)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(hairSocialsOptions(hr, 1, 20).map((o) => o.value)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11]);
+    expect(hairSocialsOptions(hr, 1, 20).at(-1)).toEqual({ value: 11, helpers: 1 });
+  });
+  it("asks for the additional hairstylists before the quote", () => {
+    const day = bridalDay(base);
+    const a = { leadId: "t1", socialIds: [], hairId: "h1", hairHelperIds: [] as string[] };
+    expect(assignmentIssues(a, day, 0, { hairWanted: true, hairHelpers: 1 })).toEqual([{ code: "hair_helpers_missing", needed: 1, have: 0 }]);
+    expect(assignmentIssues({ ...a, hairHelperIds: ["h2"] }, day, 0, { hairWanted: true, hairHelpers: 1 })).toEqual([]);
+    expect(assignmentIssues({ ...a, hairHelperIds: ["h1"] }, day, 0, { hairWanted: true, hairHelpers: 1 })).toEqual([{ code: "duplicate", artistId: "h1" }]);
+    expect(suggestHairHelpers(day, 1, ["h1"])).toEqual(["h2"]);
   });
 });

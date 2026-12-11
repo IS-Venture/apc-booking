@@ -44,10 +44,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const inProgress = week === thisWeek;
   const noRate = current.filter((r) => !r.hasRate && r.lines.length);
 
-  const rateText = (r: ArtistWeek) => [
-    r.rate.percentBp ? `${percentText(r.rate.percentBp)}%` : null,
-    r.rate.weddingFeeCents ? tr("{amount} por boda", { amount: money(r.rate.weddingFeeCents, r.rate.currency) }) : null,
-  ].filter(Boolean).join(" · ");
+  const rateText = (r: ArtistWeek) => `${percentText(r.rate.percentBp)}%`;
 
   return (
     <>
@@ -130,14 +127,14 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
                         <summary className="cursor-pointer text-xs text-muted">{tr("Ver citas ({n})", { n: r.lines.length })}</summary>
                         <table className="table mt-1 text-xs">
                           <tbody>{r.lines.map((l) => {
-                            const otherCurrency = !l.wedding && l.currency !== r.rate.currency;
-                            const earns = l.wedding ? r.rate.weddingFeeCents : otherCurrency || !l.priceCents ? 0 : commissionOn(l.priceCents, r.rate.percentBp);
+                            const otherCurrency = l.currency !== r.rate.currency;
+                            const earns = otherCurrency || !l.priceCents ? 0 : commissionOn(l.priceCents, r.rate.percentBp);
                             return (
                               <tr key={l.id}>
                                 <td className="whitespace-nowrap"><Link href={`/calendar/${l.id}`} className="link">{fdt(l.startsAt)}</Link></td>
                                 <td>{l.clientName ?? "—"}</td>
                                 <td>{l.wedding ? <T>Boda</T> : l.serviceName ?? <T>Cita</T>}</td>
-                                <td className="text-right">{l.wedding ? <span className="text-muted"><T>pago fijo</T></span> : l.priceCents ? money(l.priceCents, l.currency) : <span className="text-muted"><T>sin precio</T></span>}</td>
+                                <td className="text-right">{l.priceCents ? money(l.priceCents, l.currency) : <span className="text-muted">{l.wedding ? <T>sin líneas suyas en la cotización</T> : <T>sin precio</T>}</span>}</td>
                                 <td className="text-right">{otherCurrency ? <span className="text-muted"><T>otra moneda, no suma</T></span> : money(earns, r.rate.currency)}</td>
                               </tr>
                             );
@@ -152,7 +149,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
             })}
           </table></div>
         ) : <Empty>No hay artistas activas.</Empty>}
-        <p className="mt-3 text-xs text-muted"><T>Cuentan las citas confirmadas y completadas que empiezan de lunes a domingo. Las citas con precio dan el porcentaje de comisión; cada boda da el pago fijo por boda. Al marcar pagado se guarda el monto de ese momento.</T></p>
+        <p className="mt-3 text-xs text-muted"><T>Cuentan las citas confirmadas y completadas que empiezan de lunes a domingo. Las citas con precio dan el porcentaje de comisión. En cada boda la artista gana el mismo porcentaje de sus líneas en la cotización aceptada (su paquete, sus socials, su peinado), sin traslado, hospedaje ni extras. Al marcar pagado se guarda el monto de ese momento.</T></p>
       </Card>
 
       {earlier.length > 0 && (

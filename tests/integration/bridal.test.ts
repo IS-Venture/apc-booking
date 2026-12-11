@@ -115,11 +115,13 @@ describe("any artist and additional socials: staff pick the artists before the q
   it("5 additional socials need one more artist: the quote waits until she is picked", async () => {
     const { inquiry } = await submit(daysAhead(220), "Novia Socials", "Ana Paula", { extraSocials: 5 });
     expect(await quoteOf(inquiry.id)).toBeUndefined();
-    await expect(db.transaction((tx) => generateQuote(tx, inquiry.id, null))).rejects.toThrow(/Faltan artistas para los socials/);
+    await expect(db.transaction((tx) => generateQuote(tx, inquiry.id, null))).rejects.toThrow(/Faltan socials adicionales por asignar/);
     await assign(inquiry.id, "Ana Paula", ["Gabriela"]);
     const q = await db.transaction((tx) => generateQuote(tx, inquiry.id, null));
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));
-    expect(lines.find((l) => l.kind === "socials")).toMatchObject({ qty: 5, unitCents: 250_000 });
+    // Gabriela has no price of her own: the package's 2,500 plus the 20% wedding surcharge; the line is hers
+    expect(lines.find((l) => l.kind === "socials")).toMatchObject({ qty: 5, unitCents: 300_000, artistId: await artistId("Gabriela") });
+    expect(lines.find((l) => l.kind === "package")?.artistId).toBe(await artistId("Ana Paula"));
   });
 
   it("refuses an artist on another wedding that day, or the same artist twice", async () => {
@@ -130,7 +132,7 @@ describe("any artist and additional socials: staff pick the artists before the q
     await expect(assign(inquiry.id, "Daniela")).rejects.toBeInstanceOf(AssignmentError);
     await expect(assign(inquiry.id, "Carla", [], "Itzel")).resolves.toBeTruthy();
     await expect(assign(inquiry.id, "Carla", ["Fernanda", "Fernanda"])).rejects.toThrow(/Fernanda ya tiene otra función en esta boda/);
-    await expect(assign(inquiry.id, "Carla", ["Fernanda", "Gabriela", "Daniela"])).rejects.toThrow(/Sobran artistas/);
+    await expect(assign(inquiry.id, "Carla", ["Fernanda", "Gabriela", "Daniela"])).rejects.toThrow(/Daniela no está libre/);
     await expect(assign(inquiry.id, "Héctor")).rejects.toThrow(/maquillaje/);
   });
 

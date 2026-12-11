@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { commissionOn, computePayout, mondayOf, parsePercent, payoutState, percentText, weekBounds } from "@/lib/payouts";
 
-const rate = { percentBp: 4000, weddingFeeCents: 150_000, currency: "MXN" };
+const rate = { percentBp: 4000, currency: "MXN" };
 const appt = (priceCents: number | null, currency = "MXN") => ({ priceCents, currency, wedding: false });
-const wedding = { priceCents: null, currency: "MXN", wedding: true };
+/** a wedding's price is the artist's own lines on the accepted quote (her package, her socials, her hair) */
+const wedding = (priceCents: number | null) => ({ priceCents, currency: "MXN", wedding: true });
 
 describe("artist payouts", () => {
   it("pays the commission percent of the week's appointment prices", () => {
@@ -11,12 +12,16 @@ describe("artist payouts", () => {
     expect(t).toMatchObject({ appointments: 2, weddings: 0, salesCents: 240_000, commissionCents: 96_000, weddingCents: 0, totalCents: 96_000 });
   });
 
-  it("pays the fixed fee per wedding and ignores wedding prices", () => {
-    const t = computePayout(rate, [wedding, { ...wedding, priceCents: 9_000_000 }, appt(100_000)]);
-    expect(t.weddings).toBe(2);
-    expect(t.weddingCents).toBe(300_000);
-    expect(t.salesCents).toBe(100_000);
-    expect(t.totalCents).toBe(300_000 + 40_000);
+  it("pays the commission percent of her lines on each wedding", () => {
+    const t = computePayout({ percentBp: 6000, currency: "MXN" }, [wedding(4_500_000), wedding(840_000), appt(300_000)]);
+    expect(t).toMatchObject({ appointments: 1, weddings: 2, salesCents: 300_000 + 5_340_000, weddingSalesCents: 5_340_000 });
+    expect(t.commissionCents).toBe(180_000);
+    expect(t.weddingCents).toBe(3_204_000);
+    expect(t.totalCents).toBe(3_384_000);
+  });
+
+  it("a wedding with none of her lines on the quote earns nothing", () => {
+    expect(computePayout(rate, [wedding(null), wedding(0)])).toMatchObject({ weddings: 2, unpriced: 2, totalCents: 0 });
   });
 
   it("counts appointments without price but pays nothing for them", () => {
@@ -30,7 +35,7 @@ describe("artist payouts", () => {
   });
 
   it("earns nothing without a rate", () => {
-    expect(computePayout({ percentBp: 0, weddingFeeCents: 0, currency: "MXN" }, [appt(500_000), wedding]).totalCents).toBe(0);
+    expect(computePayout({ percentBp: 0, currency: "MXN" }, [appt(500_000), wedding(1_000_000)]).totalCents).toBe(0);
   });
 
   it("rounds the commission to the cent once per week", () => {

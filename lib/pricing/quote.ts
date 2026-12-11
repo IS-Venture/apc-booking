@@ -3,26 +3,40 @@
  * tables. Pure functions; every rule here has a test in tests/unit/pricing.test.ts.
  *
  * Line order: package, extra socials, hair, travel, hotel, travel expenses, extras, discounts
- * (grouped for display by lib/pricing/sections.ts).
+ * (grouped for display by lib/pricing/sections.ts). Lines done by an artist carry her id: her
+ * commission is a percent of them (lib/payouts).
  */
 import type { ArtistLevel, LineKind, Option } from "@/db/schema";
 import { timeToMinutes } from "../time";
 import { messages, fmt } from "@/messages/public";
 import { pick, type Locale } from "../i18n";
+import { hairPlan, type SocialArtistRule } from "../availability/bridal";
+
+/** Where the bride gets ready: the studio, the home city (no travel) or another city (travel fees on top). */
+export type BridalLocation = "studio" | "local" | "travel";
 
 export type PricingPackage = {
   option: Option; nameEs: string; nameEn?: string | null; basePriceCents: number; includesEs?: string | null; includesEn?: string | null;
+  /** price per additional social when the artist doing it has no price of her own, before the wedding surcharge */
   extraSocialPriceCents: number; hairBridePriceCents: number; hairSocialPriceCents: number; currency: string;
-  /** socials included in the package price (default 0) */
+  /** socials included in the package price outside the studio (default 0) */
   includedSocials?: number;
+  /** prices in the studio and in another city; empty = basePriceCents (the home-city price) */
+  studioPriceCents?: number | null; travelPriceCents?: number | null;
+  /** hair socials the bridal hair package includes, and what it includes */
+  hairIncludedSocials?: number; hairIncludesEs?: string | null; hairIncludesEn?: string | null;
 };
-/** The bride's artist and her own bridal prices (artist_bridal); null prices fall back to her tier's package. */
+/** An artist's own bridal prices (artist_bridal); null prices fall back to her tier's package. */
 export type PricingArtist = {
-  id: string; name: string; priceCents: number | null; socialPriceCents: number | null; includedSocials: number | null;
+  id: string; name: string; priceCents: number | null; includedSocials: number | null;
+  /** her price per social when she does additional socials at a wedding, before the surcharge */
+  socialPriceCents: number | null;
+  /** her prices in the studio and in another city; empty = her home-city price, else the package's */
+  studioPriceCents?: number | null; travelPriceCents?: number | null;
   /** what her bridal service includes, shown under the package line; empty = the package's text */
   includesEs?: string | null; includesEn?: string | null;
 };
-export type PricingDestination = { id: string; name: string; requiresTravel: boolean; needsFlight: boolean };
+export type PricingDestination = { id: string; name: string; requiresTravel: boolean; needsFlight: boolean; atStudio?: boolean };
 export type PricingSeason = { id: string; name: string; ranges: { start: string; end: string }[]; priority: number };
 export type PricingTravelRate = { destinationId: string; option: Option; seasonId: string | null; feeCents: number };
 export type PricingHotelRule = {
@@ -46,14 +60,33 @@ export type PricingInquiry = {
   /** socials beyond those the package includes */
   extraSocials: number;
   hairInterest: "yes" | "unsure" | "no";
+  /** guests who want hair besides the bride */
+  hairSocials?: number;
 };
-export type PricingSettings = { hairIncludesSocials: boolean };
+export type PricingSettings = {
+  /** surcharge on the price per social of an additional artist at a wedding, in percent */
+  extraSocialMarkupPct?: number;
+  /** most socials the bride's hairstylist does (included ones too), and the range of each additional hairstylist */
+  hairRule?: { leadMax: number; helper: SocialArtistRule };
+  /** what a bridal package in the studio includes (studio text, per language) */
+  studioIncludesEs?: string | null; studioIncludesEn?: string | null;
+};
+
+/** The other artists on the wedding, once chosen. */
+export type QuoteTeam = {
+  /** additional makeup artists and how many socials each does */
+  socials: { id: string; name: string; socials: number; socialPriceCents: number | null }[];
+  /** the bride's hairstylist first, then the additional hairstylists */
+  hair: { id: string; name: string }[];
+};
 
 export type DraftLine = {
   kind: LineKind; labelEs: string; qty: number; unitCents: number;
   optional: boolean; selected: boolean; sourceRuleId: string | null;
   /** lighter text under the label (what the package includes) */
   description: string | null;
+  /** the artist who does the line (her commission is a percent of it); null = nobody */
+  artistId: string | null;
 };
 export type QuoteFlag = "travel_manual" | "ready_time_unknown" | "no_package";
 
@@ -90,13 +123,30 @@ export function hotelNights(rule: PricingHotelRule | null, readyBy: string | nul
 /** Price tier of an artist: travel, hotel nights, extras and the deposit follow it. No artist yet = team. */
 export const tierFor = (level: ArtistLevel | null | undefined): Option => (level === "ana_paula" ? "ana_paula" : "team");
 
-/** Price of the bride with this artist: her own prices, else the package of her tier. */
-export function bridalPrices(pkg: PricingPackage, artist: PricingArtist | null): { basePriceCents: number; extraSocialPriceCents: number; includedSocials: number } {
+/** The studio, another city (needs travel, or a place not in the list) or the home city. */
+export function locationOf(dest: Pick<PricingDestination, "requiresTravel" | "atStudio"> | null | undefined, other?: string | null): BridalLocation {
+  if (dest?.atStudio) return "studio";
+  if (dest?.requiresTravel || (!dest && other?.trim())) return "travel";
+  return "local";
+}
+
+/**
+ * Price of the bride with this artist in this place: her own price for the place, else her home-city
+ * price, else the package's price for the place, else the package's. In the studio no socials are
+ * included (they are booked separately as studio appointments).
+ */
+export function bridalPrices(pkg: PricingPackage, artist: PricingArtist | null, location: BridalLocation = "local"): { basePriceCents: number; includedSocials: number } {
+  const at = (x: { studioPriceCents?: number | null; travelPriceCents?: number | null } | null | undefined) =>
+    location === "studio" ? x?.studioPriceCents : location === "travel" ? x?.travelPriceCents : null;
   return {
-    basePriceCents: artist?.priceCents ?? pkg.basePriceCents,
-    extraSocialPriceCents: artist?.socialPriceCents ?? pkg.extraSocialPriceCents,
-    includedSocials: artist?.includedSocials ?? pkg.includedSocials ?? 0,
+    basePriceCents: at(artist) ?? artist?.priceCents ?? at(pkg) ?? pkg.basePriceCents,
+    includedSocials: location === "studio" ? 0 : artist?.includedSocials ?? pkg.includedSocials ?? 0,
   };
+}
+
+/** Price per additional social at a wedding: the artist's price plus the wedding surcharge, to the cent. */
+export function weddingSocialPrice(baseCents: number, markupPct = 0): number {
+  return Math.round((baseCents * (100 + markupPct)) / 100);
 }
 
 /** "Daniela y Fernanda" / "Daniela, Fernanda, and Gabriela" */
@@ -120,8 +170,8 @@ export function buildQuoteDraft(p: {
   pkg: PricingPackage | null;
   /** the bride's artist; null = not assigned (package prices) */
   artist?: PricingArtist | null;
-  /** names of the artists for the additional socials and for hair, shown on their lines */
-  team?: { socials: string[]; hair: string | null };
+  /** the artists for the additional socials and for hair, named on their lines */
+  team?: QuoteTeam;
   destination: PricingDestination | null;
   seasons: PricingSeason[];
   travelRates: PricingTravelRate[];
@@ -136,31 +186,51 @@ export function buildQuoteDraft(p: {
   const L = messages(loc).lines;
   const lines: DraftLine[] = [];
   const flags: QuoteFlag[] = [];
-  const add = (l: Omit<DraftLine, "optional" | "selected" | "sourceRuleId" | "description"> & Partial<DraftLine>) =>
-    lines.push({ optional: false, selected: true, sourceRuleId: null, description: null, ...l });
+  const add = (l: Omit<DraftLine, "optional" | "selected" | "sourceRuleId" | "description" | "artistId"> & Partial<DraftLine>) =>
+    lines.push({ optional: false, selected: true, sourceRuleId: null, description: null, artistId: null, ...l });
+  const location = locationOf(dest, q.destinationOther);
+  const includes = (n: number) => fmt(n === 1 ? L.includesSocial : L.includesSocials, { n });
 
   if (!pkg) flags.push("no_package");
   else {
     const artist = p.artist ?? null;
-    const price = bridalPrices(pkg, artist);
+    const price = bridalPrices(pkg, artist, location);
     const src = artist ? `artist:${artist.id}` : `package:${pkg.option}`;
     let label = pick(loc, pkg.nameEs, pkg.nameEn);
     if (artist) label = fmt(L.withArtist, { package: label, artist: artist.name });
-    if (price.includedSocials > 0) label = `${label} ${fmt(price.includedSocials === 1 ? L.includesSocial : L.includesSocials, { n: price.includedSocials })}`;
-    add({ kind: "package", labelEs: label, description: bridalIncludes(pkg, artist, loc), qty: 1, unitCents: price.basePriceCents, sourceRuleId: src });
-    // the artists doing the socials and hair are named on their lines (once staff picked them)
+    if (location === "studio") label = `${label} ${L.atStudio}`;
+    if (price.includedSocials > 0) label = `${label} ${includes(price.includedSocials)}`;
+    const studioText = location === "studio" ? pick(loc, p.settings.studioIncludesEs?.trim() ?? "", p.settings.studioIncludesEn?.trim()) : "";
+    add({ kind: "package", labelEs: label, description: studioText || bridalIncludes(pkg, artist, loc), qty: 1, unitCents: price.basePriceCents, sourceRuleId: src, artistId: artist?.id ?? null });
+    // the artists doing the socials and hair are named on their lines (once chosen)
     const named = (label: string, names: string[]) => (names.length ? fmt(L.withArtist, { package: label, artist: listNames(names, loc) }) : label);
-    const hairBy = p.team?.hair ? [p.team.hair] : [];
-    if (q.extraSocials > 0) {
-      add({ kind: "socials", labelEs: named(L.socials, p.team?.socials ?? []), qty: q.extraSocials, unitCents: price.extraSocialPriceCents, sourceRuleId: `${src}:socials` });
+    // additional socials: each artist at her own price plus the wedding surcharge (never in the studio:
+    // socials there are booked separately at studio prices)
+    const socialUnit = (own: number | null) => weddingSocialPrice(own ?? pkg.extraSocialPriceCents, p.settings.extraSocialMarkupPct ?? 0);
+    const helpers = (p.team?.socials ?? []).filter((h) => h.socials > 0);
+    if (location !== "studio" && helpers.length) {
+      for (const h of helpers) add({ kind: "socials", labelEs: named(L.socials, [h.name]), qty: h.socials, unitCents: socialUnit(h.socialPriceCents), sourceRuleId: `social:${h.id}`, artistId: h.id });
+    } else if (location !== "studio" && q.extraSocials > 0) {
+      add({ kind: "socials", labelEs: L.socials, qty: q.extraSocials, unitCents: socialUnit(null), sourceRuleId: `${src}:socials` });
     }
+    // hair: the bride's hairstylist's package (with the socials it includes), her extra socials, then
+    // the additional hairstylists' socials
     if (q.hairInterest !== "no") {
       const optional = q.hairInterest === "unsure";
-      add({ kind: "hair", labelEs: named(L.hairBride, hairBy), qty: 1, unitCents: pkg.hairBridePriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_bride` });
-      const socials = price.includedSocials + q.extraSocials;
-      if (p.settings.hairIncludesSocials && socials > 0) {
-        add({ kind: "hair", labelEs: named(L.hairSocial, hairBy), qty: socials, unitCents: pkg.hairSocialPriceCents, optional, selected: !optional, sourceRuleId: `package:${pkg.option}:hair_social` });
+      const opt = { optional, selected: !optional };
+      const included = pkg.hairIncludedSocials ?? 0;
+      const rule = p.settings.hairRule ?? { leadMax: Number.MAX_SAFE_INTEGER, helper: { min: 1, max: Number.MAX_SAFE_INTEGER } };
+      const plan = hairPlan(q.hairSocials ?? 0, { included, leadMax: rule.leadMax, helper: rule.helper });
+      const [lead, ...others] = p.team?.hair ?? [];
+      const by = (a: { name: string } | undefined) => (a ? [a.name] : []);
+      const hairDesc = pick(loc, pkg.hairIncludesEs?.trim() ?? "", pkg.hairIncludesEn?.trim()) || null;
+      add({ kind: "hair", labelEs: `${named(L.hairBride, by(lead))}${included > 0 ? ` ${fmt(L.hairIncludes, { n: included })}` : ""}`, description: hairDesc, qty: 1, unitCents: pkg.hairBridePriceCents, ...opt, sourceRuleId: `package:${pkg.option}:hair_bride`, artistId: lead?.id ?? null });
+      if (plan.leadExtra > 0) {
+        add({ kind: "hair", labelEs: named(L.hairSocial, by(lead)), qty: plan.leadExtra, unitCents: pkg.hairSocialPriceCents, ...opt, sourceRuleId: `package:${pkg.option}:hair_social`, artistId: lead?.id ?? null });
       }
+      plan.helpers.forEach((n, i) => {
+        add({ kind: "hair", labelEs: named(L.hairSocial, by(others[i])), qty: n, unitCents: pkg.hairSocialPriceCents, ...opt, sourceRuleId: `package:${pkg.option}:hair_social:${i + 1}`, artistId: others[i]?.id ?? null });
+      });
     }
   }
 

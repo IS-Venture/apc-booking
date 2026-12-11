@@ -83,7 +83,7 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   await expect(bride.getByRole("heading", { name: "Brides" })).toBeVisible();
   await bride.locator("label:has-text('Carla')").first().click();
   await bride.selectOption("select[name=destinationId]", { index: 1 });
-  await bride.selectOption("select[name=extraSocials]", "5");
+  await bride.locator("select[name^=social_]").first().selectOption("5");
   await bride.selectOption("select[name=hairInterest]", "yes");
   await bride.getByRole("button", { name: "Continue" }).click();
   await bride.fill("input[name=fullName]", name);
@@ -101,9 +101,10 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   await page.goto("/brides");
   await page.getByText(name).first().click();
   await expect(page.getByText("Inglés").first()).toBeVisible();
-  await page.getByRole("button", { name: "Guardar artistas" }).click(); // the suggested social artist is prefilled
-  await expect(page.getByRole("button", { name: "Generar cotización" })).toBeEnabled();
-  await page.getByRole("button", { name: "Generar cotización" }).click(); // opens the new quote
+  await page.getByRole("button", { name: "Guardar artistas" }).click(); // her social artist and the hairstylist are prefilled
+  const generate = page.getByRole("button", { name: /Generar cotización|Recalcular nueva versión/ });
+  await expect(generate).toBeEnabled();
+  await generate.click(); // opens the new quote
   await expect(page.locator("input[value^='Additional guest makeup with ']")).toHaveCount(1);
   await page.getByRole("button", { name: "Marcar como enviada" }).click();
   await expect(page.getByRole("button", { name: "Reenviar" })).toBeVisible();

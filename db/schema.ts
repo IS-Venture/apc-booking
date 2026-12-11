@@ -140,6 +140,13 @@ export const packages = pgTable("packages", {
   hairDurationMin: integer("hair_duration_min").notNull().default(60),
   /** socials included in the package; artists without their own number use this */
   includedSocials: integer("included_socials").notNull().default(0),
+  /** price in the studio / in another city; null = basePriceCents (0015) */
+  studioPriceCents: integer("studio_price_cents"),
+  travelPriceCents: integer("travel_price_cents"),
+  /** socials the bridal hair package includes, and what it includes (shown under the hair line) */
+  hairIncludedSocials: integer("hair_included_socials").notNull().default(0),
+  hairIncludesEs: text("hair_includes_es"),
+  hairIncludesEn: text("hair_includes_en"),
   active: boolean("active").notNull().default(true),
   ...stamps,
 });
@@ -151,6 +158,8 @@ export const destinations = pgTable("destinations", {
   requiresTravel: boolean("requires_travel").notNull().default(false),
   needsFlight: boolean("needs_flight").notNull().default(false),
   travelMin: integer("travel_min").notNull().default(0),
+  /** the studio itself: studio prices, no socials included (0015_location_prices.sql) */
+  atStudio: boolean("at_studio").notNull().default(false),
   airportTransferMin: integer("airport_transfer_min").notNull().default(0),
   active: boolean("active").notNull().default(true),
   sort: integer("sort").notNull().default(0),
@@ -207,7 +216,11 @@ export const artistBridal = pgTable("artist_bridal", {
   artistId: uuid("artist_id").notNull(),
   /** shown to brides on /novias */
   offered: boolean("offered").notNull().default(true),
+  /** local price (outside the studio, no travel); studio and travel prices null = this (0015) */
   priceCents: integer("price_cents"),
+  studioPriceCents: integer("studio_price_cents"),
+  travelPriceCents: integer("travel_price_cents"),
+  /** her price per social when she does additional socials at a wedding, before the wedding surcharge */
   socialPriceCents: integer("social_price_cents"),
   includedSocials: integer("included_socials"),
   /** what her bridal service includes (quote line description); null = the package text (0011) */
@@ -236,6 +249,8 @@ export const bridalInquiries = pgTable("bridal_inquiries", {
   readyByTime: time("ready_by_time"),
   extraSocials: integer("extra_socials").notNull().default(0),
   hairInterest: text("hair_interest").$type<"yes" | "unsure" | "no">().notNull().default("no"),
+  /** guests who want hair besides the bride (0015) */
+  hairSocials: integer("hair_socials").notNull().default(0),
   travelNotes: text("travel_notes"),
   howFound: text("how_found"),
   answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default({}),
@@ -250,13 +265,18 @@ export const bridalInquiries = pgTable("bridal_inquiries", {
   ...stamps,
 });
 
-/** Artists for the additional socials (makeup) and hair on a bride, picked by staff. */
+/**
+ * Artists for the additional socials (makeup) and hair on a bride, chosen by her on the form or by staff.
+ * Hair: sort 0 is the bride's hairstylist, the others are additional hairstylists.
+ */
 export const bridalInquiryArtists = pgTable("bridal_inquiry_artists", {
   id: id(),
   inquiryId: uuid("inquiry_id").notNull(),
   artistId: uuid("artist_id").notNull(),
   role: text("role").$type<"makeup" | "hair">().notNull(),
   sort: integer("sort").notNull().default(0),
+  /** socials this additional makeup artist does (0015); 0 for hair */
+  socials: integer("socials").notNull().default(0),
   ...stamps,
 });
 
@@ -300,6 +320,8 @@ export const quoteLines = pgTable("quote_lines", {
   /** lighter text under the label, e.g. what the package includes (0011) */
   description: text("description"),
   sourceRuleId: text("source_rule_id"),
+  /** the artist who does this line: her commission is a percent of it (0015); null = no artist */
+  artistId: uuid("artist_id"),
   ...stamps,
 });
 
@@ -551,9 +573,9 @@ export const auditLog = pgTable("audit_log", {
 /** Commission per artist (0007_artist_payouts.sql). Owner only. */
 export const artistCommissions = pgTable("artist_commissions", {
   artistId: uuid("artist_id").primaryKey(),
-  /** commission on the price of her appointments, in basis points (4000 = 40%) */
+  /** commission on the price of her appointments and of her lines on wedding quotes, in basis points (4000 = 40%) */
   percentBp: integer("percent_bp").notNull().default(0),
-  /** fixed amount per wedding she works */
+  /** no longer used (0015): a wedding pays the percent of her quote lines; kept for old rows */
   weddingFeeCents: integer("wedding_fee_cents").notNull().default(0),
   currency: text("currency").notNull().default("MXN"),
   ...stamps,
