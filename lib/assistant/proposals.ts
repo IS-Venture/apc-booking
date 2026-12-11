@@ -8,9 +8,10 @@ import "server-only";
  */
 import { randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
-import { and, eq, gt, lt, ne } from "drizzle-orm";
-import { appointments, artists, clients, services, timeOff, workingHours } from "@/db/schema";
-import type { Tx } from "../db";
+import { and, eq, gt, inArray, lt, ne } from "drizzle-orm";
+import { appointments, artists, assistantProposals, bridalInquiries, clients, conversations, destinations, quotes, services, staffUsers, timeOff, workingHours } from "@/db/schema";
+import { asStaff, type Tx } from "../db";
+import { WEBSITE_ACTIONS, inquiryOfQuote, runWebsiteAction, toFormValue, type FormFields } from "./website-actions";
 import { audit } from "../audit";
 import { can, type HasPermissions } from "../auth/permissions";
 import { editAppointment, setAppointmentStatus, QUICK_STATUSES } from "../calendar";
@@ -34,7 +35,8 @@ export type ProposalAction =
   | { kind: "appointment"; appointmentId: string; edit: ApptFields; before: ApptFields; reason: string | null }
   | { kind: "status"; appointmentId: string; status: (typeof QUICK_STATUSES)[number]; reason: string | null; before: { status: string } }
   | { kind: "setting"; key: SettingKey; value: unknown; before: unknown }
-  | { kind: "record"; table: EntityKey; id: string | null; newId: string | null; row: Record<string, unknown>; before: Record<string, unknown> | null };
+  | { kind: "record"; table: EntityKey; id: string | null; newId: string | null; row: Record<string, unknown>; before: Record<string, unknown> | null }
+  | { kind: "website"; action: string; fields: FormFields; before: FormFields | null };
 
 /** Tables of Ajustes the assistant may propose changes to (users and their access are never changed by it). */
 export const ASSISTANT_TABLES = (Object.keys(ENTITIES) as EntityKey[]).filter((k) => k !== "staff_users");
@@ -298,6 +300,76 @@ export async function proposeRecord(tx: Tx, who: Who, i: { table: string; id?: s
   return sign(who.id, { kind: "record", table: key, id: current ? String(current.id) : null, newId: current ? null : randomUUID(), row, before }, view);
 }
 
+// ── any form of the website (lib/assistant/website-actions.ts) ──────────────
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Names for the ids a form holds (artists, clients, services…), read under RLS. */
+async function idNames(tx: Tx, f: FormFields): Promise<Record<string, string>> {
+  const ids = [...new Set(Object.values(f).flat().filter((v) => UUID.test(v)))];
+  if (!ids.length) return {};
+  const out: Record<string, string> = {};
+  const add = (rows: { id: string; name: string | null }[]) => { for (const r of rows) if (r.name) out[r.id] = r.name; };
+  add(await tx.select({ id: artists.id, name: artists.name }).from(artists).where(inArray(artists.id, ids)));
+  add(await tx.select({ id: clients.id, name: clients.fullName }).from(clients).where(inArray(clients.id, ids)));
+  add(await tx.select({ id: services.id, name: services.nameEs }).from(services).where(inArray(services.id, ids)));
+  add(await tx.select({ id: destinations.id, name: destinations.name }).from(destinations).where(inArray(destinations.id, ids)));
+  add(await tx.select({ id: staffUsers.id, name: staffUsers.name }).from(staffUsers).where(inArray(staffUsers.id, ids)));
+  add(await tx.select({ id: bridalInquiries.id, name: clients.fullName }).from(bridalInquiries).leftJoin(clients, eq(clients.id, bridalInquiries.clientId)).where(inArray(bridalInquiries.id, ids)));
+  add(await tx.select({ id: conversations.id, name: clients.fullName }).from(conversations).leftJoin(clients, eq(clients.id, conversations.clientId)).where(inArray(conversations.id, ids)));
+  for (const q of await tx.select({ id: quotes.id, v: quotes.version }).from(quotes).where(inArray(quotes.id, ids))) out[q.id] = `v${q.v}`;
+  const [a] = await tx.select({ id: appointments.id, s: appointments.startsAt, c: clients.fullName }).from(appointments).leftJoin(clients, eq(clients.id, appointments.clientId)).where(inArray(appointments.id, ids)).limit(1);
+  if (a) out[a.id] = `${a.c ?? ""} ${fmtDateTime(a.s, "d MMM HH:mm")}`.trim();
+  return out;
+}
+
+const DAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+const showForm = (v: string | string[] | undefined, names: Record<string, string>, L: Lang) => {
+  const list = (Array.isArray(v) ? v : [v ?? ""]).filter((x) => x !== "");
+  if (!list.length) return "—";
+  return list.map((x) => (x === "on" ? trStaff("Sí", L) : names[x] ?? x)).join(", ");
+};
+
+export async function proposeWebsiteAction(tx: Tx, who: Who, i: { action: string; fields: Record<string, unknown> }): Promise<ProposalCard> {
+  const L = who.language;
+  const a = WEBSITE_ACTIONS[i.action];
+  if (!a) throw new Error("Acción desconocida");
+  if (!(Array.isArray(a.perm) ? a.perm : [a.perm]).some((p) => can(who, p))) throw new Error("Tu rol no tiene permiso para hacer este cambio.");
+  const given: FormFields = {};
+  for (const [k, v] of Object.entries(i.fields ?? {})) {
+    // _return and the like are the page's own: only the declared ones may be set
+    if (!/^[A-Za-z][\w-]*$/.test(k) && !(k in a.fields)) throw new Error(`Campos desconocidos: ${k}`);
+    given[k] = toFormValue(v);
+  }
+  if (typeof given.quoteId === "string" && given.quoteId && !given.inquiryId) given.inquiryId = (await inquiryOfQuote(tx, given.quoteId)) ?? "";
+  const before = a.prefill ? await a.prefill(tx, { ...given }) : null;
+  const fields: FormFields = { ...(before ?? {}), ...given };
+  const names = await idNames(tx, fields);
+  const label = (k: string) => {
+    if (a.fields[k]) return trStaff(a.fields[k].label, L);
+    // keys made per line, per day or per service (edit_quote, set_working_hours, set_artist_prices)
+    const part: Record<string, string> = { label: "Concepto", desc: "Descripción", qty: "Cantidad", unit: "Precio unitario", kind: "Tipo", opt: "Opcional", sel: "Seleccionada", del: "Borrar" };
+    let m = /^(label|desc|qty|unit|kind|opt|sel|del)_(.+)$/.exec(k);
+    if (m) return `${trStaff(part[m[1]], L)} · ${one(before?.[`label_${m[2]}`]) || m[2]}`;
+    if ((m = /^new_(label|desc|qty|unit|kind|opt|sel)$/.exec(k))) return `${trStaff("Nueva línea", L)} · ${trStaff(part[m[1]], L)}`;
+    if ((m = /^d(\d)_(\d)_(start|end)$/.exec(k))) return `${trStaff(DAYS[Number(m[1])], L)} ${trStaff(m[3] === "start" ? "turno {n} inicio" : "turno {n} fin", L, { n: Number(m[2]) + 1 })}`;
+    if ((m = /^price_(.+)$/.exec(k))) return `${trStaff("Precio", L)} · ${names[m[1]] ?? m[1]}`;
+    return k;
+  };
+  const same = (x: string | string[] | undefined, y: string | string[] | undefined) => JSON.stringify(x ?? "") === JSON.stringify(y ?? "");
+  const lines = Object.keys(given)
+    .filter((k) => !before || !same(before[k], given[k]) || ["id", "artistId", "quoteId"].includes(k))
+    .map((k) => ({ label: label(k), before: before && !["id", "artistId", "quoteId", "inquiryId"].includes(k) ? showForm(before[k], names, L) : "", after: showForm(given[k], names, L) }));
+  if (before && !Object.keys(given).some((k) => !same(before[k], given[k]))) throw new Error("La propuesta no cambia nada.");
+  const view: ProposalView = {
+    title: trStaff(a.title, L), lines,
+    warnings: a.sendsToClient ? [trStaff("Al aceptar se envía a la clienta.", L)] : [], canNotify: false,
+  };
+  return sign(who.id, { kind: "website", action: i.action, fields, before }, view);
+}
+
 // ── applying an accepted proposal ─────────────────────────────────────────
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -354,5 +426,36 @@ export async function applyProposal(tx: Tx, who: Who, pid: string, action: Propo
       }
       return { message: trStaff("Guardado", L), paths: ["/settings", `/settings/e/${action.table}`, "/reservar", "/novias"] };
     }
+    case "website": throw new Error("Acción desconocida"); // applied by acceptAsStaff, outside this transaction
   }
+}
+
+/**
+ * Accepts a proposal as the staff member: records its id (so it is applied once) and applies it. Forms of the
+ * website run their own transaction, so for those the id is recorded first and removed again if the form fails.
+ */
+export async function acceptAsStaff(who: Who, pid: string, action: ProposalAction, opts: { notify?: boolean } = {}): Promise<{ message: string; paths: string[] }> {
+  const claim = (tx: Tx) => tx.insert(assistantProposals).values({ id: pid, staffUserId: who.id, action: action.kind === "website" ? action.action : action.kind })
+    .onConflictDoNothing().returning({ id: assistantProposals.id })
+    .then((r) => { if (!r.length) throw new Error("Esta propuesta ya se aplicó."); });
+  if (action.kind !== "website") return asStaff(who.id, async (tx) => { await claim(tx); return applyProposal(tx, who, pid, action, opts); });
+
+  const a = WEBSITE_ACTIONS[action.action];
+  if (!a || !(Array.isArray(a.perm) ? a.perm : [a.perm]).some((p) => can(who, p))) throw new Error("Tu rol no tiene permiso para hacer este cambio.");
+  await asStaff(who.id, async (tx) => {
+    if (action.before && a.prefill && JSON.stringify(await a.prefill(tx, { ...action.fields })) !== JSON.stringify(action.before)) throw new Error(STALE);
+    await claim(tx);
+  });
+  let r: Awaited<ReturnType<typeof runWebsiteAction>>;
+  try {
+    r = await runWebsiteAction(a, action.fields);
+  } catch (e) {
+    await asStaff(who.id, (tx) => tx.delete(assistantProposals).where(eq(assistantProposals.id, pid)));
+    throw e;
+  }
+  if (!r.ok) {
+    await asStaff(who.id, (tx) => tx.delete(assistantProposals).where(eq(assistantProposals.id, pid)));
+    throw new Error(r.message ?? "No se pudo guardar.");
+  }
+  return { message: r.message ? trStaff(r.message, who.language) : trStaff("Guardado", who.language), paths: [] };
 }

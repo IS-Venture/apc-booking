@@ -19,6 +19,7 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
   const [chat, setChat] = useState<Saved>(EMPTY);
   const [text, setText] = useState("");
   const [busy, startAsk] = useTransition();
+  const [status, setStatus] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -46,12 +47,36 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
     const question = q.trim();
     if (!question || busy) return;
     setText("");
-    const base: Saved = { ...chat, items: [...chat.items, { type: "user", text: question }] };
-    setChat(base);
+    let saved: Saved = { ...chat, items: [...chat.items, { type: "user", text: question }] };
+    setChat(saved);
     startAsk(async () => {
-      const r = await askAssistant(chat.history, question, chat.decisions);
-      if (r.ok) save({ history: r.history, items: [...base.items, ...r.items], decisions: [] });
-      else save({ ...base, items: [...base.items, { type: "error", text: r.error }] });
+      // one request per step (Claude call + tools), so a long task never hits the server's time limit
+      let history = chat.history;
+      let decisions = chat.decisions;
+      let retries = 0;
+      for (let step = 0; step < 14; ) {
+        const r = await askAssistant(history, step === 0 ? question : null, decisions, step);
+        if (!r.ok) {
+          if (r.retryAfterSec && retries < 3) {
+            retries++;
+            setStatus(r.error);
+            await new Promise((ok) => setTimeout(ok, Math.min(60, r.retryAfterSec!) * 1000));
+            setStatus(null);
+            continue;
+          }
+          saved = { ...saved, items: [...saved.items, { type: "error", text: r.error }] };
+          break;
+        }
+        retries = 0;
+        history = r.history;
+        decisions = [];
+        saved = { history, items: [...saved.items, ...r.items], decisions };
+        save(saved);
+        if (r.done) break;
+        step++;
+      }
+      setStatus(null);
+      save(saved);
     });
   };
 
@@ -105,7 +130,7 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
               : i.type === "error" ? <div key={n} className="rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-sm text-bad">{i.text}</div>
               : <Proposal key={i.card.id} item={i} onDecide={decide} />
             ))}
-            {busy && <div className="text-sm text-muted"><T>Pensando…</T></div>}
+            {busy && <div className="text-sm text-muted">{status ?? tr("Pensando…")}</div>}
             <div ref={end} />
           </div>
           <form className="flex items-end gap-2 border-t border-line bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); ask(text); }}>

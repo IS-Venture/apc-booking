@@ -1,10 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// the website's forms read the signed-in user from the session cookie and revalidate pages:
+// outside a request, the test stands in for both
+const current = vi.hoisted(() => ({ staff: null as unknown }));
+vi.mock("@/lib/auth/session", () => ({ requireStaff: async () => current.staff, getStaff: async () => current.staff }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 import { and, eq, sql } from "drizzle-orm";
 import { asStaff, db } from "@/lib/db";
-import { appointmentChanges, appointments, auditLog, quoteExtras, services, staffUsers } from "@/db/schema";
+import { appointmentChanges, appointments, artistCommissions, auditLog, bridalInquiries, quoteExtras, quoteLines, quotes, services, staffUsers } from "@/db/schema";
 import { effectivePermissions } from "@/lib/auth/permissions";
 import { runTool, toolsFor, type ToolWho } from "@/lib/assistant/tools";
-import { applyProposal, readProposal } from "@/lib/assistant/proposals";
+import { acceptAsStaff, applyProposal, readProposal } from "@/lib/assistant/proposals";
 import { getSettings } from "@/lib/settings";
 import { localDate, localTime } from "@/lib/time";
 import type { ProposalCard } from "@/lib/assistant/types";
@@ -30,6 +36,12 @@ async function accept(w: ToolWho, c: ProposalCard) {
 
 /** A new appointment with Carla on a free morning a few weeks ahead (her own week, so nothing overlaps). */
 let weeks = 20;
+async function acceptWebsite(w: ToolWho, c: ProposalCard) {
+  current.staff = w;
+  const { id, action } = await readProposal(c.token, w.id);
+  return acceptAsStaff(w, id, action);
+}
+
 async function futureAppt() {
   const date = localDate(new Date(Date.now() + 7 * 86_400_000 * weeks++));
   return createAppointment(db, { artistId: await artistId("Carla"), serviceId: null, clientId: null, startsAt: zonedDateTime(date, "10:00"), durationMin: 60, notes: "prueba" });
@@ -44,7 +56,7 @@ describe("assistant tools", () => {
     expect(names(owner, "read_only").some((n) => n.startsWith("propose_"))).toBe(false);
     expect(names(artist, "on")).toContain("list_appointments");
     expect(names(artist, "on")).not.toContain("get_report");
-    expect(names(artist, "on").some((n) => n.startsWith("propose_"))).toBe(false);
+    expect(names(artist, "on").filter((n) => n.startsWith("propose_"))).toEqual(["propose_website_action"]); // her own time off
     // a tool the user does not have is refused even if the model asks for it
     expect(await runTool(toolsFor(artist, "on"), artist, "get_report", { from: "2026-01-01", to: "2026-01-31" })).toEqual({ error: expect.stringContaining("not available") });
   });
@@ -140,5 +152,69 @@ describe("assistant tools", () => {
     const owner = await who("ines@example.com");
     expect(await runTool(toolsFor(owner, "on"), owner, "propose_setting_change", { key: "ai.assistant_mode", value: "on" })).toEqual({ error: expect.stringContaining("propios ajustes") });
     expect(await runTool(toolsFor(owner, "on"), owner, "propose_record_change", { table: "staff_users", values: { role: "owner" } })).toEqual({ error: "Tabla desconocida" });
+  });
+});
+
+describe("assistant: the website's forms", () => {
+  it("reads any table the user may see, without tokens", async () => {
+    const owner = await who("ines@example.com");
+    const r = await runTool(toolsFor(owner, "read_only"), owner, "query_data", { table: "bridal_inquiries", limit: 3 });
+    if (!("data" in r)) throw new Error(JSON.stringify(r));
+    const rows = (r.data as { rows: Record<string, unknown>[] }).rows;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(Object.keys(rows[0])).not.toContain("formToken");
+    expect(Object.keys(rows[0]).some((k) => /token/i.test(k))).toBe(false);
+    const artist = await who("carla@example.com");
+    const pay = await runTool(toolsFor(artist, "read_only"), artist, "query_data", { table: "payments" });
+    expect((pay as { data: { count: number } }).data.count).toBe(0); // RLS: artists see no payments
+    expect(await runTool(toolsFor(owner, "read_only"), owner, "query_data", { table: "auth_tokens" })).toEqual({ error: "Tabla desconocida" });
+  });
+
+  it("changes an artist's commission through the payouts form, once", async () => {
+    const owner = await who("ines@example.com");
+    const ana = await artistId("Daniela");
+    const c = await card(owner, "propose_website_action", { action: "set_commission", fields: { artistId: ana, percent: 75 } });
+    expect(c.view.lines).toContainEqual({ label: "Comisión (%)", before: "", after: "75" });
+    await acceptWebsite(owner, c);
+    const [row] = await db.select().from(artistCommissions).where(eq(artistCommissions.artistId, ana));
+    expect(row.percentBp).toBe(7500);
+    await expect(acceptWebsite(owner, c)).rejects.toThrow(/ya se aplicó/);
+  });
+
+  it("an admin without payouts cannot propose a commission", async () => {
+    const admin = await who("asistente@example.com");
+    const r = await runTool(toolsFor(admin, "on"), admin, "propose_website_action", { action: "set_commission", fields: { artistId: await artistId("Daniela"), percent: 10 } });
+    expect(r).toEqual({ error: expect.stringContaining("permiso") });
+  });
+
+  it("drafts a quote for an inquiry and edits one line, keeping the rest", async () => {
+    const owner = await who("ines@example.com");
+    const [inq] = await db.select().from(bridalInquiries).where(sql`not exists (select 1 from quotes q where q.inquiry_id = ${bridalInquiries.id}) and ${bridalInquiries.artistId} is not null`).limit(1);
+    // a quote needs the additional socials assigned: ask for none
+    await db.update(bridalInquiries).set({ extraSocials: 0, hairInterest: "no" }).where(eq(bridalInquiries.id, inq.id));
+    const before = await db.select().from(quotes).where(eq(quotes.inquiryId, inq.id));
+    const c = await card(owner, "propose_website_action", { action: "create_quote", fields: { id: inq.id } });
+    const r = await acceptWebsite(owner, c);
+    expect(r.message).toBeTruthy();
+    const after = await db.select().from(quotes).where(eq(quotes.inquiryId, inq.id));
+    expect(after.length).toBe(before.length + 1);
+    const q = after[0];
+    const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));
+    expect(lines.length).toBeGreaterThan(0);
+    const l = lines[0];
+    const edit = await card(owner, "propose_website_action", { action: "edit_quote", fields: { quoteId: q.id, [`unit_${l.id}`]: 12345 } });
+    expect(edit.view.lines.find((x) => x.label.startsWith("Precio unitario · "))?.after).toBe("12345");
+    await acceptWebsite(owner, edit);
+    const lines2 = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));
+    expect(lines2.find((x) => x.id === l.id)?.unitCents).toBe(l.kind === "discount" ? -1234500 : 1234500);
+    expect(lines2.length).toBe(lines.length);
+    expect(lines2.find((x) => x.id === lines[1]?.id)?.labelEs).toBe(lines[1]?.labelEs);
+  });
+
+  it("a form error comes back as the website's message and the card can be retried", async () => {
+    const owner = await who("ines@example.com");
+    const c = await card(owner, "propose_website_action", { action: "set_commission", fields: { artistId: await artistId("Daniela"), percent: 150 } });
+    await expect(acceptWebsite(owner, c)).rejects.toThrow(/Comisión inválida/);
+    await expect(acceptWebsite(owner, c)).rejects.toThrow(/Comisión inválida/); // not "already applied"
   });
 });
