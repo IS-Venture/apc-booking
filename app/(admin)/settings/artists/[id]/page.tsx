@@ -37,7 +37,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
     const hours = await tx.select().from(workingHours).where(eq(workingHours.artistId, id)).orderBy(asc(workingHours.startTime));
     const off = await tx.select().from(timeOff).where(and(eq(timeOff.artistId, id), gte(timeOff.endsAt, new Date()))).orderBy(asc(timeOff.startsAt));
     // commissions are owner only (RLS); other roles never load them
-    const [rate] = can(staff.role, "payouts") ? await tx.select().from(artistCommissions).where(eq(artistCommissions.artistId, id)) : [];
+    const [rate] = can(staff, "payouts") ? await tx.select().from(artistCommissions).where(eq(artistCommissions.artistId, id)) : [];
     const svcs = (await tx.select().from(services).where(eq(services.active, true)).orderBy(asc(services.sort), asc(services.nameEs))).filter((x) => a.skills.includes(x.skillRequired));
     const prices = await tx.select().from(servicePrices);
     const [bridal] = await tx.select().from(artistBridal).where(eq(artistBridal.artistId, id));
@@ -171,7 +171,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
               </div>
             </div>
           </Card>
-          {can(staff.role, "payouts") && (
+          {can(staff, "payouts") && (
             <Card title="Comisión" id="comision" actions={<Link href="/payouts" className="link text-xs"><T>Pagos a artistas →</T></Link>}>
               <form action={saveCommission} className="space-y-3">
                 <input type="hidden" name="artistId" value={id} />

@@ -140,7 +140,7 @@ export async function quickApptStatus(id: string, status: "confirmed" | "no_show
 /** Fingerprint of the visible range; the calendar polls it to pick up other staff members' changes. */
 export async function calendarVersionAction(fromIso: string, toIso: string, artistIds: string[]): Promise<string | null> {
   const staff = await requireStaff();
-  if (!can(staff.role, "calendar.view") && !can(staff.role, "calendar.own")) return null;
+  if (!can(staff, "calendar.view") && !can(staff, "calendar.own")) return null;
   const from = new Date(fromIso);
   const to = new Date(toIso);
   if (Number.isNaN(+from) || Number.isNaN(+to) || +to - +from > 40 * 86_400_000) return null;
@@ -173,7 +173,7 @@ export async function setApptStatus(fd: FormData) {
     const status = str(fd, "status") as (typeof STATUSES)[number];
     if (!STATUSES.includes(status)) throw new Error("Estado no válido");
     const collect = status === "completed" ? collectionFrom(fd) : null;
-    if (collect && collect.how !== "later" && !can(staff.role, "payments.record")) throw new Error("No tienes permiso para registrar pagos");
+    if (collect && collect.how !== "later" && !can(staff, "payments.record")) throw new Error("No tienes permiso para registrar pagos");
     await asStaff(staff.id, async (tx) => {
       await tx.update(appointments).set({ status, holdExpiresAt: null, cancelledReason: status === "cancelled" ? str(fd, "reason") || "staff" : null }).where(eq(appointments.id, id));
       if (collect) await collectAppointmentBalance(tx, id, { ...collect, reference: strOrNull(fd, "reference"), recordedBy: staff.id, send: true });

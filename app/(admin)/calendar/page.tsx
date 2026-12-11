@@ -20,13 +20,13 @@ export async function generateMetadata() {
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff();
   const { tr, te, fd, fdt, locale } = await getStaffI18n();
-  if (!can(staff.role, "calendar.view") && !can(staff.role, "calendar.own")) return null;
+  if (!can(staff, "calendar.view") && !can(staff, "calendar.own")) return null;
   const sp = await searchParams;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date : todayLocal();
   const view = sp.view === "week" ? "week" : "day";
   const weekStart = addDays(date, -((weekdayOf(date) + 6) % 7)); // Monday
   const days = view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const onlyOwn = !can(staff.role, "calendar.view");
+  const onlyOwn = !can(staff, "calendar.view");
   const artistFilter = onlyOwn ? (staff.artistId ? [staff.artistId] : ["00000000-0000-0000-0000-000000000000"]) : sp.artist ? [sp.artist] : undefined;
 
   const q = (sp.q ?? "").trim().slice(0, 80);
@@ -61,7 +61,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const nav = (d: string, v = view) => href({ date: d, view: v });
   const artistName = Object.fromEntries(data.artists.map((a) => [a.id, a.name]));
   const step = view === "day" ? 1 : 7;
-  const canEdit = can(staff.role, "calendar.edit");
+  const canEdit = can(staff, "calendar.edit");
   return (
     <>
       <PageHeader

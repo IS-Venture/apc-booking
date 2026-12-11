@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { asc } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { requireStaff } from "@/lib/auth/session";
@@ -20,6 +20,8 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
   const sp = await searchParams;
   if (!(entity in ENTITIES)) notFound();
   const key = entity as EntityKey;
+  // users have their own page with access settings and owner safeguards
+  if (key === "staff_users") redirect("/settings/users");
   const def = ENTITIES[key];
   const staff = await requireStaff(def.perm);
   const { tr } = await getStaffI18n();

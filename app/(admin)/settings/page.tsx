@@ -27,23 +27,23 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
 
   const data = await asStaff(staff.id, async (tx) => {
     const counts: Partial<Record<EntityKey, number>> = {};
-    for (const k of ENTITY_KEYS.filter((k) => can(role, ENTITIES[k].perm))) {
+    for (const k of ENTITY_KEYS.filter((k) => can(staff, ENTITIES[k].perm))) {
       const t = ENTITIES[k].table as unknown as PgTable;
       counts[k] = (await tx.select({ n: sql<number>`count(*)::int` }).from(t))[0].n;
     }
-    const settingsOk = can(role, "settings");
-    const pricingOk = settingsOk || can(role, "pricing");
+    const settingsOk = can(staff, "settings");
+    const pricingOk = settingsOk || can(staff, "pricing");
     return {
       counts,
       settings: await getSettings(tx),
       artists: settingsOk ? await tx.select({ id: artists.id, name: artists.name, color: artists.color, active: artists.active }).from(artists).orderBy(asc(artists.sort), asc(artists.name)) : [],
       services: settingsOk ? await tx.select({ active: services.active, bookableOnline: services.bookableOnline }).from(services) : [],
       packages: pricingOk ? await tx.select({ option: packages.option, basePriceCents: packages.basePriceCents, active: packages.active }).from(packages).orderBy(asc(packages.basePriceCents)) : [],
-      staffActive: can(role, "users") ? (await tx.select({ n: sql<number>`count(*)::int` }).from(staffUsers).where(eq(staffUsers.active, true)))[0].n : 0,
+      staffActive: can(staff, "users") ? (await tx.select({ n: sql<number>`count(*)::int` }).from(staffUsers).where(eq(staffUsers.active, true)))[0].n : 0,
     };
   });
 
-  const topics = settingsTopics({ ...data, role, locale, tr, optionLabel: (o) => te("option", o), appUrl });
+  const topics = settingsTopics({ ...data, role, permissions: staff.permissions, locale, tr, optionLabel: (o) => te("option", o), appUrl });
   const q = (sp.q ?? "").trim();
   const current = q ? null : topics.find((t) => t.id === sp.topic) ?? topics[0];
   const results = q ? searchRows(topics, q, tr) : [];

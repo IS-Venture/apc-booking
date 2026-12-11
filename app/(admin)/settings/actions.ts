@@ -19,7 +19,7 @@ export async function saveEntity(fd: FormData) {
   const key = str(fd, "_entity") as EntityKey;
   const def = ENTITIES[key];
   const ret = str(fd, "_return") || `/settings/e/${key}`;
-  if (!def) back(ret, { error: "Tabla desconocida" });
+  if (!def || key === "staff_users") back(ret, { error: "Tabla desconocida" }); // users: settings/users/actions.ts
   const staff = await requireStaff(def.perm);
   const id = str(fd, "_id");
   try {
@@ -47,6 +47,7 @@ export async function deleteEntity(fd: FormData) {
   const key = str(fd, "_entity") as EntityKey;
   const def = ENTITIES[key];
   const ret = str(fd, "_return") || `/settings/e/${key}`;
+  if (!def || key === "staff_users") back(ret, { error: "Tabla desconocida" }); // users are deactivated, never deleted
   const staff = await requireStaff(def.perm);
   const id = str(fd, "_id");
   try {
@@ -68,7 +69,7 @@ export async function saveSettings(fd: FormData) {
   const group = str(fd, "_group");
   const ret = `/settings/rules?group=${group}`;
   const keys = (Object.keys(SETTING_DEFS) as SettingKey[]).filter((k) => k.startsWith(group + "."));
-  const allowed = can(staff.role, "settings") || (can(staff.role, "pricing") && ["bridal", "quotes"].includes(group));
+  const allowed = can(staff, "settings") || (can(staff, "pricing") && ["bridal", "quotes"].includes(group));
   if (!allowed) back(ret, { error: "Tu rol no puede cambiar estas reglas." });
   try {
     await asStaff(staff.id, async (tx) => {

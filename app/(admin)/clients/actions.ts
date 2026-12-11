@@ -2,6 +2,7 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { canMergeClients } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
 import { clients } from "@/db/schema";
 import { back, friendlyError, isRedirect, str } from "@/lib/actions";
@@ -57,7 +58,7 @@ export async function mergeClient(fd: FormData) {
   const into = str(fd, "into");
   const from = str(fd, "from");
   // merging moves appointments and payments, which only owner/admin may write
-  if (!["owner", "admin"].includes(staff.role)) back(`/clients/${into}`, { error: "Solo dueña o administración pueden unir fichas." });
+  if (!canMergeClients(staff)) back(`/clients/${into}`, { error: "Unir fichas requiere acceso a clientes, citas, mensajes y pagos." });
   try {
     await asStaff(staff.id, async (tx) => {
       await mergeClients(tx, into, from);
