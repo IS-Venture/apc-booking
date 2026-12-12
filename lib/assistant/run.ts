@@ -51,6 +51,8 @@ export type StepResult = { history: Msg[]; items: ChatItem[]; done: boolean };
  */
 export async function assistantStep(p: {
   who: ToolWho & { name: string }; mode: AssistantMode; model: string; studio: string; history: Msg[]; text?: string; decisions: Decision[]; step: number;
+  /** Called with each piece of Claude's answer as it is written, so the panel can show it while it comes. */
+  onText?: (delta: string) => void;
 }): Promise<StepResult> {
   const ai = anthropic();
   if (!ai) throw new Error("Falta ANTHROPIC_API_KEY: el asistente no está disponible.");
@@ -72,7 +74,7 @@ export async function assistantStep(p: {
     return { history: messages, items, done: true };
   }
 
-  const res = await create(ai, { model: p.model, system: system(p.who, p.mode, p.studio), tools: toolParams(tools), messages });
+  const res = await create(ai, { model: p.model, system: system(p.who, p.mode, p.studio), tools: toolParams(tools), messages }, p.onText);
   messages.push({ role: "assistant", content: res.content as Anthropic.Beta.BetaContentBlockParam[] });
   const text = res.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("").trim();
   if (text) items.push({ type: "assistant", text });
@@ -121,7 +123,7 @@ export function explainError(e: unknown, L: "es" | "en"): { message: string; ret
   return { message: trStaff("El asistente falló: {detail}", L, { detail: e instanceof Error ? e.message.slice(0, 300) : String(e) }) };
 }
 
-async function create(ai: Anthropic, r: { model: string; system: string; tools: Anthropic.Beta.BetaTool[]; messages: Msg[] }) {
+async function create(ai: Anthropic, r: { model: string; system: string; tools: Anthropic.Beta.BetaTool[]; messages: Msg[] }, onText?: (delta: string) => void) {
   const base = {
     model: r.model, max_tokens: 16000, system: r.system, tools: r.tools, messages: r.messages,
     // the tools and system prompt repeat on every step: cache the conversation prefix
@@ -133,11 +135,18 @@ async function create(ai: Anthropic, r: { model: string; system: string; tools: 
     thinking: { type: "adaptive" as const, block_binding: { prefix_mismatch_behavior: "drop_block" as const } },
   } as Anthropic.Beta.MessageCreateParamsNonStreaming;
   const binding = "thinking-binding-controls-2026-08-01";
+  // streamed so the answer shows up as it is written; the final message is the same as a plain call's
+  let sent = false;
+  const run = (params: Anthropic.Beta.MessageCreateParamsNonStreaming) => {
+    const stream = ai.beta.messages.stream(params as Parameters<typeof ai.beta.messages.stream>[0]);
+    stream.on("text", (delta) => { sent = true; onText?.(delta); });
+    return stream.finalMessage();
+  };
   try {
     // if the model declines, the API retries on its default fallback model
-    return await ai.beta.messages.create({ ...base, betas: [binding, "server-side-fallback-2026-07-01"], fallbacks: "default" } as Anthropic.Beta.MessageCreateParamsNonStreaming);
+    return await run({ ...base, betas: [binding, "server-side-fallback-2026-07-01"], fallbacks: "default" } as Anthropic.Beta.MessageCreateParamsNonStreaming);
   } catch (e) {
-    if (e instanceof Anthropic.BadRequestError && !/signature|thinking/i.test(e.message)) return ai.beta.messages.create({ ...base, betas: [binding] });
+    if (!sent && e instanceof Anthropic.BadRequestError && !/signature|thinking/i.test(e.message)) return run({ ...base, betas: [binding] });
     throw e;
   }
 }
