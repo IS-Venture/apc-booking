@@ -220,7 +220,8 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
   - The topics are defined in `app/(admin)/settings/topics.ts`.
 - Ajustes: artists (level, skills, hours, time off), services, prices per artist level, bridal packages, destinations, seasons, travel rates, hotel rules, Ana Paula extras, bridal price per artist.
 - About 50 rules and texts: brand, limits, policies, deposits, reminders, AI tone and models.
-- Message templates, FAQ, quick replies, users and roles.
+- Message templates, FAQ, quick replies.
+- Users and access (Ajustes → Usuarios y accesos, `/settings/users`): add office users and pick what each one can see or do (calendar, clients, messages, brides, quotes, bridal prices, payments, reports, artist payouts, studio settings, user management). Picking a role fills in its defaults; admin and quoter users can then be adjusted one by one (stored in `staff_users.permissions`, null = role defaults). Owner and artist access is fixed. RLS checks the same permissions (`app.can()`, `db/migrations/0016_staff_permissions.sql`). Only an owner can add or change an owner, nobody can switch off their own user or their own user access, and one active owner must remain.
 - Audit log of price, quote and payment changes.
 - Reports for a chosen period:
   - inquiry funnel and conversion;

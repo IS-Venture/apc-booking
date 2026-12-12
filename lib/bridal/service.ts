@@ -6,9 +6,10 @@ import {
   quoteExtras, quoteLines, quotes, seasons, travelRates,
 } from "@/db/schema";
 import {
-  assignmentIssues, bridalDay, bridalWindow, onSiteMinutes, socialArtistsNeeded, type AssignmentIssue, type BridalArtist, type BridalAssignment, type BridalDay, pickHairArtist,
+  assignmentIssues, bridalDay, bridalWindow, hairPlan, onSiteMinutes, socialArtistsNeeded, splitEvenly, suggestHairHelpers, type AssignmentIssue, type BridalArtist, type BridalAssignment, type BridalDay,
+  type HairRule, pickHairArtist,
 } from "../availability/bridal";
-import { bridalPrices, buildQuoteDraft, hotelNights, quoteTotals, sortLines, tierFor, type PricingArtist } from "../pricing/quote";
+import { bridalPrices, buildQuoteDraft, hotelNights, locationOf, quoteTotals, sortLines, tierFor, type BridalLocation, type PricingArtist, type PricingSettings } from "../pricing/quote";
 import { busyByArtist } from "../calendar";
 import { getSettings, type Settings } from "../settings";
 import { addDays, todayLocal } from "../time";
@@ -27,13 +28,25 @@ export async function loadBridalArtists(ex: Executor): Promise<ArtistRow[]> {
 export const asBridalArtist = (a: ArtistRow): BridalArtist => ({ id: a.id, level: a.level, skills: a.skills, active: a.active, offered: !!a.bridal?.offered });
 export const asPricingArtist = (a: ArtistRow): PricingArtist => ({
   id: a.id, name: a.name, priceCents: a.bridal?.priceCents ?? null, socialPriceCents: a.bridal?.socialPriceCents ?? null, includedSocials: a.bridal?.includedSocials ?? null,
+  studioPriceCents: a.bridal?.studioPriceCents ?? null, travelPriceCents: a.bridal?.travelPriceCents ?? null,
   includesEs: a.bridal?.includesEs ?? null, includesEn: a.bridal?.includesEn ?? null,
 });
 
 export const socialRule = (s: Settings) => ({ min: s["bridal.social_artist_min"], max: s["bridal.social_artist_max"] });
+/** Hair at a wedding: the package's included socials, the bride's hairstylist's maximum, the additional hairstylists' range. */
+export const hairRuleOf = (s: Settings, pkg: { hairIncludedSocials: number } | null | undefined): HairRule => ({
+  included: pkg?.hairIncludedSocials ?? 0, leadMax: s["bridal.hair_lead_max_socials"], helper: { min: s["bridal.hair_helper_min"], max: s["bridal.hair_helper_max"] },
+});
+export const pricingSettings = (s: Settings): PricingSettings => ({
+  extraSocialMarkupPct: s["bridal.extra_social_markup_pct"],
+  hairRule: { leadMax: s["bridal.hair_lead_max_socials"], helper: { min: s["bridal.hair_helper_min"], max: s["bridal.hair_helper_max"] } },
+  studioIncludesEs: s["bridal.studio_includes_es"], studioIncludesEn: s["bridal.studio_includes_en"],
+});
 
 export type DayQuery = {
-  date: string; destinationId?: string | null; readyBy?: string | null; extraSocials?: number;
+  date: string; destinationId?: string | null; destinationOther?: string | null; readyBy?: string | null; extraSocials?: number;
+  /** guests who want hair besides the bride (for the number of additional hairstylists) */
+  hairSocials?: number;
   /** the bride's artist, for her durations and included socials (none = team package) */
   leadArtistId?: string | null;
   excludeBookingId?: string | null; excludeInquiryId?: string | null; settings?: Settings;
@@ -42,6 +55,10 @@ export type DayQuery = {
 export type DayResult = {
   day: BridalDay; window: { start: Date; end: Date }; nights: { before: boolean; after: boolean };
   artists: ArtistRow[]; socialArtists: number;
+  /** additional hairstylists the hair socials need (when the bride wants hair) */
+  hairHelpers: number;
+  /** studio, home city or another city */
+  location: BridalLocation;
   /** open inquiries that day (for the "quote pending" notes): id → client name */
   pendingNames: Record<string, string>;
 };
@@ -58,8 +75,10 @@ export async function bridalDayFor(ex: Executor, q: DayQuery): Promise<DayResult
   const tier = tierFor(lead?.level);
   const pkg = pkgs.find((p) => p.option === tier) ?? pkgs.find((p) => p.option === "team") ?? pkgs[0];
   const socialArtists = socialArtistsNeeded(extraSocials, socialRule(s));
+  const hairHelpers = hairPlan(q.hairSocials ?? 0, hairRuleOf(s, pkg)).helpers.length;
+  const location = locationOf(dest ?? null, q.destinationOther);
   const nights = hotelNights(rule ?? null, q.readyBy ?? null);
-  const included = pkg ? bridalPrices(pkg, lead ? asPricingArtist(lead) : null).includedSocials : 0;
+  const included = pkg ? bridalPrices(pkg, lead ? asPricingArtist(lead) : null, location).includedSocials : 0;
   const window = bridalWindow({
     weddingDate: q.date, readyBy: q.readyBy ?? null,
     serviceMin: onSiteMinutes({ brideMin: pkg?.brideDurationMin ?? 120, socialMin: pkg?.socialDurationMin ?? 45, includedSocials: included, extraSocials, socialArtists }),
@@ -103,15 +122,20 @@ export async function bridalDayFor(ex: Executor, q: DayQuery): Promise<DayResult
     anaPaulaDailyLimit: s["bridal.ana_paula_daily_limit"], anaPaulaYearFull: yearFull,
     oneWeddingPerArtistPerDay: s["bridal.one_wedding_per_artist"], fewSpotsThreshold: s["bridal.few_spots_threshold"],
   });
-  return { day, window, nights, artists: all, socialArtists, pendingNames: Object.fromEntries(open.map((i) => [i.id, i.name ?? ""])) };
+  return { day, window, nights, artists: all, socialArtists, hairHelpers, location, pendingNames: Object.fromEntries(open.map((i) => [i.id, i.name ?? ""])) };
 }
 
 type Inquiry = typeof bridalInquiries.$inferSelect;
 
-/** The artists picked for a bride: her artist, the additional socials and hair. */
+/** The artists picked for a bride: her artist, the additional socials (with how many each does) and hair. */
 export async function assignmentOf(ex: Executor, inq: Pick<Inquiry, "id" | "artistId">): Promise<BridalAssignment> {
-  const rows = await ex.select().from(bridalInquiryArtists).where(eq(bridalInquiryArtists.inquiryId, inq.id)).orderBy(asc(bridalInquiryArtists.sort));
-  return { leadId: inq.artistId, socialIds: rows.filter((r) => r.role === "makeup").map((r) => r.artistId), hairId: rows.find((r) => r.role === "hair")?.artistId ?? null };
+  const rows = await ex.select().from(bridalInquiryArtists).where(eq(bridalInquiryArtists.inquiryId, inq.id)).orderBy(asc(bridalInquiryArtists.sort), asc(bridalInquiryArtists.createdAt));
+  const makeup = rows.filter((r) => r.role === "makeup");
+  const hair = rows.filter((r) => r.role === "hair");
+  return {
+    leadId: inq.artistId, socialIds: makeup.map((r) => r.artistId), socialCounts: makeup.map((r) => r.socials),
+    hairId: hair[0]?.artistId ?? null, hairHelperIds: hair.slice(1).map((r) => r.artistId),
+  };
 }
 
 export async function activeBookingOf(ex: Executor, inquiryId: string) {
@@ -123,11 +147,11 @@ export async function activeBookingOf(ex: Executor, inquiryId: string) {
 export async function inquiryDay(ex: Executor, inq: Inquiry, settings?: Settings) {
   const booking = await activeBookingOf(ex, inq.id);
   const r = await bridalDayFor(ex, {
-    date: inq.weddingDate, destinationId: inq.destinationId, readyBy: inq.readyByTime?.slice(0, 5) ?? null, extraSocials: inq.extraSocials,
-    leadArtistId: inq.artistId, excludeBookingId: booking?.id, excludeInquiryId: inq.id, settings,
+    date: inq.weddingDate, destinationId: inq.destinationId, destinationOther: inq.destinationOther, readyBy: inq.readyByTime?.slice(0, 5) ?? null, extraSocials: inq.extraSocials,
+    hairSocials: inq.hairSocials, leadArtistId: inq.artistId, excludeBookingId: booking?.id, excludeInquiryId: inq.id, settings,
   });
   const assignment = await assignmentOf(ex, inq);
-  return { ...r, booking, assignment, issues: assignmentIssues(assignment, r.day, r.socialArtists, { hairWanted: inq.hairInterest !== "no" }) };
+  return { ...r, booking, assignment, issues: assignmentIssues(assignment, r.day, r.socialArtists, { hairWanted: inq.hairInterest !== "no", extraSocials: inq.extraSocials, hairHelpers: r.hairHelpers }) };
 }
 
 /** Spanish text of an assignment issue (staff errors; English in messages/staff-en.ts). */
@@ -136,7 +160,10 @@ export function issueText(i: AssignmentIssue, names: Record<string, string>): st
     case "no_lead": return "Primero asigna la artista de la novia.";
     case "socials_missing": return `Faltan artistas para los socials adicionales: se necesitan ${i.needed}, hay ${i.have}.`;
     case "too_many_socials": return `Sobran artistas para los socials adicionales: se necesitan ${i.needed}, hay ${i.have}.`;
+    case "socials_unassigned": return `Faltan socials adicionales por asignar: la novia pidió ${i.needed}, las artistas suman ${i.have}.`;
+    case "socials_overassigned": return `Los socials de las artistas adicionales no cuadran: la novia pidió ${i.needed}, las artistas suman ${i.have} (cada una debe tener al menos 1).`;
     case "hair_missing": return "Falta la artista de peinado (o cambia Peinado a “No”).";
+    case "hair_helpers_missing": return `Faltan peinadoras adicionales para los peinados de socials: se necesitan ${i.needed}, hay ${i.have}.`;
     case "duplicate": return `${names[i.artistId] ?? "Una artista"} ya tiene otra función en esta boda: cada artista hace una sola cosa (novia, socials o peinado).`;
     case "not_free": return `${names[i.artistId] ?? "Una artista"} no está libre ese día.`;
   }
@@ -146,58 +173,110 @@ export class AssignmentError extends Error {}
 
 /**
  * Saves the artists of a bride. Staff may save part of the team (the quote waits until it is complete),
- * but never an artist who is not free or the same artist twice. If the wedding is already booked,
- * its calendar follows (syncBookingArtists). Returns open quotes of other brides with the same artists.
+ * but never an artist who is not free or the same artist twice. socialCounts, when given, is how many
+ * socials each additional artist does (and becomes the bride's number of additional socials); without it
+ * her socials are split evenly. If the wedding is already booked, its calendar follows
+ * (syncBookingArtists) and so do the artists on its quote lines (their commission). Returns open quotes
+ * of other brides with the same artists.
  */
 export async function setAssignment(ex: Executor, inquiryId: string, a: BridalAssignment) {
   const [inq] = await ex.select().from(bridalInquiries).where(eq(bridalInquiries.id, inquiryId));
   if (!inq) throw new AssignmentError("Solicitud no encontrada");
-  const socialIds = a.socialIds.filter(Boolean);
-  const next = { leadId: a.leadId || null, socialIds, hairId: a.hairId || null };
+  const picks = a.socialIds.map((id, i) => ({ id, n: a.socialCounts?.[i] })).filter((p) => !!p.id);
+  const typed = !!a.socialCounts && picks.every((p) => p.n != null && Number.isFinite(p.n));
+  const socialIds = picks.map((p) => p.id);
+  const socialCounts = typed ? picks.map((p) => Math.max(0, Math.floor(p.n!))) : splitEvenly(inq.extraSocials, socialIds.length);
+  const extraSocials = typed ? socialCounts.reduce((x, y) => x + y, 0) : inq.extraSocials;
+  const next: BridalAssignment = { leadId: a.leadId || null, socialIds, socialCounts, hairId: a.hairId || null, hairHelperIds: (a.hairHelperIds ?? []).filter(Boolean) };
   const d = await bridalDayFor(ex, {
-    date: inq.weddingDate, destinationId: inq.destinationId, readyBy: inq.readyByTime?.slice(0, 5) ?? null, extraSocials: inq.extraSocials,
-    leadArtistId: next.leadId, excludeBookingId: (await activeBookingOf(ex, inq.id))?.id, excludeInquiryId: inq.id,
+    date: inq.weddingDate, destinationId: inq.destinationId, destinationOther: inq.destinationOther, readyBy: inq.readyByTime?.slice(0, 5) ?? null, extraSocials,
+    hairSocials: inq.hairSocials, leadArtistId: next.leadId, excludeBookingId: (await activeBookingOf(ex, inq.id))?.id, excludeInquiryId: inq.id,
   });
   const names = Object.fromEntries(d.artists.map((x) => [x.id, x.name]));
   const lead = d.artists.find((x) => x.id === next.leadId);
+  const does = (id: string, skill: string) => !!d.artists.find((x) => x.id === id)?.skills.includes(skill);
   if (next.leadId && (!lead || !lead.skills.includes("makeup"))) throw new AssignmentError("La artista de la novia debe hacer maquillaje.");
-  for (const id of socialIds) if (!d.artists.find((x) => x.id === id)?.skills.includes("makeup")) throw new AssignmentError(`${names[id] ?? "Una artista"} no hace maquillaje.`);
-  if (next.hairId && !d.artists.find((x) => x.id === next.hairId)?.skills.includes("hair")) throw new AssignmentError(`${names[next.hairId] ?? "Una artista"} no hace peinado.`);
-  const blocking = assignmentIssues(next, d.day, d.socialArtists).filter((i) => i.code === "not_free" || i.code === "duplicate" || i.code === "too_many_socials");
+  for (const id of socialIds) if (!does(id, "makeup")) throw new AssignmentError(`${names[id] ?? "Una artista"} no hace maquillaje.`);
+  for (const id of [next.hairId, ...next.hairHelperIds!]) if (id && !does(id, "hair")) throw new AssignmentError(`${names[id] ?? "Una artista"} no hace peinado.`);
+  const blocking = assignmentIssues(next, d.day, d.socialArtists).filter((i) => i.code === "not_free" || i.code === "duplicate");
   if (blocking.length) throw new AssignmentError(issueText(blocking[0], names));
 
-  await ex.update(bridalInquiries).set({ artistId: next.leadId, option: tierFor(lead?.level) }).where(eq(bridalInquiries.id, inq.id));
+  const before = await assignmentOf(ex, inq);
+  await ex.update(bridalInquiries).set({ artistId: next.leadId, option: tierFor(lead?.level), extraSocials }).where(eq(bridalInquiries.id, inq.id));
   await ex.delete(bridalInquiryArtists).where(eq(bridalInquiryArtists.inquiryId, inq.id));
   const rows = [
-    ...socialIds.map((artistId, sort) => ({ inquiryId: inq.id, artistId, role: "makeup" as const, sort })),
-    ...(next.hairId ? [{ inquiryId: inq.id, artistId: next.hairId, role: "hair" as const, sort: 0 }] : []),
+    ...socialIds.map((artistId, sort) => ({ inquiryId: inq.id, artistId, role: "makeup" as const, sort, socials: socialCounts[sort] })),
+    ...[next.hairId, ...next.hairHelperIds!].map((artistId, sort) => ({ inquiryId: inq.id, artistId, role: "hair" as const, sort })).filter((r): r is typeof r & { artistId: string } => !!r.artistId),
   ];
   if (rows.length) await ex.insert(bridalInquiryArtists).values(rows);
+  await remapQuoteArtists(ex, inq.id, before, next);
   const booking = await activeBookingOf(ex, inq.id);
   if (booking) await syncBookingArtists(ex, booking.id);
-  const ids = [next.leadId, ...socialIds, next.hairId].filter((x): x is string => !!x);
+  const ids = [next.leadId, ...socialIds, next.hairId, ...next.hairHelperIds!].filter((x): x is string => !!x);
   const clashes = ids.flatMap((id) => d.day.status[id]?.pending.map((p) => ({ artist: names[id], bride: d.pendingNames[p] ?? "" })) ?? []);
   return { clashes };
 }
 
-/** Drops social artists beyond what the number of socials needs (after the bride changes her socials). */
 /**
- * Keeps the assigned team in line with the bride's answers: fewer socials → fewer additional artists;
- * no hair → no hair artist; hair wanted and nobody picked → the first free hair artist who has no other
- * role on this wedding (staff can change her). Run after the inquiry changes.
+ * An artist replaced by another in the same place on the wedding (the bride's artist, the n-th additional
+ * artist, the hairstylist…) hands over her lines on this bride's quotes, so the commission follows who
+ * does the work. Line labels and prices stay as quoted.
+ */
+async function remapQuoteArtists(ex: Executor, inquiryId: string, before: BridalAssignment, after: BridalAssignment) {
+  const map = new Map<string, string>();
+  const zip = (from: (string | null)[], to: (string | null)[]) => from.forEach((o, i) => { const n = to[i]; if (o && n && o !== n) map.set(o, n); });
+  zip([before.leadId], [after.leadId]);
+  zip(before.socialIds, after.socialIds);
+  zip([before.hairId], [after.hairId]);
+  zip(before.hairHelperIds ?? [], after.hairHelperIds ?? []);
+  if (!map.size) return;
+  const qs = await ex.select({ id: quotes.id }).from(quotes).where(and(eq(quotes.inquiryId, inquiryId), ne(quotes.status, "superseded")));
+  if (!qs.length) return;
+  const lines = await ex.select({ id: quoteLines.id, artistId: quoteLines.artistId }).from(quoteLines).where(inArray(quoteLines.quoteId, qs.map((q) => q.id)));
+  // line by line, so two artists who swap places do not end up with each other's lines twice
+  for (const l of lines) {
+    const to = l.artistId ? map.get(l.artistId) : undefined;
+    if (to) await ex.update(quoteLines).set({ artistId: to }).where(eq(quoteLines.id, l.id));
+  }
+}
+
+/**
+ * Keeps the assigned team in line with the bride's answers: when the additional socials no longer add up
+ * (staff changed the number), as many artists as needed share them evenly; no hair → no hairstylists;
+ * hair wanted → the first free hairstylist with no other role here, plus the additional hairstylists the
+ * hair socials need (staff can change them). Run after the inquiry changes.
  */
 export async function fitAssignment(ex: Executor, inq: Inquiry, s: Settings) {
-  const needed = socialArtistsNeeded(inq.extraSocials, socialRule(s));
-  const rows = await ex.select().from(bridalInquiryArtists).where(eq(bridalInquiryArtists.inquiryId, inq.id)).orderBy(asc(bridalInquiryArtists.sort));
-  const drop = [
-    ...rows.filter((r) => r.role === "makeup").slice(needed),
-    ...(inq.hairInterest === "no" ? rows.filter((r) => r.role === "hair") : []),
-  ].map((r) => r.id);
+  const rows = await ex.select().from(bridalInquiryArtists).where(eq(bridalInquiryArtists.inquiryId, inq.id)).orderBy(asc(bridalInquiryArtists.sort), asc(bridalInquiryArtists.createdAt));
+  const makeup = rows.filter((r) => r.role === "makeup");
+  const hair = rows.filter((r) => r.role === "hair");
+  const drop: string[] = [];
+  if (makeup.reduce((x, r) => x + r.socials, 0) !== inq.extraSocials) {
+    const keep = makeup.slice(0, socialArtistsNeeded(inq.extraSocials, socialRule(s)));
+    drop.push(...makeup.slice(keep.length).map((r) => r.id));
+    const counts = splitEvenly(inq.extraSocials, keep.length);
+    for (const [i, r] of keep.entries()) if (r.socials !== counts[i]) await ex.update(bridalInquiryArtists).set({ socials: counts[i] }).where(eq(bridalInquiryArtists.id, r.id));
+  }
+  if (inq.hairInterest === "no") drop.push(...hair.map((r) => r.id));
   if (drop.length) await ex.delete(bridalInquiryArtists).where(inArray(bridalInquiryArtists.id, drop));
-  if (inq.hairInterest === "no" || rows.some((r) => r.role === "hair" && !drop.includes(r.id))) return;
+  if (inq.hairInterest === "no") return;
+
   const d = await inquiryDay(ex, inq, s);
-  const hair = pickHairArtist(d.day, [d.assignment.leadId ?? "", ...d.assignment.socialIds]);
-  if (hair) await ex.insert(bridalInquiryArtists).values({ inquiryId: inq.id, artistId: hair, role: "hair" });
+  const a = d.assignment;
+  const taken = [a.leadId, ...a.socialIds, a.hairId, ...(a.hairHelperIds ?? [])].filter((x): x is string => !!x);
+  if (!a.hairId) {
+    const lead = pickHairArtist(d.day, taken);
+    if (!lead) return;
+    taken.push(lead);
+    await ex.insert(bridalInquiryArtists).values({ inquiryId: inq.id, artistId: lead, role: "hair", sort: 0 });
+  }
+  const helpers = hair.filter((r) => !drop.includes(r.id)).slice(a.hairId ? 1 : 0);
+  if (helpers.length > d.hairHelpers) {
+    await ex.delete(bridalInquiryArtists).where(inArray(bridalInquiryArtists.id, helpers.slice(d.hairHelpers).map((r) => r.id)));
+  } else if (helpers.length < d.hairHelpers) {
+    const more = suggestHairHelpers(d.day, d.hairHelpers - helpers.length, taken);
+    if (more.length) await ex.insert(bridalInquiryArtists).values(more.map((artistId, i) => ({ inquiryId: inq.id, artistId, role: "hair" as const, sort: helpers.length + 1 + i })));
+  }
 }
 
 const ROLE_NOTE = { lead: "principal", makeup: "socials adicionales", hair: "peinado" } as const;
@@ -214,7 +293,7 @@ export async function syncBookingArtists(ex: Executor, bookingId: string) {
   const want = [
     ...(a.leadId ? [{ artistId: a.leadId, role: "lead" as const }] : []),
     ...a.socialIds.map((artistId) => ({ artistId, role: "makeup" as const })),
-    ...(a.hairId ? [{ artistId: a.hairId, role: "hair" as const }] : []),
+    ...[a.hairId, ...(a.hairHelperIds ?? [])].filter((x): x is string => !!x).map((artistId) => ({ artistId, role: "hair" as const })),
   ];
   const have = await ex.select().from(bridalBookingArtists).where(eq(bridalBookingArtists.bridalBookingId, b.id));
   for (const h of have) {
@@ -264,11 +343,18 @@ export async function generateQuote(ex: Executor, inquiryId: string, staffId: st
   const [dest] = inq.destinationId ? await ex.select().from(destinations).where(eq(destinations.id, inq.destinationId)) : [];
   const [rule] = inq.destinationId ? await ex.select().from(hotelRules).where(eq(hotelRules.destinationId, inq.destinationId)) : [];
   const draft = buildQuoteDraft({
-    inquiry: { option: tier, weddingDate: inq.weddingDate, destinationId: inq.destinationId, destinationOther: inq.destinationOther, readyByTime: inq.readyByTime?.slice(0, 5) ?? null, extraSocials: inq.extraSocials, hairInterest: inq.hairInterest },
+    inquiry: {
+      option: tier, weddingDate: inq.weddingDate, destinationId: inq.destinationId, destinationOther: inq.destinationOther, readyByTime: inq.readyByTime?.slice(0, 5) ?? null,
+      extraSocials: inq.extraSocials, hairInterest: inq.hairInterest, hairSocials: inq.hairSocials,
+    },
     pkg: pkg ?? null, artist: asPricingArtist(lead), destination: dest ?? null,
-    team: { socials: d.assignment.socialIds.map(nameOf), hair: d.assignment.hairId ? nameOf(d.assignment.hairId) : null },
+    team: {
+      // each additional artist at her own price per social; the bride's hairstylist first
+      socials: d.assignment.socialIds.map((id, i) => ({ id, name: nameOf(id), socials: d.assignment.socialCounts?.[i] ?? 0, socialPriceCents: d.artists.find((x) => x.id === id)?.bridal?.socialPriceCents ?? null })),
+      hair: [d.assignment.hairId, ...(d.assignment.hairHelperIds ?? [])].filter((x): x is string => !!x).map((id) => ({ id, name: nameOf(id) })),
+    },
     seasons: await ex.select().from(seasons), travelRates: await ex.select().from(travelRates),
-    hotelRule: rule ?? null, extras: await ex.select().from(quoteExtras), settings: { hairIncludesSocials: s["bridal.hair_includes_socials"] },
+    hotelRule: rule ?? null, extras: await ex.select().from(quoteExtras), settings: pricingSettings(s),
     locale: lang,
   });
   const [last] = await ex.select().from(quotes).where(eq(quotes.inquiryId, inquiryId)).orderBy(desc(quotes.version)).limit(1);

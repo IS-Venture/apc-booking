@@ -33,6 +33,52 @@ export function extraSocialsAllowed(extraSocials: number, rule: SocialArtistRule
   return socialArtistsNeeded(extraSocials, rule) * normalRule(rule).min <= extraSocials;
 }
 
+/** A number of socials one additional artist can take: none, or min…max. */
+export function socialCountAllowed(n: number, rule: SocialArtistRule): boolean {
+  const r = normalRule(rule);
+  return n === 0 || (Number.isInteger(n) && n >= r.min && n <= r.max);
+}
+
+/** n split over k people as evenly as possible, the first ones taking one more: 11 over 2 → [6, 5]. */
+export function splitEvenly(n: number, k: number): number[] {
+  if (k <= 0) return [];
+  return Array.from({ length: k }, (_, i) => Math.floor(n / k) + (i < n % k ? 1 : 0));
+}
+
+// ── hair ──
+
+/**
+ * Bridal hair: the bride's hairstylist does the bride and the socials the package includes, and more up
+ * to `leadMax` socials in all. Beyond that, additional hairstylists take all the extra hair socials
+ * (helper.min…helper.max each) while the bride's hairstylist does only the included ones.
+ */
+export type HairRule = { included: number; leadMax: number; helper: SocialArtistRule };
+export type HairPlan = { leadExtra: number; helpers: number[] };
+
+/** Who does the hair of `hairSocials` guests (besides the bride): extra socials of the bride's hairstylist, and each additional one's. */
+export function hairPlan(hairSocials: number, r: HairRule): HairPlan {
+  const included = Math.max(0, r.included);
+  const extra = Math.max(0, Math.floor(hairSocials) - included);
+  if (extra <= Math.max(0, r.leadMax - included)) return { leadExtra: extra, helpers: [] };
+  return { leadExtra: 0, helpers: splitEvenly(extra, Math.ceil(extra / normalRule(r.helper).max)) };
+}
+
+/** True when every additional hairstylist would get at least her minimum. */
+export function hairSocialsAllowed(hairSocials: number, r: HairRule): boolean {
+  if (hairSocials < 0 || !Number.isInteger(hairSocials)) return false;
+  return hairPlan(hairSocials, r).helpers.every((n) => n >= normalRule(r.helper).min);
+}
+
+/** The numbers of hair guests a bride can choose, with as many additional hairstylists as are free. */
+export function hairSocialsOptions(r: HairRule, maxHelpers: number, maxSocials: number): { value: number; helpers: number }[] {
+  const out: { value: number; helpers: number }[] = [];
+  for (let n = 0; n <= maxSocials; n++) {
+    const helpers = hairPlan(n, r).helpers.length;
+    if (helpers <= maxHelpers && hairSocialsAllowed(n, r)) out.push({ value: n, helpers });
+  }
+  return out;
+}
+
 /** The numbers a bride can choose: 0, then min…max for one artist, 2·min…2·max for two… */
 export function extraSocialsOptions(rule: SocialArtistRule, maxExtra: number, maxArtists = Infinity): { value: number; artists: number }[] {
   const out = [{ value: 0, artists: 0 }];
@@ -167,12 +213,19 @@ export function bridalDay(i: BridalDayInput): BridalDay {
 
 // ── the artists on one wedding ──
 
-export type BridalAssignment = { leadId: string | null; socialIds: string[]; hairId: string | null };
+/**
+ * socialCounts (same order as socialIds): the socials each additional makeup artist does; without it the
+ * check counts artists. hairId is the bride's hairstylist; hairHelperIds the additional hairstylists.
+ */
+export type BridalAssignment = { leadId: string | null; socialIds: string[]; socialCounts?: number[]; hairId: string | null; hairHelperIds?: string[] };
 export type AssignmentIssue =
   | { code: "no_lead" }
   | { code: "socials_missing"; needed: number; have: number }
   | { code: "too_many_socials"; needed: number; have: number }
+  | { code: "socials_unassigned"; needed: number; have: number }
+  | { code: "socials_overassigned"; needed: number; have: number }
   | { code: "hair_missing" }
+  | { code: "hair_helpers_missing"; needed: number; have: number }
   | { code: "duplicate"; artistId: string }
   | { code: "not_free"; artistId: string; role: "lead" | "makeup" | "hair" };
 
@@ -181,13 +234,25 @@ export type AssignmentIssue =
  * One artist does one thing per wedding (bride, additional socials or hair). When the bride wants hair
  * (yes or not sure), the hair artist is picked before the quote so the quote can name her.
  */
-export function assignmentIssues(a: BridalAssignment, day: BridalDay, socialArtists: number, opts: { hairWanted?: boolean } = {}): AssignmentIssue[] {
+export function assignmentIssues(
+  a: BridalAssignment, day: BridalDay, socialArtists: number,
+  opts: { hairWanted?: boolean; extraSocials?: number; hairHelpers?: number } = {},
+): AssignmentIssue[] {
   const issues: AssignmentIssue[] = [];
   if (!a.leadId) issues.push({ code: "no_lead" });
-  if (a.socialIds.length < socialArtists) issues.push({ code: "socials_missing", needed: socialArtists, have: a.socialIds.length });
-  if (a.socialIds.length > socialArtists) issues.push({ code: "too_many_socials", needed: socialArtists, have: a.socialIds.length });
+  if (a.socialCounts && opts.extraSocials != null) {
+    // each artist has her own number: what counts is that they add up to the socials asked for
+    const have = a.socialCounts.reduce((x, y) => x + y, 0);
+    if (have < opts.extraSocials) issues.push({ code: "socials_unassigned", needed: opts.extraSocials, have });
+    if (have > opts.extraSocials || a.socialCounts.some((n) => n <= 0)) issues.push({ code: "socials_overassigned", needed: opts.extraSocials, have });
+  } else {
+    if (a.socialIds.length < socialArtists) issues.push({ code: "socials_missing", needed: socialArtists, have: a.socialIds.length });
+    if (a.socialIds.length > socialArtists) issues.push({ code: "too_many_socials", needed: socialArtists, have: a.socialIds.length });
+  }
+  const helpers = a.hairHelperIds ?? [];
   if (opts.hairWanted && !a.hairId) issues.push({ code: "hair_missing" });
-  const all = [a.leadId, ...a.socialIds, a.hairId].filter((x): x is string => !!x);
+  if (opts.hairWanted && (opts.hairHelpers ?? 0) > helpers.length) issues.push({ code: "hair_helpers_missing", needed: opts.hairHelpers ?? 0, have: helpers.length });
+  const all = [a.leadId, ...a.socialIds, a.hairId, ...helpers].filter((x): x is string => !!x);
   for (const id of new Set(all.filter((x, n) => all.indexOf(x) !== n))) issues.push({ code: "duplicate", artistId: id });
   const check = (id: string | null, role: "lead" | "makeup" | "hair") => {
     if (id && day.status[id] && !day.status[id].free) issues.push({ code: "not_free", artistId: id, role });
@@ -196,6 +261,7 @@ export function assignmentIssues(a: BridalAssignment, day: BridalDay, socialArti
   check(a.leadId, "lead");
   a.socialIds.forEach((id) => check(id, "makeup"));
   check(a.hairId, "hair");
+  helpers.forEach((id) => check(id, "hair"));
   return issues;
 }
 
@@ -209,6 +275,11 @@ function rankFree(day: BridalDay, ids: string[], taken: string[]): string[] {
 /** First free hair artist who has no other role on this wedding. */
 export function pickHairArtist(day: BridalDay, taken: string[]): string | null {
   return rankFree(day, day.hair.freeArtistIds, taken)[0] ?? null;
+}
+
+/** Suggested free hairstylists for the additional hair socials. */
+export function suggestHairHelpers(day: BridalDay, count: number, taken: string[]): string[] {
+  return rankFree(day, day.hair.freeArtistIds, taken).slice(0, count);
 }
 
 /** Suggested free artists for the additional socials (staff confirm or change them). */

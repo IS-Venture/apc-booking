@@ -11,7 +11,7 @@ test("bride inquiry → quote → accept → deposit → booked", async ({ page,
   // one step at a time: artist, then the wedding, then her details
   await page.locator("label:has-text('Carla')").first().click();
   await page.selectOption("select[name=destinationId]", { index: 1 });
-  await page.selectOption("select[name=extraSocials]", "5"); // one extra social artist
+  await page.locator("select[name^=social_]").first().selectOption("5"); // she picks an artist for 5 extra socials
   await page.selectOption("select[name=hairInterest]", "yes");
   await page.getByRole("button", { name: "Continuar" }).click();
   await page.fill("input[name=fullName]", name);
@@ -32,9 +32,11 @@ test("bride inquiry → quote → accept → deposit → booked", async ({ page,
   await page.goto("/api/dev/login?email=camila@example.com");
   await page.goto("/brides");
   await page.getByText(name).first().click();
-  await page.getByRole("button", { name: "Guardar artistas" }).click(); // the suggested social artist is prefilled
-  await expect(page.getByRole("button", { name: "Generar cotización" })).toBeEnabled();
-  await page.getByRole("button", { name: "Generar cotización" }).click(); // opens the new quote
+  await page.getByRole("button", { name: "Guardar artistas" }).click(); // her social artist and the hairstylist are prefilled
+  // her artists were all free, so a draft already exists: make a new version from it
+  const generate = page.getByRole("button", { name: /Generar cotización|Recalcular nueva versión/ });
+  await expect(generate).toBeEnabled();
+  await generate.click(); // opens the new quote
   await expect(page.locator("input[name^=label_]").first()).toBeVisible();
   await page.getByRole("button", { name: "Marcar como enviada" }).click();
   const href = await page.getByRole("link", { name: "Vista de la novia" }).getAttribute("href");

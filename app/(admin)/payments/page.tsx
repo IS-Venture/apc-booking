@@ -41,7 +41,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       month: (await tx.select({ n: sql<number>`coalesce(sum(${payments.amountCents}),0)::int` }).from(payments).where(sql`${payments.receivedAt} >= date_trunc('month', now() at time zone 'America/Mexico_City') at time zone 'America/Mexico_City'`))[0].n,
     };
   });
-  const canRecord = can(staff.role, "payments.record");
+  const canRecord = can(staff, "payments.record");
   const rows = tab === "overdue" ? d.overdue : d.upcoming;
   return (
     <>

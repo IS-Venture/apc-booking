@@ -1,9 +1,11 @@
 "use server";
 import { redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { destinations, packages } from "@/db/schema";
 import { submitInquiry, InquiryArtistError } from "@/lib/bridal/inquiry";
-import { extraSocialsAllowed } from "@/lib/availability/bridal";
-import { socialRule } from "@/lib/bridal/service";
+import { hairSocialsAllowed, socialCountAllowed } from "@/lib/availability/bridal";
+import { hairRuleOf, socialRule } from "@/lib/bridal/service";
 import { normalizeEmail, normalizePhone } from "@/lib/clients/normalize";
 import { todayLocal } from "@/lib/time";
 import { bridalMaxDate } from "@/lib/booking/window";
@@ -33,14 +35,26 @@ export async function submitBridalForm(_prev: FormState, fd: FormData): Promise<
   if (g("privacy") !== "on") return { error: e.privacy };
   const artist = g("artist");
   if (!/^[0-9a-f-]{36}$/.test(artist) && !(artist === "any" && s["bridal.offer_any_artist"])) return { error: e.chooseArtist };
-  const socials = Math.min(s["bridal.max_extra_socials"], Math.max(0, Math.round(Number(g("extraSocials")) || 0)));
-  if (!extraSocialsAllowed(socials, socialRule(s))) return { error: e.socialsRule };
+  const destId = /^[0-9a-f-]{36}$/.test(g("destinationId")) ? g("destinationId") : null;
+  const [dest] = destId ? await db.select({ atStudio: destinations.atStudio }).from(destinations).where(eq(destinations.id, destId)) : [];
+  // additional socials: the artists she picked and how many each does (none in the studio: booked separately)
+  const picks = dest?.atStudio ? [] : [...new Set(fd.keys())]
+    .filter((k) => /^social_[0-9a-f-]{36}$/.test(k))
+    .map((k) => ({ artistId: k.slice("social_".length), n: Math.round(Number(g(k)) || 0) }))
+    .filter((x) => x.n > 0);
+  if (picks.some((x) => !socialCountAllowed(x.n, socialRule(s)))) return { error: e.socialsRule };
+  const socials = picks.reduce((x, y) => x + y.n, 0);
+  if (socials > s["bridal.max_extra_socials"]) return { error: e.socialsRule };
+  const hairInterest = (["yes", "unsure", "no"].includes(g("hairInterest")) ? g("hairInterest") : "no") as "yes" | "unsure" | "no";
+  const hairSocials = hairInterest === "no" ? 0 : Math.max(0, Math.round(Number(g("hairSocials")) || 0));
+  const [teamPkg] = await db.select().from(packages).where(and(eq(packages.option, "team"), eq(packages.active, true))).limit(1);
+  if (hairSocials > s["bridal.max_extra_socials"] || !hairSocialsAllowed(hairSocials, hairRuleOf(s, teamPkg))) return { error: e.hairRule };
   try {
     await db.transaction((tx) => submitInquiry(tx, {
       fullName: g("fullName"), phone: g("phone"), instagram: g("instagram"), email: g("email"), weddingDate: date, artistId: artist === "any" ? null : artist,
-      destinationId: /^[0-9a-f-]{36}$/.test(g("destinationId")) ? g("destinationId") : null, destinationOther: g("destinationOther"), venue: g("venue"),
-      readyByTime: /^\d{2}:\d{2}$/.test(g("readyByTime")) ? g("readyByTime") : null, extraSocials: socials,
-      hairInterest: (["yes", "unsure", "no"].includes(g("hairInterest")) ? g("hairInterest") : "no") as "yes", howFound: g("howFound"), notes: g("notes"), language,
+      destinationId: destId, destinationOther: g("destinationOther"), venue: g("venue"),
+      readyByTime: /^\d{2}:\d{2}$/.test(g("readyByTime")) ? g("readyByTime") : null, extraSocials: socials, socials: picks,
+      hairInterest, hairSocials, howFound: g("howFound"), notes: g("notes"), language,
     }));
   } catch (err) {
     if (err instanceof InquiryArtistError) return { error: e.chooseArtist };

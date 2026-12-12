@@ -27,7 +27,7 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
   const [d, emailOn] = await asStaff(staff.id, async (tx) => [await loadQuote(tx, { id: qid }), (await getSettings(tx))["notifications.email_enabled"]] as const);
   if (!d?.inq || d.inq.id !== id) notFound();
   const { q, lines, inq, client } = d;
-  const editable = can(staff.role, "quotes") && ["draft", "sent"].includes(q.status);
+  const editable = can(staff, "quotes") && ["draft", "sent"].includes(q.status);
   const totals = quoteTotals(lines);
   const optionalMax = quoteTotals(lines.map((l) => ({ ...l, selected: true })));
   const url = quoteUrl(q.publicToken);
@@ -96,7 +96,7 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
           {q.status === "sent" && editable && <p className="text-xs text-muted"><T>Esta versión ya se envió: al guardar cambios se crea una versión nueva en borrador. La novia sigue viendo esta hasta que envíes la nueva; después, su mismo enlace abre la más reciente.</T></p>}
         </form>
         <div className="space-y-4">
-          {can(staff.role, "quotes") && q.status !== "accepted" && (
+          {can(staff, "quotes") && q.status !== "accepted" && (
             <Card title="Enviar">
               <form action={sendQuoteAction} className="space-y-2">
                 <input type="hidden" name="inquiryId" value={id} /><input type="hidden" name="quoteId" value={q.id} />
@@ -107,7 +107,7 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
               <p className="mt-2 text-xs text-muted"><T>Al enviar, las versiones anteriores quedan como “reemplazadas”.</T></p>
             </Card>
           )}
-          <Card title="Revisión antes de enviar" actions={can(staff.role, "quotes") && <form action={checkQuoteAction}><input type="hidden" name="inquiryId" value={id} /><input type="hidden" name="quoteId" value={q.id} /><SubmitButton className="btn-sm" pendingText="Revisando…"><T>Revisar</T></SubmitButton></form>}>
+          <Card title="Revisión antes de enviar" actions={can(staff, "quotes") && <form action={checkQuoteAction}><input type="hidden" name="inquiryId" value={id} /><input type="hidden" name="quoteId" value={q.id} /><SubmitButton className="btn-sm" pendingText="Revisando…"><T>Revisar</T></SubmitButton></form>}>
             {q.aiCheck ? (
               q.aiCheck.issues.length ? (
                 <ul className="space-y-1 text-sm">{q.aiCheck.issues.map((x, n) => <li key={n} className={x.severity === "error" ? "text-bad" : x.severity === "warning" ? "text-warn" : "text-muted"}>{x.severity === "error" ? "✖" : x.severity === "warning" ? "⚠" : "ℹ"} <T>{x.message}</T></li>)}</ul>

@@ -4,8 +4,9 @@ import { getSettings } from "@/lib/settings";
 import { todayLocal } from "@/lib/time";
 import { bridalMaxDate } from "@/lib/booking/window";
 
-// Public: yes/no per artist offered to brides and for "any artist", and the free artists for additional
-// socials (ids only: the page already shows these artists). No other brides' data, no pending quotes.
+// Public: yes/no per artist offered to brides and for "any artist", the free artists for additional
+// socials (ids only: the page already shows these artists) and how many hairstylists are free.
+// No other brides' data, no pending quotes.
 export async function GET(req: Request) {
   const u = new URL(req.url);
   const date = u.searchParams.get("date") ?? "";
@@ -22,5 +23,6 @@ export async function GET(req: Request) {
     artists: Object.fromEntries(offered.map((a) => [a.id, { available: day.status[a.id].free, fewSpots: few && day.status[a.id].fewSpots }])),
     any: { available: s["bridal.offer_any_artist"] && day.any.available, fewSpots: few && day.any.fewSpots },
     social: day.social.freeArtistIds,
+    hair: day.hair.freeArtistIds.length,
   }, { headers: { "cache-control": "no-store" } });
 }

@@ -1,17 +1,16 @@
 "use server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
-import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
 import { ENTITIES, coerceEntity, type EntityKey } from "@/lib/admin/entities";
+import { saveEntityRow } from "@/lib/admin/save-entity";
 import { back, friendlyError, isRedirect, str } from "@/lib/actions";
 import { audit } from "@/lib/audit";
-import { SETTING_DEFS, coerceSetting, settingCategory, type SettingKey } from "@/lib/settings";
-import { artistBridal, artists, servicePrices, settings, staffUsers, timeOff, workingHours } from "@/db/schema";
-import { countUpcoming, deactivateArtist, deactivateArtistLogins, reassignUpcoming } from "@/lib/admin/artist-offboarding";
-import type { Executor } from "@/lib/db";
+import { SETTING_DEFS, canEditSettingGroup, coerceSetting, writeSetting, type SettingKey } from "@/lib/settings";
+import { artistBridal, artists, servicePrices, settings, timeOff, workingHours } from "@/db/schema";
 import { deleteArtistPhoto, saveArtistPhoto } from "@/lib/storage";
+import { deactivateArtist, reassignUpcoming } from "@/lib/admin/artist-offboarding";
 import { zonedDateTime } from "@/lib/time";
 import type { PgTable } from "drizzle-orm/pg-core";
 
@@ -21,29 +20,12 @@ export async function saveEntity(fd: FormData) {
   const key = str(fd, "_entity") as EntityKey;
   const def = ENTITIES[key];
   const ret = str(fd, "_return") || `/settings/e/${key}`;
-  if (!def) back(ret, { error: "Tabla desconocida" });
+  if (!def || key === "staff_users") back(ret, { error: "Tabla desconocida" }); // users: settings/users/actions.ts
   const staff = await requireStaff(def.perm);
   const id = str(fd, "_id");
   try {
     const row = coerceEntity(def, fd);
-    const table = def.table as unknown as AnyTable & Record<string, unknown>;
-    await asStaff(staff.id, async (tx) => {
-      if (id) {
-        const [before] = await tx.select().from(table).where(eq((table as unknown as { id: never }).id, id as never));
-        const switchedOff = key === "artists" && (before as { active?: boolean })?.active === true && (row as { active?: boolean }).active === false;
-        if (switchedOff) {
-          const n = await countUpcoming(tx, id);
-          if (n > 0) throw new Error(`Esta artista tiene ${n} citas próximas. Ábrela (Ajustes → su ficha) para moverlas antes de desactivarla.`);
-        }
-        await tx.update(table).set(row as never).where(eq((table as unknown as { id: never }).id, id as never));
-        if ((def as { audit?: boolean }).audit) await audit(tx, staff.id, "update", key, id, before, row);
-        if (switchedOff) await deactivateArtistLogins(tx, id, staff.id);
-      } else {
-        const [created] = await tx.insert(table).values(row as never).returning();
-        if ((def as { audit?: boolean }).audit) await audit(tx, staff.id, "create", key, (created as { id: string }).id, null, row);
-      }
-      if (key === "staff_users") await ensureActiveOwner(tx);
-    });
+    await asStaff(staff.id, (tx) => saveEntityRow(tx, staff.id, key, id || null, row));
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(ret, { error: friendlyError(e) });
@@ -56,6 +38,7 @@ export async function deleteEntity(fd: FormData) {
   const key = str(fd, "_entity") as EntityKey;
   const def = ENTITIES[key];
   const ret = str(fd, "_return") || `/settings/e/${key}`;
+  if (!def || key === "staff_users") back(ret, { error: "Tabla desconocida" }); // users are deactivated, never deleted
   const staff = await requireStaff(def.perm);
   const id = str(fd, "_id");
   try {
@@ -64,19 +47,12 @@ export async function deleteEntity(fd: FormData) {
       const [before] = await tx.select().from(table).where(eq((table as unknown as { id: never }).id, id as never));
       await tx.delete(table).where(eq((table as unknown as { id: never }).id, id as never));
       if ((def as { audit?: boolean }).audit) await audit(tx, staff.id, "delete", key, id, before, null);
-      if (key === "staff_users") await ensureActiveOwner(tx);
     });
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(ret, { error: `No se pudo borrar: ${friendlyError(e)}. Si está en uso, desactívalo en su lugar.` });
   }
   back(ret, { ok: "Borrado" });
-}
-
-/** The studio must keep at least one active owner, or nobody could manage users and settings. */
-async function ensureActiveOwner(ex: Executor) {
-  const [r] = await ex.select({ n: sql<number>`count(*)::int` }).from(staffUsers).where(and(eq(staffUsers.role, "owner"), eq(staffUsers.active, true)));
-  if (!r?.n) throw new Error("Debe quedar al menos una dueña activa.");
 }
 
 /** Moves every upcoming appointment of an artist to another one (when she leaves). */
@@ -129,8 +105,7 @@ export async function saveSettings(fd: FormData) {
   const group = str(fd, "_group");
   const ret = `/settings/rules?group=${group}`;
   const keys = (Object.keys(SETTING_DEFS) as SettingKey[]).filter((k) => k.startsWith(group + "."));
-  const allowed = can(staff.role, "settings") || (can(staff.role, "pricing") && ["bridal", "quotes"].includes(group));
-  if (!allowed) back(ret, { error: "Tu rol no puede cambiar estas reglas." });
+  if (!canEditSettingGroup(staff, group)) back(ret, { error: "Tu rol no puede cambiar estas reglas." });
   try {
     await asStaff(staff.id, async (tx) => {
       for (const k of keys) {
@@ -139,9 +114,7 @@ export async function saveSettings(fd: FormData) {
         if (def.type === "boolean") raw = fd.get(k) === "on";
         else if (def.type === "deposit") raw = { type: fd.get(`${k}.type`), value: fd.get(`${k}.value`) };
         else raw = fd.get(k);
-        const value = coerceSetting(k, raw);
-        await tx.execute(sql`insert into settings (key, value, category) values (${k}, ${JSON.stringify(value)}::jsonb, ${settingCategory(k)})
-          on conflict (key) do update set value = excluded.value`);
+        await writeSetting(tx, k, coerceSetting(k, raw));
       }
       await audit(tx, staff.id, "update", "settings", group, null, Object.fromEntries(keys.map((k) => [k, fd.get(k)])));
     });
@@ -162,8 +135,7 @@ export async function toggleSetting(fd: FormData) {
   const value = str(fd, "value") === "on";
   try {
     await asStaff(staff.id, async (tx) => {
-      await tx.execute(sql`insert into settings (key, value, category) values (${key}, ${JSON.stringify(value)}::jsonb, ${settingCategory(key)})
-        on conflict (key) do update set value = excluded.value`);
+      await writeSetting(tx, key, value);
       await audit(tx, staff.id, "update", "settings", key, null, { [key]: value });
     });
   } catch (e) {
@@ -276,7 +248,8 @@ export async function saveArtistBridal(fd: FormData) {
     };
     const included = str(fd, "includedSocials");
     if (included !== "" && !(Number.isInteger(Number(included)) && Number(included) >= 0)) throw new Error("Socials incluidos: número inválido");
-    const row = { offered: fd.get("offered") === "on", priceCents: cents("priceCents"), socialPriceCents: cents("socialPriceCents"), includedSocials: included === "" ? null : Number(included),
+    const row = { offered: fd.get("offered") === "on", priceCents: cents("priceCents"), studioPriceCents: cents("studioPriceCents"), travelPriceCents: cents("travelPriceCents"),
+      socialPriceCents: cents("socialPriceCents"), includedSocials: included === "" ? null : Number(included),
       includesEs: str(fd, "includesEs").trim() || null, includesEn: str(fd, "includesEn").trim() || null };
     await asStaff(staff.id, async (tx) => {
       const [before] = await tx.select().from(artistBridal).where(eq(artistBridal.artistId, artistId));

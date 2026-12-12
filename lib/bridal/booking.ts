@@ -54,13 +54,14 @@ export async function confirmBridalDeposit(ex: Executor, quoteId: string): Promi
     return { status: "date_taken" };
   }
 
-  // she did not take hair (it was optional on the quote): the hair artist is not booked
-  if (!wantsHair && a.hairId) {
+  // she did not take hair (it was optional on the quote): the hairstylists are not booked
+  if (!wantsHair && (a.hairId || a.hairHelperIds?.length)) {
     await ex.delete(bridalInquiryArtists).where(and(eq(bridalInquiryArtists.inquiryId, inq.id), eq(bridalInquiryArtists.role, "hair")));
     a.hairId = null;
+    a.hairHelperIds = [];
   }
   // artists for socials or hair who are no longer free stay off the wedding; staff pick someone else
-  const lost = [...a.socialIds, ...(a.hairId ? [a.hairId] : [])].filter((id) => !day.status[id]?.free);
+  const lost = [...a.socialIds, ...(a.hairId ? [a.hairId] : []), ...(a.hairHelperIds ?? [])].filter((id) => !day.status[id]?.free);
   if (lost.length) {
     await ex.delete(bridalInquiryArtists).where(and(eq(bridalInquiryArtists.inquiryId, inq.id), inArray(bridalInquiryArtists.artistId, lost)));
     await addTask(ex, {
@@ -70,8 +71,8 @@ export async function confirmBridalDeposit(ex: Executor, quoteId: string): Promi
   }
   // hair on the quote but nobody picked yet: the first free hair artist
   if (wantsHair && (!a.hairId || lost.includes(a.hairId))) {
-    const hair = pickHairArtist(day, [a.leadId, ...a.socialIds]);
-    if (hair) await ex.insert(bridalInquiryArtists).values({ inquiryId: inq.id, artistId: hair, role: "hair" });
+    const hair = pickHairArtist(day, [a.leadId, ...a.socialIds, ...(a.hairHelperIds ?? [])]);
+    if (hair) await ex.insert(bridalInquiryArtists).values({ inquiryId: inq.id, artistId: hair, role: "hair", sort: 0 });
   }
 
   const lead = artists.find((x) => x.id === a.leadId);
@@ -107,7 +108,7 @@ async function settleOtherInquiries(ex: Executor, bookedInquiryId: string, date:
       continue;
     }
     const a = await assignmentOf(ex, o);
-    const clash = [...a.socialIds, ...(a.hairId ? [a.hairId] : [])].filter((id) => !day.status[id]?.free);
+    const clash = [...a.socialIds, ...(a.hairId ? [a.hairId] : []), ...(a.hairHelperIds ?? [])].filter((id) => !day.status[id]?.free);
     if (clash.length) {
       const names = clash.map((id) => artists.find((x) => x.id === id)?.name ?? "").join(", ");
       await addTask(ex, { kind: "reassign_artists", title: `Reasignar artistas en la cotización de ${c ?? "la novia"} (${fmtDate(o.weddingDate)}): ${names} se apartó en otra boda.`, link: `/brides/${o.id}`, ownerType: "inquiry", ownerId: o.id, dedupeKey: `reassign:${o.id}:${bookedInquiryId}` });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { asStaff, db, isRlsViolation } from "@/lib/db";
-import { appointments, artistCommissions, artistPayouts, bridalBookings, bridalInquiries, clients, quotes } from "@/db/schema";
+import { appointments, artistCommissions, artistPayouts, bridalBookings, bridalInquiries, clients, quoteLines, quotes } from "@/db/schema";
 import { loadPayoutWeeks } from "@/lib/payouts/service";
 import { mondayOf } from "@/lib/payouts";
 import { addDays, zonedDateTime } from "@/lib/time";
@@ -16,6 +16,12 @@ describe("artist payouts", () => {
     const [inq] = await db.insert(bridalInquiries).values({ clientId: client.id, weddingDate: addDays(week, 5), option: "team" }).returning();
     const [quote] = await db.insert(quotes).values({ inquiryId: inq.id, version: 1 }).returning();
     const [wedding] = await db.insert(bridalBookings).values({ inquiryId: inq.id, quoteId: quote.id, clientId: client.id, weddingDate: inq.weddingDate, option: "team" }).returning();
+    // her part of the wedding: her socials line (an optional line counts only when selected); travel has no artist
+    await db.insert(quoteLines).values([
+      { quoteId: quote.id, kind: "socials", labelEs: "Maquillaje social adicional con Fernanda", qty: 5, unitCents: 150_000, artistId: fernanda },
+      { quoteId: quote.id, kind: "hair", labelEs: "Opcional no elegido", qty: 1, unitCents: 999_000, optional: true, selected: false, artistId: fernanda },
+      { quoteId: quote.id, kind: "travel", labelEs: "Traslado", qty: 1, unitCents: 300_000 },
+    ]);
     const at = (day: number, time: string) => zonedDateTime(addDays(week, day), time);
     const appt = (day: number, time: string, v: Partial<typeof appointments.$inferInsert>) =>
       ({ artistId: fernanda, startsAt: at(day, time), endsAt: new Date(at(day, time).getTime() + 1_800_000), blockedUntil: new Date(at(day, time).getTime() + 1_800_000), ...v });
@@ -28,14 +34,15 @@ describe("artist payouts", () => {
       appt(6, "23:30", { priceCents: 100_000, status: "completed" }), // Sunday night, studio time: still this week
       appt(7, "00:30", { priceCents: 500_000, status: "completed" }), // next Monday
     ]);
-    await db.insert(artistCommissions).values({ artistId: fernanda, percentBp: 4000, weddingFeeCents: 150_000 })
-      .onConflictDoUpdate({ target: artistCommissions.artistId, set: { percentBp: 4000, weddingFeeCents: 150_000 } });
+    await db.insert(artistCommissions).values({ artistId: fernanda, percentBp: 4000 })
+      .onConflictDoUpdate({ target: artistCommissions.artistId, set: { percentBp: 4000 } });
 
+    // appointments: 40% of 340,000; the wedding: 40% of her 750,000 of lines
     const [w] = await asStaff(owner, (tx) => loadPayoutWeeks(tx, week, week, fernanda));
-    expect(w.totals).toMatchObject({ appointments: 3, weddings: 1, salesCents: 340_000, commissionCents: 136_000, weddingCents: 150_000, totalCents: 286_000 });
+    expect(w.totals).toMatchObject({ appointments: 3, weddings: 1, salesCents: 1_090_000, weddingSalesCents: 750_000, commissionCents: 136_000, weddingCents: 300_000, totalCents: 436_000 });
     expect(w.state).toBe("unpaid");
 
-    await asStaff(owner, (tx) => tx.insert(artistPayouts).values({ artistId: fernanda, weekStart: week, amountCents: 286_000, paidBy: owner }));
+    await asStaff(owner, (tx) => tx.insert(artistPayouts).values({ artistId: fernanda, weekStart: week, amountCents: 436_000, paidBy: owner }));
     const [paid] = await asStaff(owner, (tx) => loadPayoutWeeks(tx, week, week, fernanda));
     expect(paid.state).toBe("paid");
 
@@ -43,7 +50,7 @@ describe("artist payouts", () => {
     await db.update(artistCommissions).set({ percentBp: 5000 }).where(eq(artistCommissions.artistId, fernanda));
     const [changed] = await asStaff(owner, (tx) => loadPayoutWeeks(tx, week, week, fernanda));
     expect(changed.state).toBe("changed");
-    expect(changed.paid?.amountCents).toBe(286_000);
+    expect(changed.paid?.amountCents).toBe(436_000);
     await db.delete(artistPayouts).where(and(eq(artistPayouts.artistId, fernanda), eq(artistPayouts.weekStart, week)));
   });
 

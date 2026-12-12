@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { canMergeClients } from "@/lib/auth/permissions";
 import { asStaff, db } from "@/lib/db";
 import { conversations, bridalInquiries } from "@/db/schema";
 import { back, friendlyError, isRedirect, str } from "@/lib/actions";
@@ -151,7 +152,7 @@ export async function joinClient(fd: FormData) {
   const staff = await requireStaff("clients");
   const id = str(fd, "id");
   // merging moves appointments and payments, which only owner/admin may write
-  if (!["owner", "admin"].includes(staff.role)) back(ret(id), { error: "Solo dueña o administración pueden unir fichas." });
+  if (!canMergeClients(staff)) back(ret(id), { error: "Unir fichas requiere acceso a clientes, citas, mensajes y pagos." });
   try {
     await asStaff(staff.id, async (tx) => {
       const [c] = await tx.select().from(conversations).where(eq(conversations.id, id));

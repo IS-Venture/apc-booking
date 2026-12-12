@@ -38,7 +38,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
     return {
       row,
       inst: await installmentsFor(tx, "appointment", id),
-      chats: row.a.clientId && can(staff.role, "inbox") ? (await chatsFor(tx, [row.a.clientId]))[row.a.clientId] : undefined,
+      chats: row.a.clientId && can(staff, "inbox") ? (await chatsFor(tx, [row.a.clientId]))[row.a.clientId] : undefined,
       artists: await tx.select().from(artists).orderBy(asc(artists.sort)),
       services: await tx.select().from(services).orderBy(asc(services.sort)),
       history: await appointmentHistory(tx, id),
@@ -49,8 +49,8 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
   if (!data) notFound();
   const { row, inst } = data;
   const { a, c } = row;
-  const canEdit = can(staff.role, "calendar.edit");
-  const canCollect = can(staff.role, "payments.record");
+  const canEdit = can(staff, "calendar.edit");
+  const canCollect = can(staff, "payments.record");
   const { paidCents, dueCents } = appointmentBalance(a.priceCents, inst);
   const badge = paymentBadge({ status: a.status, priceCents: a.priceCents, bridal: !!a.bridalBookingId }, inst);
   // completing asks how the rest was paid, unless it is a wedding appointment or nothing is owed
@@ -68,7 +68,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
       <PageHeader
         title={`${(row.s ? pick(locale, row.s.nameEs, row.s.nameEn) : null) ?? tr(a.bridalBookingId ? "Boda" : "Cita")} · ${c?.fullName ?? tr("sin cliente")}`}
         subtitle={<span className="flex items-center gap-2">{fdt(a.startsAt, "EEEE d MMM yyyy, HH:mm")} – {fdt(a.endsAt, "HH:mm")} <T>con</T> {row.artist?.name} <Badge tone={statusTone[a.status]}>{te("appointmentStatus", a.status)}</Badge>{badge === "due" && <Badge tone="bad">{te("paymentBadge", "due")}</Badge>}</span>}
-        actions={<>{c && <ChatLinks phone={c.phoneE164} instagram={c.instagramHandle} chats={data.chats} inbox={can(staff.role, "inbox")} />}<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn"><T>← Calendario</T></Link></>}
+        actions={<>{c && <ChatLinks phone={c.phoneE164} instagram={c.instagramHandle} chats={data.chats} inbox={can(staff, "inbox")} />}<Link href={`/calendar?date=${localDate(a.startsAt)}`} className="btn"><T>← Calendario</T></Link></>}
       />
       <Flash sp={sp} />
       {warnings.length > 0 && (
@@ -124,11 +124,11 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
           </Card>
         </div>
         <div className="space-y-4">
-          <Card title="Clienta" actions={c && can(staff.role, "clients") && <Link className="link text-xs" href={`/clients/${c.id}`}><T>Ficha</T></Link>}>
+          <Card title="Clienta" actions={c && can(staff, "clients") && <Link className="link text-xs" href={`/clients/${c.id}`}><T>Ficha</T></Link>}>
             {c ? <Dl items={[["Nombre", c.fullName], ["WhatsApp", c.phoneE164], ["Instagram", c.instagramHandle && `@${c.instagramHandle}`], ["Correo", c.email]]} /> : <p className="text-sm text-muted"><T>Sin clienta vinculada.</T></p>}
             <div className="mt-3 flex gap-2"><CopyButton text={manage} label="Copiar enlace para cambiar/cancelar" className="btn-sm" /></div>
           </Card>
-          {can(staff.role, "payments.view") && (
+          {can(staff, "payments.view") && (
             <Card title="Pagos">
               <Dl items={[["Precio", money(a.priceCents)], ...(a.priceCents !== null && !a.bridalBookingId ? [["Pagado", money(paidCents)] as [string, string]] : [])]} />
               {badge === "due" && (
@@ -153,7 +153,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                   <SubmitButton><T>Pedir anticipo</T></SubmitButton>
                 </form>
               )}
-              {can(staff.role, "payments.record") && inst.length > 0 && (
+              {can(staff, "payments.record") && inst.length > 0 && (
                 <div className="mt-4"><RecordPaymentForm installments={inst.filter((i) => i.status !== "paid" && i.status !== "void").map((i) => ({ id: i.id, label: `${installmentLabel(i, locale)} (${money(i.amountCents - i.paidCents)})` }))} ret={`/calendar/${a.id}`} /></div>
               )}
             </Card>

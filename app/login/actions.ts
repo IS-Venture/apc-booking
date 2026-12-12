@@ -46,7 +46,7 @@ export async function passwordLogin(fd: FormData) {
   if (!email || !password) back("/login", { error: "Escribe tu correo y tu contraseña." });
   const r = await loginWithPassword(email, password, await clientIp());
   if (!r.ok) back("/login", { error: r.reason === "limited" ? LIMITED : "Correo o contraseña incorrectos." });
-  redirect(homeFor(r.staff.role));
+  redirect(homeFor(r.staff));
 }
 
 export async function resetPassword(fd: FormData) {
@@ -59,5 +59,5 @@ export async function resetPassword(fd: FormData) {
   if (problem) back(page, { error: problem });
   const staff = await resetPasswordWithToken(token, password);
   if (!staff) back("/login?mode=reset", { error: "El enlace venció o ya se usó. Pide uno nuevo." });
-  redirect(`${homeFor(staff.role)}?ok=${encodeURIComponent("Contraseña guardada")}`);
+  redirect(`${homeFor(staff)}?ok=${encodeURIComponent("Contraseña guardada")}`);
 }

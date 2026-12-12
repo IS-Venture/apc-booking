@@ -60,7 +60,7 @@ describe("settings index topics", () => {
   it("every rules group and entity editor is reachable and maps back to its topic", () => {
     const hrefs = settingsTopics(input("owner")).flatMap((t) => t.rows.map((r) => r.href ?? ""));
     for (const k of ENTITY_KEYS) {
-      expect(hrefs).toContain(`/settings/e/${k}`);
+      expect(hrefs).toContain(k === "staff_users" ? "/settings/users" : `/settings/e/${k}`);
       expect(TOPIC_OF_ENTITY[k]).toBeDefined();
     }
     for (const g of SETTING_GROUPS.filter((g) => Object.keys(SETTING_DEFS).some((k) => k.startsWith(g.prefix + ".")))) {

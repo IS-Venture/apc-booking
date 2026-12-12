@@ -31,7 +31,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       digits.length >= 4 ? ilike(clients.phoneE164, `%${digits}%`) : undefined,
     ) : undefined;
     const list = await base.where(where).orderBy(desc(clients.updatedAt)).limit(200);
-    return { list, chats: can(staff.role, "inbox") ? await chatsFor(tx, list.map((r) => r.c.id)) : {} };
+    return { list, chats: can(staff, "inbox") ? await chatsFor(tx, list.map((r) => r.c.id)) : {} };
   });
   return (
     <>
@@ -61,7 +61,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                 <div className="mt-0.5 truncate text-xs text-muted">{[c.phoneE164, c.instagramHandle && `@${c.instagramHandle}`, c.email].filter(Boolean).join(" · ") || "—"}</div>
                 <div className="mt-0.5 text-xs text-muted">{tr("{n} citas", { n: appts })}{last ? ` · ${fd(new Date(last))}` : ""}</div>
               </div>
-              <div className="relative z-10 shrink-0"><ChatLinks compact phone={c.phoneE164} instagram={c.instagramHandle} chats={chats[c.id]} inbox={can(staff.role, "inbox")} /></div>
+              <div className="relative z-10 shrink-0"><ChatLinks compact phone={c.phoneE164} instagram={c.instagramHandle} chats={chats[c.id]} inbox={can(staff, "inbox")} /></div>
             </li>
           ))}
         </ul>
@@ -72,7 +72,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               {rows.map(({ c, appts, last, bridal }) => (
                 <tr key={c.id}>
                   <td><Link className="link font-medium" href={`/clients/${c.id}`}>{c.fullName}</Link></td>
-                  <td><ChatLinks compact phone={c.phoneE164} instagram={c.instagramHandle} chats={chats[c.id]} inbox={can(staff.role, "inbox")} /></td>
+                  <td><ChatLinks compact phone={c.phoneE164} instagram={c.instagramHandle} chats={chats[c.id]} inbox={can(staff, "inbox")} /></td>
                   <td>{c.phoneE164}</td>
                   <td>{c.instagramHandle && `@${c.instagramHandle}`}</td>
                   <td>{c.email}</td>

@@ -9,8 +9,11 @@ import { MobileNav } from "./mobile-nav";
 import { redirect } from "next/navigation";
 import { T, StaffLangProvider, StaffLangSwitch } from "@/components/staff-lang";
 import { trStaff } from "@/lib/staff-i18n";
+import { getSettings } from "@/lib/settings";
+import { aiConfigured } from "@/lib/ai/client";
+import { AssistantPanel } from "./assistant/panel";
 
-const NAV: { href: string; label: string; perm: Permission | Permission[] }[] = [
+const NAV: { href: string; label: string; perm: Permission | Permission[] | null }[] = [
   { href: "/today", label: "Hoy", perm: "today" },
   { href: "/inbox", label: "Inbox", perm: "inbox" },
   { href: "/brides", label: "Novias", perm: "brides" },
@@ -21,8 +24,8 @@ const NAV: { href: string; label: string; perm: Permission | Permission[] }[] = 
   { href: "/reports", label: "Reportes", perm: "reports" },
   { href: "/calendar/time-off", label: "Mis bloqueos", perm: "timeoff.own" },
   { href: "/settings", label: "Ajustes", perm: ["settings", "pricing", "users", "inbox.reply"] },
-  // every role: owner, admin and quoter have "today", artists "calendar.own"
-  { href: "/account", label: "Mi cuenta", perm: ["today", "calendar.own"] },
+  // every signed-in person, whatever their access
+  { href: "/account", label: "Mi cuenta", perm: null },
 ];
 
 async function signOut() {
@@ -34,16 +37,18 @@ async function signOut() {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff();
   const L = staff.language;
-  const items = NAV.filter((n) => (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff.role, p)));
+  const items = NAV.filter((n) => n.perm === null || (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff, p)));
   const hrefs = items.map((i) => i.href);
   let badges: Record<string, number> = {};
-  if (can(staff.role, "inbox")) {
+  if (can(staff, "inbox")) {
     badges = await asStaff(staff.id, async (tx) => {
       const [inbox] = await tx.select({ n: count() }).from(conversations).where(eq(conversations.status, "needs_reply"));
       const [brides] = await tx.select({ n: count() }).from(bridalInquiries).where(eq(bridalInquiries.stage, "new_inquiry"));
       return { "/inbox": inbox.n, "/brides": brides.n };
     });
   }
+  // the assistant (Ajustes → Reglas → Asistente de IA) needs ANTHROPIC_API_KEY
+  const assistant = aiConfigured() ? (await asStaff(staff.id, (tx) => getSettings(tx)))["ai.assistant_mode"] : "off";
   return (
     <StaffLangProvider locale={L}>
     <div lang={L} className="flex min-h-screen">
@@ -65,6 +70,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <MobileNav items={items.map((i) => ({ href: i.href, label: i.label, count: badges[i.href] }))} name={staff.name} role={ROLE_LABELS[staff.role]} signOut={signOut} />
         <main className="mx-auto max-w-[1400px] px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-6">{children}</main>
       </div>
+      {(assistant === "on" || assistant === "read_only") && <AssistantPanel staffId={staff.id} mode={assistant} />}
     </div>
     </StaffLangProvider>
   );

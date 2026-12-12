@@ -4,20 +4,28 @@ import { submitKeepingValues } from "@/components/keep-values";
 import { submitBridalForm, type FormState } from "./actions";
 import { fmt, type PublicDict } from "@/messages/public";
 import { StepHeader, StepSummary, validateWithin } from "@/components/form-steps";
-import { extraSocialsOptions, type SocialArtistRule } from "@/lib/availability/bridal";
+import { hairSocialsOptions, type HairRule, type SocialArtistRule } from "@/lib/availability/bridal";
 
 type Spot = { available: boolean; fewSpots: boolean };
-type Avail = { artists: Record<string, Spot>; any: Spot; social: string[] };
+/** social: free artists for additional socials; hair: how many hairstylists are free */
+type Avail = { artists: Record<string, Spot>; any: Spot; social: string[]; hair: number };
 
 type Opt = { value: string; label: string };
-type Card = { price: string; socialPrice: string; includedSocials: number; includes: string | null };
+type Place = "studio" | "local" | "travel";
+/** prices by where she gets ready; includedSocials and includes are for outside the studio */
+type Card = { from: string; prices: Record<Place, string>; includedSocials: number; includes: string | null };
 type ArtistCard = Card & { id: string; name: string; color: string; photoUrl: string | null };
+type Dest = { id: string; name: string; atStudio: boolean; requiresTravel: boolean };
+type Helper = { id: string; name: string; price: string };
+type HairInfo = { price: string; socialPrice: string; included: number; includes: string | null; rule: HairRule };
 
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
 export function BridalForm(p: {
   locale: "es" | "en"; t: PublicDict["bridal"]; common: PublicDict["common"];
-  destinations: { id: string; name: string }[]; artists: ArtistCard[]; any: Card | null; rule: SocialArtistRule;
+  destinations: Dest[]; artists: ArtistCard[]; any: Card | null; rule: SocialArtistRule;
+  /** artists who can do additional socials, with their price per social */
+  helpers: Helper[]; hairInfo: HairInfo | null;
   howFound: Opt[]; hair: Opt[]; maxSocials: number; minDate: string;
   /** last wedding date taken (the bridal calendar opens that far ahead); null = no limit */
   maxDate: string | null; maxDateLabel: string; initialDate: string; privacyUrl: string; emailRequired: boolean;
@@ -27,6 +35,7 @@ export function BridalForm(p: {
   const [result, setResult] = useState<{ date: string; avail: Avail | null } | null>(null);
   const [chosen, setArtist] = useState("");
   const [dest, setDest] = useState("");
+  const [hairWanted, setHairWanted] = useState(p.hair[0]?.value ?? "no");
   // time the form was first shown (bot check), written straight to the hidden input so render stays pure
   const t0 = useRef<HTMLInputElement>(null);
   useEffect(() => { if (t0.current) t0.current.defaultValue = String(Date.now()); }, []); // not a React prop: React leaves it alone, and form reset keeps it
@@ -48,9 +57,15 @@ export function BridalForm(p: {
   // an artist who is not available on the chosen date cannot stay selected
   const artist = chosen && avail && spot(chosen).available ? chosen : "";
   const card: Card | null = artist === "any" ? p.any : p.artists.find((a) => a.id === artist) ?? null;
-  // additional socials: one more artist per min…max people, as many as are free that day
-  const freeHelpers = avail ? avail.social.filter((id) => id !== artist).length - (artist === "any" ? 1 : 0) : 0;
-  const socialOpts = extraSocialsOptions(p.rule, p.maxSocials, Math.max(0, freeHelpers));
+  // where she gets ready sets the price: the studio (no socials included), Guadalajara or another city
+  const destRow = p.destinations.find((d) => d.id === dest);
+  const place: Place | null = !dest ? null : dest === "other" ? "travel" : destRow?.atStudio ? "studio" : destRow?.requiresTravel ? "travel" : "local";
+  // additional socials: she picks who does them among the artists free that day, min…max people each
+  const freeHelpers = avail ? p.helpers.filter((h) => avail.social.includes(h.id) && h.id !== artist) : [];
+  const rule = { min: Math.max(1, p.rule.min), max: Math.max(p.rule.min, p.rule.max) };
+  const counts = Array.from({ length: rule.max - rule.min + 1 }, (_, i) => rule.min + i);
+  // hair guests: the bride's hairstylist, then another one for more guests (if one is free)
+  const hairOpts = p.hairInfo ? hairSocialsOptions(p.hairInfo.rule, Math.max(0, (avail?.hair ?? 1) - 1), p.maxSocials) : [];
   const anyFree = !!avail && (Object.values(avail.artists).some((x) => x.available) || avail.any.available);
   const shareUrl = origin && date ? `${origin}/novias?fecha=${date}${p.locale === "en" ? "&lang=en" : ""}` : "";
 
@@ -69,7 +84,7 @@ export function BridalForm(p: {
   type Item = { label: string; value: React.ReactNode; onChange: () => void };
   const summary = ([
     date && step > 0 && { label: t.dateLabel, value: <span className="first-letter:uppercase">{longFmt.format(new Date(`${date}T12:00:00Z`))}</span>, onChange: () => setStep(0) },
-    artistName && card && step > 1 && { label: t.artist, value: `${artistName} · ${fmt(t.from, { price: card.price })}`, onChange: () => setStep(1) },
+    artistName && card && step > 1 && { label: t.artist, value: `${artistName} · ${fmt(t.from, { price: card.from })}`, onChange: () => setStep(1) },
   ] as (Item | false | "" | undefined | null)[]).filter((x): x is Item => !!x);
 
   return (
@@ -117,8 +132,15 @@ export function BridalForm(p: {
         {card && (
           <div className="mb-4 rounded-md border border-accent/30 bg-accent/5 p-3 text-sm" data-testid="package-includes">
             <div className="font-medium">{fmt(t.yourPackage, { artist: artistName ?? "" })}</div>
-            {card.includes && <p className="mt-1 whitespace-pre-line text-muted">{card.includes}</p>}
-            <p className="mt-1 font-medium">{card.includedSocials > 0 ? fmt(card.includedSocials === 1 ? t.includesSocial : t.includesSocials, { n: card.includedSocials }) : t.noSocialsIncluded}</p>
+            {place
+              ? <p className="mt-1 font-medium">{fmt(place === "travel" ? t.priceHereTravel : t.priceHere, { price: card.prices[place] })}</p>
+              : <p className="mt-1 text-muted">{fmt(t.prices, card.prices)}</p>}
+            {place === "studio" ? <p className="mt-1 text-muted">{t.studioNoSocials}</p> : (
+              <>
+                {card.includes && <p className="mt-1 whitespace-pre-line text-muted">{card.includes}</p>}
+                <p className="mt-1 font-medium">{card.includedSocials > 0 ? fmt(card.includedSocials === 1 ? t.includesSocial : t.includesSocials, { n: card.includedSocials }) : t.noSocialsIncluded}</p>
+              </>
+            )}
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -128,13 +150,36 @@ export function BridalForm(p: {
           {dest === "other" && <label><span className="label">{t.which}</span><input name="destinationOther" className="input" /></label>}
           <label><span className="label">{t.venue}</span><input name="venue" className="input" /></label>
           <label className="min-w-0"><span className="label">{t.readyBy}</span><input type="time" name="readyByTime" className="input" /><span className="mt-1 block text-[11px] text-muted">{t.readyByHelp}</span></label>
-          <label className="sm:col-span-2"><span className="label">{t.socials}</span>
-            <select name="extraSocials" defaultValue="0" className="input">
-              {socialOpts.map((o) => <option key={o.value} value={o.value}>{o.value === 0 ? t.socialsNone : fmt(o.artists === 1 ? t.socialsOne : t.socialsMany, { n: o.value, artists: o.artists })}</option>)}
-            </select>
-            {card && <span className="mt-1 block text-[11px] text-muted">{fmt(card.includedSocials > 0 ? t.socialsHelp : t.socialsHelpNone, { n: card.includedSocials, min: p.rule.min, max: Math.max(p.rule.min, p.rule.max) })} {fmt(t.socialPrice, { price: card.socialPrice })}</span>}
+          {place !== "studio" && (
+            <fieldset className="sm:col-span-2">
+              <legend className="label">{t.socials}</legend>
+              <p className="text-[11px] text-muted">{fmt(t.socialsHelp, rule)}</p>
+              {freeHelpers.length ? (
+                <div className="mt-2 space-y-2">
+                  {freeHelpers.map((h) => (
+                    <label key={h.id} className="flex items-center justify-between gap-3 rounded-md border border-line p-2 text-sm">
+                      <span className="min-w-0"><span className="font-medium">{h.name}</span> <span className="text-muted">· {fmt(t.perSocial, { price: h.price })}</span></span>
+                      <select name={`social_${h.id}`} defaultValue="0" className="input w-auto" aria-label={`${t.socials}: ${h.name}`}>
+                        <option value="0">{t.socialsNone}</option>
+                        {counts.map((n) => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              ) : <p className="mt-1 text-sm text-muted">{t.noHelpers}</p>}
+            </fieldset>
+          )}
+          <label className="sm:col-span-2"><span className="label">{t.hair}</span>
+            <select name="hairInterest" value={hairWanted} onChange={(e) => setHairWanted(e.target.value)} className="input">{p.hair.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select>
+            {p.hairInfo && <span className="mt-1 block text-[11px] text-muted">{fmt(t.hairPackage, { price: p.hairInfo.price })} {p.hairInfo.includes ?? fmt(t.hairIncludes, { n: p.hairInfo.included })} {fmt(t.hairExtra, { price: p.hairInfo.socialPrice })}</span>}
           </label>
-          <label className="sm:col-span-2"><span className="label">{t.hair}</span><select name="hairInterest" className="input">{p.hair.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select></label>
+          {hairWanted !== "no" && hairOpts.length > 1 && (
+            <label className="sm:col-span-2"><span className="label">{t.hairSocials}</span>
+              <select name="hairSocials" defaultValue="0" className="input">
+                {hairOpts.map((o) => <option key={o.value} value={o.value}>{o.value === 0 ? t.socialsNone : o.helpers ? fmt(t.hairSocialsHelper, { n: o.value }) : o.value}</option>)}
+              </select>
+            </label>
+          )}
         </div>
         <button type="button" className="btn btn-primary mt-4 w-full py-2.5 text-base" onClick={() => validateWithin(weddingRef.current) && setStep(3)}>{p.common.next}</button>
       </section>
@@ -170,9 +215,10 @@ function OptionCard(p: {
         {p.image}
         <div className="min-w-0">
           <div className="serif text-xl">{p.title}</div>
-          <div className="text-sm">{fmt(t.from, { price: card.price })}</div>
+          <div className="text-sm">{fmt(t.from, { price: card.from })}</div>
         </div>
       </div>
+      <p className="mt-2 text-xs text-muted">{fmt(t.prices, card.prices)}</p>
       {p.help && <p className="mt-2 text-sm text-muted">{p.help}</p>}
       {card.includes && <p className="mt-2 text-sm text-muted">{card.includes}</p>}
       {card.includedSocials > 0 && <p className="mt-1 text-sm">{fmt(card.includedSocials === 1 ? t.includesSocial : t.includesSocials, { n: card.includedSocials })}</p>}

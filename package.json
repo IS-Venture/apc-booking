@@ -14,6 +14,8 @@
     "e2e": "playwright test --trace off",
     "db:migrate": "tsx db/migrate.ts",
     "db:seed": "tsx db/seed.ts",
+    "db:seed:history": "tsx db/seed-history.ts",
+    "db:seed:team": "tsx db/seed-team.ts",
     "db:reset": "tsx db/migrate.ts --reset && tsx db/seed.ts",
     "db:generate": "echo \"Migrations are hand-written SQL in db/migrations (RLS, exclusion constraints). Add a new numbered file.\""
   },

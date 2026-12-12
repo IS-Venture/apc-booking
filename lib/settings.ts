@@ -3,8 +3,10 @@
  * setting with a default. Owners (and quoters for bridal/quote settings)
  * change them in Ajustes → Reglas; nothing below needs a code change.
  */
+import { sql } from "drizzle-orm";
 import { settings as settingsTable } from "@/db/schema";
 import type { Executor } from "./db";
+import { can, type HasPermissions } from "./auth/permissions";
 
 export type SettingType = "string" | "text" | "number" | "boolean" | "time" | "list" | "number_list" | "deposit" | "select" | "money";
 export type DepositSetting = { type: "fixed" | "percent"; value: number };
@@ -51,7 +53,12 @@ export const SETTING_DEFS = {
   "bridal.offer_any_artist": { label: "Ofrecer \"Cualquier artista del equipo\" a las novias", help: "La novia no elige artista y paga el precio del paquete Equipo; antes de la cotización asignas a una artista libre.", type: "boolean", default: true },
   "bridal.social_artist_min": { label: "Socials adicionales: mínimo por artista adicional", help: "Lo que no incluye el paquete lo hacen artistas adicionales que solo maquillan socials. Cada una toma al menos este número.", type: "number", default: 5 },
   "bridal.social_artist_max": { label: "Socials adicionales: máximo por artista adicional", help: "Con 5 y 6 la novia puede pedir 5–6 socials adicionales (1 artista), 10–12 (2 artistas), 15–18 (3)…", type: "number", default: 6 },
-  "bridal.hair_includes_socials": { label: "Cotizar peinado también para socials", type: "boolean", default: false },
+  "bridal.extra_social_markup_pct": { label: "Socials adicionales en bodas: recargo (%)", help: "Se suma al precio por social de la artista que los hace (Ajustes → la artista → Novias). Ej. 20 = su precio + 20 %.", type: "number", default: 20 },
+  "bridal.hair_lead_max_socials": { label: "Peinado: socials máximos de la peinadora de la novia", help: "Incluye los del paquete de peinado. Ej. 7 = los 4 del paquete y hasta 3 más; con más socials viene otra peinadora.", type: "number", default: 7 },
+  "bridal.hair_helper_min": { label: "Peinado: mínimo por peinadora adicional", help: "La peinadora adicional hace todos los peinados extra, al menos este número.", type: "number", default: 5 },
+  "bridal.hair_helper_max": { label: "Peinado: máximo por peinadora adicional", type: "number", default: 7 },
+  "bridal.studio_includes_es": { label: "Paquete en el estudio: qué incluye", help: "Debajo del paquete cuando la novia se arregla en el estudio.", type: "text", default: "Prueba de maquillaje y maquillaje de novia en el estudio. Los socials se agendan aparte con los precios del estudio." },
+  "bridal.studio_includes_en": { label: "Paquete en el estudio: qué incluye (inglés)", type: "text", default: "Makeup trial and bridal makeup in the studio. Guest makeup is booked separately at studio prices." },
   "bridal.max_extra_socials": { label: "Máximo de socials en el formulario", type: "number", default: 20 },
   "bridal.max_months_ahead": { label: "Agenda de bodas abierta (meses hacia adelante)", help: "El formulario de novias acepta bodas hasta esta cantidad de meses desde hoy, p. ej. 12. 0 = sin límite.", type: "number", default: 0 },
   "bridal.how_found_options": { label: "Opciones de \"¿Cómo nos conociste?\"", type: "list", default: ["Instagram", "Recomendación", "Wedding planner", "Google", "TikTok", "Otro"] },
@@ -87,6 +94,9 @@ export const SETTING_DEFS = {
   "ai.enabled": { label: "Borradores con IA activos", type: "boolean", default: true },
   "ai.triage_model": { label: "Modelo para clasificar mensajes", type: "string", default: "claude-haiku-5-5" },
   "ai.draft_model": { label: "Modelo para redactar respuestas", type: "string", default: "claude-sonnet-5-5" },
+  "ai.assistant_mode": { label: "Asistente (chat del equipo)", help: "Un chat con Claude para preguntar por citas, clientas y números. \"Puede proponer cambios\": también propone mover o cambiar citas y cambiar precios o reglas; nada se guarda hasta que la persona lo acepta. Cada quien solo ve y propone lo que su acceso permite.", type: "select", default: "off",
+    options: [{ value: "off", label: "Apagado" }, { value: "read_only", label: "Solo consultas" }, { value: "on", label: "Puede proponer cambios" }] },
+  "ai.assistant_model": { label: "Modelo del asistente", type: "string", default: "claude-opus-5-5" },
   "ai.tone_es": { label: "Tono del estudio (instrucciones para la IA)", type: "text", default: "Cálido, cercano y profesional. Tutea a la clienta, usa frases cortas y como máximo un emoji. Firma como \"Equipo APC\"." },
 } satisfies Record<string, Def>;
 
@@ -160,6 +170,22 @@ export function coerceSetting(key: SettingKey, raw: unknown): unknown {
       if (!Number.isFinite(n) || n < 0) throw new Error(`${def.label}: valor inválido`);
       return { type, value: type === "fixed" ? Math.round(n * 100) : Math.min(100, n) };
     }
+    case "select": {
+      const v = String(str ?? "");
+      if (!def.options?.some((o) => o.value === v)) throw new Error(`${def.label}: opción no válida`);
+      return v;
+    }
     default: return String(str ?? "");
   }
+}
+
+/** Groups of Ajustes → Reglas a staff member may change: all with "settings", bridal and quotes with "pricing". */
+export function canEditSettingGroup(who: HasPermissions | null | undefined, group: string): boolean {
+  return can(who, "settings") || (can(who, "pricing") && ["bridal", "quotes"].includes(group));
+}
+
+/** Saves one already coerced value (coerceSetting). The caller writes the audit row. */
+export async function writeSetting(ex: Executor, key: SettingKey, value: unknown) {
+  await ex.execute(sql`insert into settings (key, value, category) values (${key}, ${JSON.stringify(value)}::jsonb, ${settingCategory(key)})
+    on conflict (key) do update set value = excluded.value`);
 }
