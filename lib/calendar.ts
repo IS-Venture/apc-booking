@@ -7,10 +7,14 @@ import { appointmentChanges, appointments, auditLog, artists, clients, paymentIn
 
 export type { PaymentBadge };
 
+/**
+ * Appointments, time off and hours for the calendar. Columns: the active artists, plus any inactive
+ * artist who still has appointments in the range (so nothing booked disappears when she leaves).
+ */
 export async function loadCalendar(ex: Executor, p: { from: Date; to: Date; artistIds?: string[]; includeCancelled?: boolean; q?: string }) {
-  const artistRows = await ex.select().from(artists).where(eq(artists.active, true)).orderBy(asc(artists.sort), asc(artists.name));
-  const ids = p.artistIds?.length ? p.artistIds : artistRows.map((a) => a.id);
-  if (!ids.length) return { artists: artistRows, appts: [], off: [], hours: [] };
+  const allArtists = await ex.select().from(artists).orderBy(asc(artists.sort), asc(artists.name));
+  const ids = p.artistIds?.length ? p.artistIds : allArtists.map((a) => a.id);
+  if (!ids.length) return { artists: allArtists.filter((a) => a.active), appts: [], off: [], hours: [] };
   const appts = await ex
     .select({ a: appointments, clientName: clients.fullName, clientPhone: clients.phoneE164, clientInstagram: clients.instagramHandle, serviceName: services.nameEs, serviceNameEn: services.nameEn, category: services.category })
     .from(appointments)
@@ -22,8 +26,11 @@ export async function loadCalendar(ex: Executor, p: { from: Date; to: Date; arti
       p.q?.trim() ? clientMatches(p.q) : undefined,
     ))
     .orderBy(asc(appointments.startsAt));
-  const off = await ex.select().from(timeOff).where(and(inArray(timeOff.artistId, ids), lt(timeOff.startsAt, p.to), gt(timeOff.endsAt, p.from)));
-  const hours = await ex.select().from(workingHours).where(inArray(workingHours.artistId, ids));
+  const booked = new Set(appts.map((x) => x.a.artistId));
+  const artistRows = allArtists.filter((a) => a.active || booked.has(a.id));
+  const shown = artistRows.map((a) => a.id).filter((id) => ids.includes(id));
+  const off = shown.length ? await ex.select().from(timeOff).where(and(inArray(timeOff.artistId, shown), lt(timeOff.startsAt, p.to), gt(timeOff.endsAt, p.from))) : [];
+  const hours = shown.length ? await ex.select().from(workingHours).where(inArray(workingHours.artistId, shown)) : [];
   const badges = await paymentBadges(ex, appts.map((x) => x.a));
   return { artists: artistRows, appts: appts.map((x) => ({ ...x, payment: badges[x.a.id] ?? "none" })), off, hours };
 }
@@ -122,7 +129,7 @@ export async function createAppointment(ex: Executor, n: NewAppointment) {
   return row;
 }
 
-export type ChangeSource = "calendar" | "edit" | "client";
+export type ChangeSource = "calendar" | "edit" | "client" | "reassign";
 type Slot = { startsAt: Date; endsAt: Date; artistId: string };
 
 /** Adds a row to the reschedule history when the time or the artist changed; otherwise does nothing. */
@@ -152,10 +159,19 @@ export async function appointmentHistory(ex: Executor, appointmentId: string) {
   }));
 }
 
+/** Appointments can move to an inactive artist only if they already are hers (no new work for someone who left). */
+export async function assertArtistBookable(ex: Executor, artistId: string, currentArtistId?: string) {
+  if (artistId === currentArtistId) return;
+  const [a] = await ex.select({ active: artists.active }).from(artists).where(eq(artists.id, artistId));
+  if (!a) throw new Error("Artista no encontrada");
+  if (!a.active) throw new Error("Esa artista está inactiva; elige otra.");
+}
+
 /** Move keeps the duration and buffer; the exclusion constraint rejects overlaps. Records the change in the history and clears the reminder flag when the time changes. */
 export async function moveAppointment(ex: Executor, id: string, artistId: string, startsAt: Date, by: { staffId: string | null; reason?: string | null } = { staffId: null }) {
   const [a] = await ex.select().from(appointments).where(eq(appointments.id, id));
   if (!a) throw new Error("Cita no encontrada");
+  await assertArtistBookable(ex, artistId, a.artistId);
   const dur = +a.endsAt - +a.startsAt;
   const buf = +a.blockedUntil - +a.endsAt;
   const endsAt = new Date(+startsAt + dur);
@@ -180,6 +196,7 @@ export async function editAppointment(ex: Executor, id: string, e: AppointmentEd
   const [a] = await ex.select().from(appointments).where(eq(appointments.id, id));
   if (!a) throw new Error("Cita no encontrada");
   if (!(e.durationMin > 0)) throw new Error("Falta la duración");
+  await assertArtistBookable(ex, e.artistId, a.artistId);
   const buffer = +a.blockedUntil - +a.endsAt;
   const endsAt = new Date(+e.startsAt + e.durationMin * 60_000);
   const change = await recordAppointmentChange(ex, id, a, { startsAt: e.startsAt, endsAt, artistId: e.artistId }, { staffId: by.staffId, source: "edit", reason: by.reason });

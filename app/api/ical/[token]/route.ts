@@ -10,7 +10,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   const token = (await params).token.replace(/\.ics$/, "");
   if (!/^[a-f0-9]{32,}$/.test(token)) return new Response("Not found", { status: 404 });
   const [artist] = await db.select().from(artists).where(eq(artists.icalToken, token));
-  if (!artist) return new Response("Not found", { status: 404 });
+  // an artist who left (inactive) no longer gets the schedule on her phone
+  if (!artist?.active) return new Response("Not found", { status: 404 });
   const from = zonedDateTime(addDays(todayLocal(), -30), "00:00");
   const rows = await db.select({ a: appointments, c: clients.fullName, s: services.nameEs }).from(appointments)
     .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId))

@@ -13,7 +13,7 @@ import { getSettings } from "@/lib/settings";
 import { aiConfigured } from "@/lib/ai/client";
 import { AssistantPanel } from "./assistant/panel";
 
-const NAV: { href: string; label: string; perm: Permission | Permission[] }[] = [
+const NAV: { href: string; label: string; perm: Permission | Permission[] | null }[] = [
   { href: "/today", label: "Hoy", perm: "today" },
   { href: "/inbox", label: "Inbox", perm: "inbox" },
   { href: "/brides", label: "Novias", perm: "brides" },
@@ -24,6 +24,8 @@ const NAV: { href: string; label: string; perm: Permission | Permission[] }[] = 
   { href: "/reports", label: "Reportes", perm: "reports" },
   { href: "/calendar/time-off", label: "Mis bloqueos", perm: "timeoff.own" },
   { href: "/settings", label: "Ajustes", perm: ["settings", "pricing", "users", "inbox.reply"] },
+  // every signed-in person, whatever their access
+  { href: "/account", label: "Mi cuenta", perm: null },
 ];
 
 async function signOut() {
@@ -35,7 +37,7 @@ async function signOut() {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff();
   const L = staff.language;
-  const items = NAV.filter((n) => (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff, p)));
+  const items = NAV.filter((n) => n.perm === null || (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff, p)));
   const hrefs = items.map((i) => i.href);
   let badges: Record<string, number> = {};
   if (can(staff, "inbox")) {

@@ -12,6 +12,7 @@ loadEnv();
 
 export const TEMPLATES: (typeof s.messageTemplates.$inferInsert)[] = [
   { key: "login_link", channel: "email", name: "Enlace de acceso (staff)", subjectEs: "Tu enlace para entrar a {{studio}}", bodyEs: "Hola {{name}},\n\nEntra con este enlace (vence en 20 minutos):\n{{url}}\n\nSi no lo pediste, ignora este correo." },
+  { key: "password_reset", channel: "email", name: "Restablecer contraseña (staff)", subjectEs: "Restablece tu contraseña de {{studio}}", bodyEs: "Hola {{name}},\n\nPara elegir una contraseña nueva abre este enlace (vence en 20 minutos):\n{{url}}\n\nSi no lo pediste, ignora este correo: tu contraseña no cambia." },
   { key: "inquiry_received", channel: "email", name: "Solicitud de novia recibida", subjectEs: "Recibimos tu solicitud, {{name}} 💍", bodyEs: "Hola {{name}},\n\nGracias por pensar en nosotras para tu boda del {{wedding_date}}. Ya tenemos tus datos y en breve te enviamos tu cotización personalizada.\n\nCualquier duda, escríbenos por WhatsApp: {{studio_whatsapp}}\n\nCon cariño,\n{{studio}}" },
   { key: "quote_sent", channel: "email", name: "Cotización enviada", subjectEs: "Tu cotización para el {{wedding_date}}", bodyEs: "Hola {{name}},\n\nAquí está tu cotización personalizada:\n{{quote_url}}\n\nEs válida hasta el {{valid_until}}. Recuerda que la fecha se aparta únicamente con el anticipo.\n\n{{studio}}" },
   { key: "payment_link", channel: "email", name: "Enlace de pago", subjectEs: "Tu {{label}}: {{amount}}", bodyEs: "Hola {{name}},\n\nPuedes pagar tu {{label}} de {{amount}} con tarjeta, meses sin intereses o transferencia SPEI aquí:\n{{pay_url}}\n\nFecha límite: {{due_date}}.\n\n{{studio}}" },
@@ -27,8 +28,10 @@ export const TEMPLATES: (typeof s.messageTemplates.$inferInsert)[] = [
   { key: "wa_date_taken", channel: "whatsapp", name: "WhatsApp: fecha ocupada, ofrecer otra opción", bodyEs: "Hola {{name}}, te escribimos porque la fecha {{wedding_date}} con {{option}} acaba de apartarse con anticipo. Aún podemos atenderte con {{other_option}}. ¿Te gustaría que te enviemos la cotización?" },
 ];
 
-/** English versions, used for clients whose language is English. Staff-only templates stay Spanish. */
+/** English versions, used for clients (and staff, for the sign-in emails) whose language is English. */
 const TEMPLATES_EN: Record<string, { subjectEn?: string; bodyEn: string }> = {
+  login_link: { subjectEn: "Your link to sign in to {{studio}}", bodyEn: "Hi {{name}},\n\nSign in with this link (it expires in 20 minutes):\n{{url}}\n\nIf you did not ask for it, ignore this email." },
+  password_reset: { subjectEn: "Reset your {{studio}} password", bodyEn: "Hi {{name}},\n\nTo choose a new password, open this link (it expires in 20 minutes):\n{{url}}\n\nIf you did not ask for this, ignore this email: your password stays the same." },
   inquiry_received: { subjectEn: "We received your request, {{name}} 💍", bodyEn: "Hi {{name}},\n\nThank you for thinking of us for your wedding on {{wedding_date}}. We have your details and will send you your personalized quote shortly.\n\nAny questions, message us on WhatsApp: {{studio_whatsapp}}\n\nWarmly,\n{{studio}}" },
   quote_sent: { subjectEn: "Your quote for {{wedding_date}}", bodyEn: "Hi {{name}},\n\nHere is your personalized quote:\n{{quote_url}}\n\nIt is valid until {{valid_until}}. Remember that the date is reserved only once the deposit is paid.\n\n{{studio}}" },
   payment_link: { subjectEn: "Your {{label}}: {{amount}}", bodyEn: "Hi {{name}},\n\nYou can pay your {{label}} of {{amount}} by card or SPEI bank transfer here:\n{{pay_url}}\n\nDue by: {{due_date}}.\n\n{{studio}}" },

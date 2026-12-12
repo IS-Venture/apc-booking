@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
+import { artists } from "@/db/schema";
 import { loadCalendar, searchAppointments } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
 import { addDays, localDate, timeToMinutes, todayLocal, weekdayOf, zonedDateTime, TZ } from "@/lib/time";
@@ -33,11 +34,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const showCancelled = sp.cancelled === "1";
   const from = zonedDateTime(days[0], "00:00");
   const to = zonedDateTime(addDays(days.at(-1)!, 1), "00:00");
-  const { data, settings, found } = await asStaff(staff.id, async (tx) => ({
+  const { data, settings, found, names } = await asStaff(staff.id, async (tx) => ({
     data: await loadCalendar(tx, { from, to, artistIds: artistFilter, includeCancelled: showCancelled, q }),
     settings: await getSettings(tx),
     found: q ? await searchAppointments(tx, q, { artistIds: artistFilter }) : [],
+    // every artist, inactive ones too, for the names in the search results
+    names: await tx.select({ id: artists.id, name: artists.name, active: artists.active }).from(artists),
   }));
+  const label = (a: { name: string; active: boolean }) => (a.active ? a.name : tr("{name} (inactiva)", { name: a.name }));
 
   const artistsShown = data.artists.filter((a) => !artistFilter || artistFilter.includes(a.id));
   const appts: CalAppt[] = data.appts
@@ -59,7 +63,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   // links keep the filters but not a one-off flash message
   const href = (over: Record<string, string>) => `/calendar?${new URLSearchParams(Object.entries({ ...sp, ...over }).filter(([k, v]) => v && k !== "ok" && k !== "error"))}`;
   const nav = (d: string, v = view) => href({ date: d, view: v });
-  const artistName = Object.fromEntries(data.artists.map((a) => [a.id, a.name]));
+  const artistName = Object.fromEntries(names.map((a) => [a.id, label(a)]));
   const step = view === "day" ? 1 : 7;
   const canEdit = can(staff, "calendar.edit");
   return (
@@ -91,7 +95,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           {!onlyOwn && (
             <select name="artist" defaultValue={sp.artist ?? ""} className="input sm:w-auto" aria-label={tr("Artista")}>
               <Opt value="">Todas las artistas</Opt>
-              {data.artists.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {data.artists.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
             </select>
           )}
           <select name="category" defaultValue={sp.category ?? ""} className="input sm:w-auto" aria-label={tr("Servicio")}>
@@ -129,7 +133,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         </div>
       )}
       <CalendarBoard
-        view={view} days={days} artists={artistsShown.map((a) => ({ id: a.id, name: a.name, color: a.color }))}
+        view={view} days={days} artists={artistsShown.map((a) => ({ id: a.id, name: label(a), color: a.color }))}
         appts={appts} blocks={blocks} hours={hours} canEdit={canEdit} tz={TZ} today={todayLocal()}
         range={{ from: from.toISOString(), to: to.toISOString(), artistIds: artistFilter ?? [] }}
         dayStart={timeToMinutes(settings["calendar.day_start"])} dayEnd={timeToMinutes(settings["calendar.day_end"])} slotMin={settings["calendar.slot_min"]}

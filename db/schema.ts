@@ -44,6 +44,15 @@ export const staffUsers = pgTable("staff_users", {
   language: text("language").$type<"es" | "en">().notNull().default("es"),
   /** Own access list of an admin/quoter user; null = the role's defaults (0016_staff_permissions.sql, lib/auth/permissions.ts). */
   permissions: text("permissions").array(),
+  /** Bumped on password change or deactivation: older session cookies stop working (0018). */
+  sessionVersion: integer("session_version").notNull().default(0),
+  ...stamps,
+});
+
+/** Optional staff password (scrypt hash). Service connection only: RLS has no policy (0018). */
+export const staffPasswords = pgTable("staff_passwords", {
+  staffUserId: uuid("staff_user_id").primaryKey(),
+  passwordHash: text("password_hash").notNull(),
   ...stamps,
 });
 
@@ -51,9 +60,20 @@ export const authTokens = pgTable("auth_tokens", {
   id: id(),
   email: text("email").notNull(),
   tokenHash: text("token_hash").notNull(),
+  /** login = sign-in link, password_reset = link to choose a new password (0018) */
+  purpose: text("purpose").$type<"login" | "password_reset">().notNull().default("login"),
   expiresAt: ts("expires_at").notNull(),
   usedAt: ts("used_at"),
   ...stamps,
+});
+
+/** Sign-in attempts for rate limiting; key = sha256 of email or IP (0018). */
+export const authAttempts = pgTable("auth_attempts", {
+  id: id(),
+  kind: text("kind").$type<"password" | "link" | "reset">().notNull(),
+  key: text("key").notNull(),
+  ok: boolean("ok").notNull().default(false),
+  createdAt: ts("created_at").notNull().defaultNow(),
 });
 
 export const workingHours = pgTable("working_hours", {
@@ -379,7 +399,7 @@ export const appointmentChanges = pgTable("appointment_changes", {
   id: id(),
   appointmentId: uuid("appointment_id").notNull(),
   changedBy: uuid("changed_by"),
-  source: text("source").$type<"calendar" | "edit" | "client">().notNull(),
+  source: text("source").$type<"calendar" | "edit" | "client" | "reassign">().notNull(),
   oldStartsAt: ts("old_starts_at").notNull(),
   newStartsAt: ts("new_starts_at").notNull(),
   oldEndsAt: ts("old_ends_at").notNull(),

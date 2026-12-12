@@ -10,6 +10,7 @@ import { audit } from "@/lib/audit";
 import { SETTING_DEFS, canEditSettingGroup, coerceSetting, writeSetting, type SettingKey } from "@/lib/settings";
 import { artistBridal, artists, servicePrices, settings, timeOff, workingHours } from "@/db/schema";
 import { deleteArtistPhoto, saveArtistPhoto } from "@/lib/storage";
+import { deactivateArtist, reassignUpcoming } from "@/lib/admin/artist-offboarding";
 import { zonedDateTime } from "@/lib/time";
 import type { PgTable } from "drizzle-orm/pg-core";
 
@@ -52,6 +53,51 @@ export async function deleteEntity(fd: FormData) {
     back(ret, { error: `No se pudo borrar: ${friendlyError(e)}. Si está en uso, desactívalo en su lugar.` });
   }
   back(ret, { ok: "Borrado" });
+}
+
+/** Moves every upcoming appointment of an artist to another one (when she leaves). */
+export async function reassignArtistAppointments(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}?s=baja#baja`;
+  const toId = str(fd, "toArtistId");
+  if (!toId) back(ret, { error: "Elige a qué artista pasan las citas." });
+  try {
+    const r = await asStaff(staff.id, (tx) => reassignUpcoming(tx, artistId, toId, { staffId: staff.id, reason: str(fd, "reason") || null, notify: fd.get("notify") === "on" }));
+    revalidatePath("/calendar");
+    if (r.skipped.length) back(ret, { error: `Citas movidas: ${r.moved.length}. No se pudieron mover ${r.skipped.length}: chocan con su agenda o sus ausencias, no hace ese servicio o ya está en esa boda. Siguen en la lista; elige otra artista o cámbialas una por una.` });
+    back(ret, { ok: `Citas movidas: ${r.moved.length}.` });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+}
+
+export async function deactivateArtistAction(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}?s=baja#baja`;
+  try {
+    const logins = await asStaff(staff.id, (tx) => deactivateArtist(tx, artistId, staff.id));
+    revalidatePath("/calendar");
+    back(ret, { ok: logins ? "Artista desactivada. Su acceso y su calendario del teléfono quedaron desactivados." : "Artista desactivada." });
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    back(ret, { error: friendlyError(e) });
+  }
+}
+
+/** Brings an artist back. Her login stays off until it is switched on in Usuarios y roles. */
+export async function reactivateArtistAction(fd: FormData) {
+  const staff = await requireStaff("settings");
+  const artistId = str(fd, "artistId");
+  const ret = `/settings/artists/${artistId}?s=baja#baja`;
+  await asStaff(staff.id, async (tx) => {
+    await tx.update(artists).set({ active: true }).where(eq(artists.id, artistId));
+    await audit(tx, staff.id, "update", "artists", artistId, { active: false }, { active: true });
+  });
+  revalidatePath("/calendar");
+  back(ret, { ok: "Artista activada de nuevo. Si tiene usuario, actívalo en Usuarios y roles." });
 }
 
 export async function saveSettings(fd: FormData) {

@@ -83,7 +83,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
               <form action={updateAppt} className="space-y-3">
                 <input type="hidden" name="id" value={a.id} />
                 <input type="hidden" name="clientId" value={a.clientId ?? ""} />
-                <ApptFields showClient={false} artists={data.artists} services={data.services.map((x) => ({ id: x.id, name: x.nameEs, durationMin: x.durationMin }))}
+                <ApptFields showClient={false} artists={data.artists.filter((x) => x.active || x.id === a.artistId)} services={data.services.map((x) => ({ id: x.id, name: x.nameEs, durationMin: x.durationMin }))}
                   values={{ artistId: a.artistId, serviceId: a.serviceId ?? "", date: localDate(a.startsAt), time: localTime(a.startsAt), durationMin: Math.round((+a.endsAt - +a.startsAt) / 60000), location: a.location, address: a.address ?? "", notes: a.notes ?? "", price: centsToInput(a.priceCents) }} />
                 <label className="block"><span className="label"><T>Motivo del cambio de fecha (opcional)</T></span>
                   <input name="changeReason" maxLength={500} className="input" placeholder={tr("Se guarda en el historial si cambias la fecha, la hora o la artista")} />

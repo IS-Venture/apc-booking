@@ -6,7 +6,8 @@ import { asStaff } from "@/lib/db";
 import { artistBridal, artistCommissions, artists, packages, servicePrices, services, timeOff, workingHours } from "@/db/schema";
 import { PageHeader, Flash, Card, Badge, Field } from "@/components/ui";
 import { SubmitButton, CopyButton } from "@/components/client";
-import { saveHours, deleteTimeOff, saveArtistPrices, saveArtistPhotoAction, saveArtistBridal } from "../../actions";
+import { saveHours, deleteTimeOff, saveArtistPrices, saveArtistPhotoAction, saveArtistBridal, reassignArtistAppointments, deactivateArtistAction, reactivateArtistAction } from "../../actions";
+import { upcomingForArtist } from "@/lib/admin/artist-offboarding";
 import { tierFor } from "@/lib/pricing/quote";
 import { servicePrice } from "@/lib/pricing/service-price";
 import { artistPhotoUrl } from "@/lib/booking";
@@ -43,10 +44,12 @@ export default async function ArtistSettings({ params, searchParams }: { params:
     const [bridal] = await tx.select().from(artistBridal).where(eq(artistBridal.artistId, id));
     const [pkg] = await tx.select().from(packages).where(and(eq(packages.option, tierFor(a.level)), eq(packages.active, true))).limit(1);
     const markup = (await getSettings(tx))["bridal.extra_social_markup_pct"];
-    return { a, hours, off, rate, svcs, prices, bridal, pkg, markup };
+    const upcoming = await upcomingForArtist(tx, id);
+    const others = (await tx.select({ id: artists.id, name: artists.name, active: artists.active }).from(artists).orderBy(asc(artists.sort), asc(artists.name))).filter((x) => x.active && x.id !== id);
+    return { a, hours, off, rate, svcs, prices, bridal, pkg, markup, upcoming, others };
   });
   if (!data) notFound();
-  const { a, hours, off, rate, svcs, prices, bridal, pkg, markup } = data;
+  const { a, hours, off, rate, svcs, prices, bridal, pkg, markup, upcoming, others } = data;
   // empty price for a place = her home-city price, else the package's price for that place, else the package's
   const local = bridal?.priceCents ?? null;
   const fallback = (place: number | null | undefined) => local ?? place ?? pkg?.basePriceCents ?? null;
@@ -60,8 +63,8 @@ export default async function ArtistSettings({ params, searchParams }: { params:
   const ret = `/settings/artists/${id}`;
   return (
     <>
-      <PageHeader title={a.name} subtitle="Horario, precios, foto, ausencias y calendario del teléfono" actions={<Link href={settingsHref("team")} className="btn"><T>← Ajustes</T></Link>} />
-      <Flash sp={sp} />
+      <PageHeader title={a.active ? a.name : tr("{name} (inactiva)", { name: a.name })} subtitle="Horario, precios, foto, ausencias y calendario del teléfono" actions={<Link href={settingsHref("team")} className="btn"><T>← Ajustes</T></Link>} />
+      {sp.s !== "baja" && <Flash sp={sp} />}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0 space-y-4">
         <Card title="Horario semanal">
@@ -187,8 +190,63 @@ export default async function ArtistSettings({ params, searchParams }: { params:
             </Card>
           )}
           <Card title="Calendario en el teléfono (iCal)">
-            <p className="mb-2 text-sm"><T>Enlace secreto de solo lectura. En iPhone: Ajustes → Calendario → Cuentas → Añadir calendario suscrito. En Google Calendar: Otros calendarios → Desde URL.</T></p>
-            <div className="flex gap-2"><input readOnly value={feed} className="input font-mono text-xs" /><CopyButton text={feed} /></div>
+            {a.active ? (
+              <>
+                <p className="mb-2 text-sm"><T>Enlace secreto de solo lectura. En iPhone: Ajustes → Calendario → Cuentas → Añadir calendario suscrito. En Google Calendar: Otros calendarios → Desde URL.</T></p>
+                <div className="flex gap-2"><input readOnly value={feed} className="input font-mono text-xs" /><CopyButton text={feed} /></div>
+              </>
+            ) : <p className="text-sm text-muted"><T>Desactivado mientras la artista está inactiva.</T></p>}
+          </Card>
+          <Card title={a.active ? "Dar de baja" : "Artista inactiva"} id="baja">
+            {/* messages of the actions below show here, next to the list they are about */}
+            {sp.s === "baja" && <Flash sp={sp} />}
+            {!a.active ? (
+              <form action={reactivateArtistAction} className="space-y-3">
+                <input type="hidden" name="artistId" value={id} />
+                <p className="text-sm"><T>No se ofrece en la página de reservas ni a las novias, y no se le pueden dar citas nuevas. Su historial, comisiones y pagos se conservan.</T></p>
+                <SubmitButton className="btn">Activar de nuevo</SubmitButton>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-sm"><T>Cuando una artista deja el estudio: primero pasa sus citas próximas a otra artista (o cancélalas), luego desactívala. Su historial, comisiones y pagos se conservan.</T></p>
+                {upcoming.length > 0 ? (
+                  <>
+                    <div>
+                      <div className="mb-1 text-sm font-medium">{tr("Citas próximas: {n}", { n: upcoming.length })}</div>
+                      <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-md border border-line text-sm" data-testid="upcoming-list">
+                        {upcoming.map((u) => (
+                          <li key={u.id} className="flex flex-wrap items-center gap-x-2 px-2 py-1.5">
+                            <Link className="link" href={`/calendar/${u.id}`}>{fdt(u.startsAt, "EEE d MMM yyyy, HH:mm")}</Link>
+                            <span className="min-w-0 truncate">{u.clientName ?? tr(u.bridal ? "Boda" : "Sin cliente")}</span>
+                            <span className="text-muted">· {(u.serviceName ? pick(locale, u.serviceName, u.serviceNameEn) : null) ?? tr(u.bridal ? "Novia" : "Bloque")}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <form action={reassignArtistAppointments} className="space-y-3">
+                      <input type="hidden" name="artistId" value={id} />
+                      <Field label="Pasar todas a">
+                        <select name="toArtistId" required defaultValue="" className="input">
+                          <option value="" disabled>{tr("Elige una artista")}</option>
+                          {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                        </select>
+                      </Field>
+                      <Field label="Motivo (opcional)" hint={tr("Queda en el historial de cada cita.")}>
+                        <input name="reason" maxLength={500} className="input" placeholder={tr("Ej. dejó el estudio")} />
+                      </Field>
+                      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="notify" className="size-4 accent-ink" /> <T>Avisar a las clientas del cambio de artista (no a las novias)</T></label>
+                      <p className="text-xs text-muted"><T>Misma fecha, hora y precio. Las que chocan con la agenda o las ausencias de la otra artista se quedan en la lista para que elijas otra o las cambies una por una.</T></p>
+                      <SubmitButton className="btn-primary" pendingText="Moviendo…" confirm="¿Pasar sus citas próximas a la artista elegida?">Mover citas</SubmitButton>
+                    </form>
+                  </>
+                ) : <p className="text-sm text-muted"><T>No tiene citas próximas.</T></p>}
+                <form action={deactivateArtistAction} className="space-y-2 border-t border-line pt-3">
+                  <input type="hidden" name="artistId" value={id} />
+                  <p className="text-xs text-muted"><T>Al desactivarla deja de ofrecerse en reservas y a las novias, su usuario de artista ya no puede entrar y su calendario del teléfono deja de actualizarse.</T></p>
+                  <SubmitButton className="btn-danger" disabled={upcoming.length > 0} confirm="¿Desactivar a esta artista?">Desactivar artista</SubmitButton>
+                </form>
+              </div>
+            )}
           </Card>
         </div>
       </div>
