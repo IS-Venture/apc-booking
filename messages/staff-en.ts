@@ -1470,6 +1470,7 @@ export const STAFF_EN: Record<string, string> = {
   "Por cobrar": "To collect",
   "Cobrar {amount}": "Collect {amount}",
   "Colores sugeridos": "Suggested colours",
+  "APC Studio": "APC Studio",
   "Reducir menú": "Collapse menu",
   "Mostrar menú completo": "Expand menu",
   "Buscar clienta, cita o novia…": "Search client, appointment or bride…",
