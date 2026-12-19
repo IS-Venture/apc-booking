@@ -104,6 +104,8 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   await page.getByRole("button", { name: "Guardar artistas" }).click(); // her social artist and the hairstylist are prefilled
   const generate = page.getByRole("button", { name: /Generar cotización|Recalcular nueva versión/ });
   await expect(generate).toBeEnabled();
+  // a bride whose artist is free gets a draft v1 at submission, so staff's click makes v2
+  const version = /Recalcular/.test((await generate.textContent()) ?? "") ? 2 : 1;
   await generate.click(); // opens the new quote
   await expect(page.locator("input[value^='Additional guest makeup with ']")).toHaveCount(1);
   await page.getByRole("button", { name: "Marcar como enviada" }).click();
@@ -118,7 +120,7 @@ test("English bride: English form, English quote and PDF, English pay page", asy
   await expect(bride.getByText("Additional guest makeup")).toBeVisible();
   await expect(bride.getByRole("heading", { name: "Services" })).toBeVisible(); // lines grouped by section, each with a subtotal
   const pdf = await bride.request.get(`${href}/pdf`);
-  expect(pdf.headers()["content-disposition"]).toContain("quote-v1.pdf");
+  expect(pdf.headers()["content-disposition"]).toContain(`quote-v${version}.pdf`);
   await bride.getByRole("button", { name: /I accept/ }).click();
   await bride.waitForURL("**/pay/**");
   await expect(bride.getByText(/^Wedding on /)).toBeVisible();

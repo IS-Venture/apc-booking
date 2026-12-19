@@ -377,8 +377,8 @@ Problems the tests found and that were fixed along the way:
 Checked for the staff redesign (19 December 2026):
 - Unit tests: 227 passed (they include the new colour and Hoy grouping tests).
 - Typecheck, lint and production build: clean.
-- Integration: 116 passed on some runs. On others the same 4 tests in `staff-permissions` and `payouts` fail; the code before the redesign fails the same way, because the test files share one database.
-- End to end: 11 of 12 passed. "English bride" expects `quote-v1.pdf` and gets `quote-v2.pdf` on the local demo data; it fails the same way on the code before the redesign.
+- Integration: 116 passed, on plain runs and with the file order shuffled (seeds 1, 7, 42, 99, 123, 2024). The earlier random failures came from tests leaving data behind for later files: an extra active owner (which let the last-owner check demote Ines), test artists and a quote extra left active. Each test now cleans up after itself. Search also no longer reads digits inside a word query as a phone number, so "Ana 2349" no longer matches a stranger whose phone contains 2349; a query of only digits and phone signs still searches phones.
+- End to end: 12 of 12 passed. "English bride" expected `quote-v1.pdf`, but a bride whose artist is free gets a draft v1 when she submits (December 11 change), so staff's "Recalcular nueva versión" makes v2. The test now expects the version the click creates.
 
 ---
 

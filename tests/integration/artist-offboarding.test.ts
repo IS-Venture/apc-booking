@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { afterAll, describe, expect, it } from "vitest";
+import { and, eq, inArray } from "drizzle-orm";
 import { asStaff, db } from "@/lib/db";
 import { appointmentChanges, appointments, artists, staffUsers, timeOff, workingHours } from "@/db/schema";
 import { createAppointment, loadCalendar, moveAppointment } from "@/lib/calendar";
@@ -7,13 +7,20 @@ import { countUpcoming, deactivateArtist, reassignUpcoming, upcomingForArtist } 
 import { zonedDateTime } from "@/lib/time";
 import { serviceId, staffId, nextWeekday, uniq } from "./helpers";
 
+const created: string[] = [];
 async function newArtist(skills = ["makeup"]) {
   const [a] = await db.insert(artists).values({ name: uniq("Artista "), level: "team", skills, color: "#888888" }).returning();
+  created.push(a.id);
   await db.insert(workingHours).values([1, 2, 3, 4, 5, 6, 0].map((weekday) => ({ artistId: a.id, weekday, startTime: "08:00", endTime: "20:00" })));
   return a;
 }
 
 describe("an artist leaving", () => {
+  // the artists made here must not appear in other files' booking pools or bride forms
+  afterAll(async () => {
+    if (created.length) await db.update(artists).set({ active: false }).where(inArray(artists.id, created));
+  });
+
   it("cannot be deactivated while she has upcoming appointments", async () => {
     const owner = await staffId("ines@example.com");
     const a = await newArtist();
@@ -67,14 +74,19 @@ describe("an artist leaving", () => {
     const a = await newArtist();
     const [artistUser] = await db.insert(staffUsers).values({ email: `${uniq("a")}@example.com`, name: "Artista", role: "artist", artistId: a.id }).returning();
     const [ownerUser] = await db.insert(staffUsers).values({ email: `${uniq("o")}@example.com`, name: "Dueña", role: "owner", artistId: a.id }).returning();
-    expect(await asStaff(owner, (tx) => deactivateArtist(tx, a.id, owner))).toBe(1);
-    const [au] = await db.select().from(staffUsers).where(eq(staffUsers.id, artistUser.id));
-    expect(au.active).toBe(false);
-    expect(au.sessionVersion).toBe(artistUser.sessionVersion + 1);
-    const [ou] = await db.select().from(staffUsers).where(eq(staffUsers.id, ownerUser.id));
-    expect(ou.active).toBe(true);
-    const [row] = await db.select().from(artists).where(eq(artists.id, a.id));
-    expect(row.active).toBe(false);
+    try {
+      expect(await asStaff(owner, (tx) => deactivateArtist(tx, a.id, owner))).toBe(1);
+      const [au] = await db.select().from(staffUsers).where(eq(staffUsers.id, artistUser.id));
+      expect(au.active).toBe(false);
+      expect(au.sessionVersion).toBe(artistUser.sessionVersion + 1);
+      const [ou] = await db.select().from(staffUsers).where(eq(staffUsers.id, ownerUser.id));
+      expect(ou.active).toBe(true);
+      const [row] = await db.select().from(artists).where(eq(artists.id, a.id));
+      expect(row.active).toBe(false);
+    } finally {
+      // other files count the active owners (e.g. "keeps at least one owner"): leave none behind
+      await db.update(staffUsers).set({ active: false }).where(eq(staffUsers.id, ownerUser.id));
+    }
   });
 
   it("the calendar keeps an inactive artist's column while she has appointments in the range", async () => {

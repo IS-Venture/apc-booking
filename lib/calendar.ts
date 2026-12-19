@@ -41,7 +41,9 @@ const FOLD = (x: ReturnType<typeof sql>) => sql`translate(lower(${x}), 'áéíó
 export function clientMatches(q: string) {
   const text = q.trim().slice(0, 80);
   const like = `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const digits = text.replace(/\D/g, "");
+  // only a query that looks like a phone number ("33 1234 9876", "+52 (33)…") searches phones:
+  // the digits of "Ana 2027" or a name with a number must not match a stranger's phone
+  const digits = /^[+\d\s().-]+$/.test(text) ? text.replace(/\D/g, "") : "";
   return or(
     sql`${FOLD(sql`${clients.fullName}`)} like ${FOLD(sql`${like}`)}`,
     sql`${clients.instagramHandle} ilike ${like.replace(/^%@/, "%")}`,

@@ -158,6 +158,9 @@ describe("calendar: search, cancelled toggle and live version", () => {
     expect(ids(await searchAppointments(db, `@ig_${tag}`))).toEqual([near.id, far.id]);
     expect(ids(await searchAppointments(db, "3312349876"))).toContain(near.id);
     expect(await searchAppointments(db, `nadie ${tag}`)).toEqual([]);
+    // digits inside a word search are not a phone search (her phone contains 2349)
+    expect(await searchAppointments(db, `nadie ${tag} 2349`)).toEqual([]);
+    expect(ids(await searchAppointments(db, "33 1234 9876"))).toContain(near.id);
     expect(await searchAppointments(db, `100%_${tag}`)).toEqual([]);
   });
 

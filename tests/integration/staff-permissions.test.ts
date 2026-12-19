@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { asStaff, db, isRlsViolation } from "@/lib/db";
 import { appointments, artistPayouts, auditLog, packages, services, staffUsers } from "@/db/schema";
 import { ROLE_DEFAULTS, effectivePermissions } from "@/lib/auth/permissions";
@@ -98,13 +98,20 @@ describe("per-user staff access", () => {
 
     const owner = await actor("ines@example.com");
     const ap = await staffId("anapaula@example.com");
-    await db.update(staffUsers).set({ active: false }).where(eq(staffUsers.id, ap));
-    const otherOwner = await office(null); // editing a non-owner is fine; demoting the last active owner is refused
-    const [o] = await db.select().from(staffUsers).where(eq(staffUsers.id, otherOwner));
-    await expect(asStaff(owner.id, (tx) => saveStaffUser(tx, owner, { id: otherOwner, name: "Oficina", email: o.email, role: "admin", active: false }))).resolves.toBe(otherOwner);
-    const ownerOnly = await asStaff(owner.id, (tx) => saveStaffUser(tx, { ...owner, id: ap }, { id: owner.id, name: "Ines", email: "ines@example.com", role: "admin", active: true })).catch((e) => e);
-    expect(String(ownerOnly)).toMatch(/al menos una dueña/);
-    await db.update(staffUsers).set({ active: true }).where(eq(staffUsers.id, ap));
+    // Ines is the only active owner for this check, whatever other files left behind; all restored afterwards
+    const others = await db.update(staffUsers).set({ active: false })
+      .where(and(eq(staffUsers.role, "owner"), eq(staffUsers.active, true), ne(staffUsers.id, owner.id))).returning({ id: staffUsers.id });
+    try {
+      const otherOwner = await office(null); // editing a non-owner is fine; demoting the last active owner is refused
+      const [o] = await db.select().from(staffUsers).where(eq(staffUsers.id, otherOwner));
+      await expect(asStaff(owner.id, (tx) => saveStaffUser(tx, owner, { id: otherOwner, name: "Oficina", email: o.email, role: "admin", active: false }))).resolves.toBe(otherOwner);
+      const ownerOnly = await asStaff(owner.id, (tx) => saveStaffUser(tx, { ...owner, id: ap }, { id: owner.id, name: "Ines", email: "ines@example.com", role: "admin", active: true })).catch((e) => e);
+      expect(String(ownerOnly)).toMatch(/al menos una dueña/);
+    } finally {
+      // if the check ever fails, Ines must not stay demoted: later tests act as the owner
+      await db.update(staffUsers).set({ role: "owner", active: true }).where(eq(staffUsers.id, owner.id));
+      if (others.length) await db.update(staffUsers).set({ active: true }).where(inArray(staffUsers.id, others.map((x) => x.id)));
+    }
   });
 
   it("rejects a repeated email", async () => {
