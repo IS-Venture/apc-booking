@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { Icon, type IconName } from "@/components/icons";
+import { useSidebarCollapsed } from "./sidebar";
 
 const matches = (path: string, href: string) => path === href || path.startsWith(href + "/");
 
@@ -19,6 +20,19 @@ export function NavLink({ href, children, count, alert, icon, siblings = [], onN
 }) {
   const path = usePathname();
   const active = isActive(path, href, siblings);
+  const collapsed = useSidebarCollapsed();
+  if (collapsed) {
+    // icons only: the name shows as a tooltip and to screen readers, late items keep a red dot
+    const name = typeof children === "string" ? children : undefined;
+    return (
+      <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} aria-label={name} title={name}
+        className={clsx("relative flex h-9 items-center justify-center rounded-[7px] transition-colors", active ? "bg-primary text-white" : "text-primary hover:bg-fill")}>
+        {icon && <Icon name={icon} size={19} stroke={1.9} />}
+        {!!alert && <span className="absolute top-1 right-1.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-bad px-1 text-[9px] font-semibold tabular-nums text-white ring-2 ring-sand">{alert}</span>}
+        {!alert && !!count && <span className={clsx("absolute top-1.5 right-2 size-1.5 rounded-full", active ? "bg-white" : "bg-muted")} />}
+      </Link>
+    );
+  }
   return (
     <Link
       href={href}

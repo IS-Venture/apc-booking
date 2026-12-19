@@ -1470,6 +1470,8 @@ export const STAFF_EN: Record<string, string> = {
   "Por cobrar": "To collect",
   "Cobrar {amount}": "Collect {amount}",
   "Colores sugeridos": "Suggested colours",
+  "Reducir menú": "Collapse menu",
+  "Mostrar menú completo": "Expand menu",
   "Buscar clienta, cita o novia…": "Search client, appointment or bride…",
   "Sin resultados": "No results",
   "Escribe un nombre, teléfono o @usuario": "Type a name, phone or @username",

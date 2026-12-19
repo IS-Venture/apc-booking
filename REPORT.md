@@ -330,6 +330,7 @@ A new look for the staff app only, from the "Apple style" mockups. **The client 
   - icons and sections (Dinero, Estudio), plus a search field (⌘K);
   - grey counts for Inbox, Novias and Calendario (today's appointments);
   - a **red badge only for what is late**: chats past the reply time, overdue payments (`lib/nav-badges.ts`).
+  - "Reducir menú" at the bottom (or ⌘\ / Ctrl+\) shrinks it to icons only, for more room. Names show on hover, late items keep their red badge, and the choice is remembered per browser (cookie `apc_sidebar`).
 - **Calendar**:
   - each artist's colour tints her blocks, with text that keeps 4.5:1 contrast for any colour (`lib/colors.ts`, unit-tested);
   - statuses: upcoming = tint, finished = paler tint with ✓, held = stripes and a dashed edge, wedding = deep indigo, money missing after the service = red ring;

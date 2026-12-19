@@ -7,6 +7,9 @@ import { navBadges } from "@/lib/nav-badges";
 import { NavLink } from "./nav-link";
 import { MobileNav } from "./mobile-nav";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { SidebarShell } from "./sidebar";
+import { SIDEBAR_COOKIE } from "@/lib/sidebar-pref";
 import { T, StaffLangProvider, StaffLangSwitch } from "@/components/staff-lang";
 import { trStaff } from "@/lib/staff-i18n";
 import { getSettings } from "@/lib/settings";
@@ -43,40 +46,49 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const items = NAV.filter((n) => n.perm === null || (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff, p)));
   const hrefs = items.map((i) => i.href);
   const { counts, alerts } = await asStaff(staff.id, (tx) => navBadges(tx, staff));
+  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed";
   const initials = staff.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   // the assistant (Ajustes → Reglas → Asistente de IA) needs ANTHROPIC_API_KEY
   const assistant = aiConfigured() ? (await asStaff(staff.id, (tx) => getSettings(tx)))["ai.assistant_mode"] : "off";
   return (
     <StaffLangProvider locale={L}>
     <div lang={L} className="staff flex min-h-screen">
-      <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col gap-3 border-r border-line bg-sand px-2.5 pt-4 pb-3 max-lg:hidden">
-        <Link href="/" className="flex items-center gap-2 px-2 text-ink">
+      <SidebarShell initialCollapsed={collapsed}>
+        <Link href="/" aria-label="APC Studio" className="flex items-center gap-2 px-2 text-ink group-data-[collapsed=true]/side:justify-center group-data-[collapsed=true]/side:px-0">
           <span aria-hidden className="inline-flex size-7 items-center justify-center rounded-lg bg-[linear-gradient(160deg,#3a3a3c,#1d1d1f)] text-[10px] font-bold tracking-wide text-white">APC</span>
-          <span className="text-[15px] font-bold tracking-tight">APC Studio</span>
+          <span className="text-[15px] font-bold tracking-tight group-data-[collapsed=true]/side:hidden">APC Studio</span>
         </Link>
-        <button type="button" data-search-open className="mx-0.5 flex items-center gap-2 rounded-lg bg-fill px-2.5 py-1.5 text-[13px] text-muted hover:text-ink">
-          <Icon name="search" size={14} /><span className="flex-1 text-left"><T>Buscar</T></span><kbd className="font-sans text-[11px]">⌘K</kbd>
+        <button type="button" data-search-open aria-label={trStaff("Buscar", L)} title={`${trStaff("Buscar", L)} (⌘K)`} className="mx-0.5 flex items-center gap-2 rounded-lg bg-fill px-2.5 py-1.5 text-[13px] text-muted hover:text-ink group-data-[collapsed=true]/side:mx-0 group-data-[collapsed=true]/side:h-9 group-data-[collapsed=true]/side:justify-center group-data-[collapsed=true]/side:px-0">
+          <Icon name="search" size={14} /><span className="flex-1 text-left group-data-[collapsed=true]/side:hidden"><T>Buscar</T></span><kbd className="font-sans text-[11px] group-data-[collapsed=true]/side:hidden">⌘K</kbd>
         </button>
         <nav aria-label={trStaff("Menú", L)} className="flex flex-1 flex-col gap-px overflow-y-auto">
           {items.map((i, n) => (
             <div key={i.href} className="contents">
-              {i.group && i.group !== items[n - 1]?.group && <div className="px-2.5 pt-3 pb-1 text-[11px] font-semibold text-muted">{trStaff(i.group, L)}</div>}
+              {i.group && i.group !== items[n - 1]?.group && (
+                <div className="px-2.5 pt-3 pb-1 text-[11px] font-semibold text-muted group-data-[collapsed=true]/side:px-1.5 group-data-[collapsed=true]/side:pt-2.5 group-data-[collapsed=true]/side:pb-2">
+                  <span className="group-data-[collapsed=true]/side:hidden">{trStaff(i.group, L)}</span>
+                  <span aria-hidden className="hidden h-px bg-line group-data-[collapsed=true]/side:block" />
+                </div>
+              )}
               <NavLink href={i.href} icon={i.icon} count={counts[i.href]} alert={alerts[i.href]} siblings={hrefs}>{trStaff(i.label, L)}</NavLink>
             </div>
           ))}
         </nav>
         <div className="flex flex-col gap-2.5">
-          <StaffLangSwitch wide />
-          <div className="flex items-center gap-2.5 px-1.5">
-            <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-novia/15 text-[11px] font-semibold text-novia">{initials}</span>
-            <div className="min-w-0 flex-1 text-[11px] leading-tight text-muted">
+          <div className="group-data-[collapsed=true]/side:hidden"><StaffLangSwitch wide /></div>
+          <div className="flex items-center gap-2.5 px-1.5 group-data-[collapsed=true]/side:flex-col group-data-[collapsed=true]/side:px-0">
+            <span title={staff.name} className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-novia/15 text-[11px] font-semibold text-novia">{initials}</span>
+            <div className="min-w-0 flex-1 text-[11px] leading-tight text-muted group-data-[collapsed=true]/side:hidden">
               <div className="truncate text-[13px] font-semibold text-ink">{staff.name}</div>
               {trStaff(ROLE_LABELS[staff.role], L)}
             </div>
-            <form action={signOut}><button className="text-xs text-accent hover:underline"><T>Salir</T></button></form>
+            <form action={signOut}>
+              <button className="text-xs text-accent hover:underline group-data-[collapsed=true]/side:hidden"><T>Salir</T></button>
+              <button aria-label={trStaff("Salir", L)} title={trStaff("Salir", L)} className="hidden size-8 items-center justify-center rounded-full text-muted hover:bg-fill hover:text-ink group-data-[collapsed=true]/side:inline-flex"><Icon name="logout" size={16} /></button>
+            </form>
           </div>
         </div>
-      </aside>
+      </SidebarShell>
       <div className="min-w-0 flex-1">
         <MobileNav items={items.map((i) => ({ href: i.href, label: i.label, icon: i.icon, count: counts[i.href], alert: alerts[i.href] }))} name={staff.name} role={ROLE_LABELS[staff.role]} signOut={signOut} />
         <main className="mx-auto max-w-[1400px] px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-8 lg:px-8 lg:pt-6">{children}</main>
