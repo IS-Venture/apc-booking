@@ -15,7 +15,7 @@ export function Modal({ open, onClose, children }: { open: boolean; onClose: () 
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className="m-auto w-[min(92vw,460px)] rounded-lg border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-ink/40"
+      className="m-auto w-[min(92vw,460px)] rounded-lg border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/40"
     >
       {open && <div className="p-5">{children}</div>}
     </dialog>

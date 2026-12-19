@@ -28,10 +28,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <form className="grid w-full grid-cols-[1fr_1fr_auto] gap-2 sm:flex sm:w-auto sm:items-end"><input type="date" name="from" defaultValue={from} className="input min-w-0" aria-label={tr("Desde")} /><input type="date" name="to" defaultValue={to} className="input min-w-0" aria-label={tr("Hasta")} /><button className="btn"><T>Ver</T></button></form>
       } />
       <div className="mb-4 grid grid-cols-2 gap-3 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-4">
-        <Stat label="Cobrado en el periodo" value={money(total)} />
-        <Stat label="Bodas futuras confirmadas" value={money(d.pipeline.booked)} hint={tr("{amount} por cobrar", { amount: money(d.pipeline.owed) })} />
-        <Stat label="Conversión novias (solicitud → anticipo)" value={pct(d.funnel.booked, d.funnel.inquiries)} hint={tr("{n} de {m}", { n: d.funnel.booked, m: d.funnel.inquiries })} />
-        <Stat label="Tiempo de respuesta (mediana)" value={d.response.median !== null ? `${Math.round(d.response.median)} min` : "—"} hint={tr("{n} mensajes respondidos", { n: d.response.n })} />
+        <Stat label="Cobrado en el periodo" value={money(total)} icon="dollar" tone={total > 0 ? "ok" : undefined} />
+        <Stat icon="heart" tone="novia" label="Bodas futuras confirmadas" value={money(d.pipeline.booked)} hint={tr("{amount} por cobrar", { amount: money(d.pipeline.owed) })} />
+        <Stat icon="chart" tone="info" label="Conversión novias (solicitud → anticipo)" value={pct(d.funnel.booked, d.funnel.inquiries)} hint={tr("{n} de {m}", { n: d.funnel.booked, m: d.funnel.inquiries })} />
+        <Stat icon="clock" tone="warn" label="Tiempo de respuesta (mediana)" value={d.response.median !== null ? `${Math.round(d.response.median)} min` : "—"} hint={tr("{n} mensajes respondidos", { n: d.response.n })} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Cobros por método">

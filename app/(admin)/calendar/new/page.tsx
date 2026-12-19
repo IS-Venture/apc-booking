@@ -32,7 +32,7 @@ export default async function NewAppt({ searchParams }: { searchParams: Promise<
           <label className="flex items-center gap-2 text-sm"><span className="label mb-0"><T>Estado</T></span>
             <select name="status" className="input w-auto"><Opt value="confirmed">Confirmada</Opt><Opt value="held">Apartada</Opt></select>
           </label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requestDeposit" className="accent-ink" /> <T>Enviar enlace de anticipo</T></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requestDeposit" className="accent-primary" /> <T>Enviar enlace de anticipo</T></label>
         </div>
         <SubmitButton className="btn-primary"><T>Crear cita</T></SubmitButton>
       </form>

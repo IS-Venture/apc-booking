@@ -1,37 +1,28 @@
 import Link from "next/link";
-import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
-import { clients, conversations, staffUsers } from "@/db/schema";
+import { staffUsers } from "@/db/schema";
+import { ConversationRows, STATUSES, filterQuery, inboxFilter, loadConversations } from "./list";
 import { PageHeader, Flash, Badge, Empty, Tabs, clsx } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { getSettings } from "@/lib/settings";
-import { isOverdue, waitingMinutes } from "@/lib/messaging/rules";
 
 import { simulateInbound } from "./actions";
 import { zernioConfigured } from "@/lib/inbox/zernio";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
 
-const STATUSES = ["needs_reply", "waiting_client", "closed", "all"] as const;
-
 export default async function InboxPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff("inbox");
   const { tr, fdt, dur } = await getStaffI18n();
   const sp = await searchParams;
-  const status = (STATUSES as readonly string[]).includes(sp.status) ? sp.status : "needs_reply";
+  const { status } = inboxFilter(sp);
   const { rows, s, staffList } = await asStaff(staff.id, async (tx) => ({
     s: await getSettings(tx),
     staffList: await tx.select({ id: staffUsers.id, name: staffUsers.name }).from(staffUsers).where(eq(staffUsers.active, true)),
-    rows: await tx.select({ c: conversations, name: clients.fullName }).from(conversations).leftJoin(clients, eq(clients.id, conversations.clientId))
-      .where(and(
-        status === "all" ? undefined : eq(conversations.status, status as "needs_reply"),
-        sp.channel ? eq(conversations.channel, sp.channel as "whatsapp") : undefined,
-        sp.mine ? or(eq(conversations.assigneeId, staff.id), isNull(conversations.assigneeId)) : undefined,
-        sp.tag ? sql`${sp.tag} = any(${conversations.tags})` : undefined,
-      ))
-      .orderBy(status === "needs_reply" ? asc(conversations.lastInboundAt) : desc(conversations.updatedAt)).limit(200),
+    rows: await loadConversations(tx, staff.id, sp),
   }));
   const threshold = s["inbox.reply_threshold_min"];
   const q = (patch: Record<string, string | undefined>) => {
@@ -51,32 +42,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         {s["inbox.tags"].map((tg) => <Link key={tg} className={clsx("btn btn-sm", sp.tag === tg && "btn-primary")} href={q({ tag: sp.tag === tg ? undefined : tg })}>#{tg}</Link>)}
       </div>
       {rows.length ? (
-        <ul className="card divide-y divide-line">
-          {rows.map(({ c, name }) => {
-            const wait = waitingMinutes(c);
-            const late = isOverdue(c, threshold);
-            const intent = (c.triage as { intent?: string } | null)?.intent;
-            return (
-              <li key={c.id}>
-                <Link href={`/inbox/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-sand/40">
-                  <Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{c.channel === "whatsapp" ? <T>WA</T> : <T>IG</T>}</Badge>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-medium">{name ?? c.participantName ?? c.participantUsername ?? <T>Sin nombre</T>}</span>
-                      {intent && intent !== "other" && <Badge>{intent === "bridal_inquiry" ? <T>novia</T> : intent === "booking" ? <T>cita</T> : intent === "price_question" ? <T>precio</T> : intent === "payment" ? <T>pago</T> : <T>cambio/cancelación</T>}</Badge>}
-                      {c.tags.map((tg) => <Badge key={tg}>#{tg}</Badge>)}
-                      {c.draftBody && <Badge tone="accent"><T>borrador listo</T></Badge>}
-                    </div>
-                    <div className="truncate text-sm text-muted">{c.lastMessagePreview}</div>
-                  </div>
-                  <div className="shrink-0 text-right text-xs">
-                    {wait !== null ? <span className={late ? "font-semibold whitespace-nowrap text-bad" : "whitespace-nowrap text-muted"}><span className="max-sm:hidden"><T>espera</T> </span>{dur(wait)}</span> : <span className="text-muted">{c.updatedAt && fdt(c.updatedAt)}</span>}
-                    <div className="text-muted">{staffList.find((x) => x.id === c.assigneeId)?.name ?? ""}</div>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <ConversationRows rows={rows} threshold={threshold} query={filterQuery(sp)} staffNames={Object.fromEntries(staffList.map((x) => [x.id, x.name]))} dur={dur} fdt={(x) => fdt(x)} />
       ) : <Empty>{status === "needs_reply" ? <T>¡Todo respondido! 🎉</T> : <T>Sin conversaciones.</T>}</Empty>}
       {can(staff, "inbox.reply") && (!zernioConfigured() || process.env.NODE_ENV !== "production") && (
         <details className="card mt-6 p-4">

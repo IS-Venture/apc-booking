@@ -8,6 +8,7 @@ import { appointments, artists, bridalInquiries, clients, conversations, message
 import { PageHeader, Flash, Card, Badge, Dl, clsx } from "@/components/ui";
 import { SubmitButton, AutoSubmitSelect } from "@/components/client";
 import { Composer } from "../composer";
+import { ConversationRows, filterQuery, loadConversations } from "../list";
 import { saveNote, updateConversation, regenerateDraft, createInquiryFromConversation, handoffToWhatsapp, joinClient } from "../actions";
 import { NoticeList } from "../../today/notices";
 import { pendingNotices } from "@/lib/notifications/notices";
@@ -23,7 +24,7 @@ export default async function ConversationPage({ params, searchParams }: { param
   const { id } = await params;
   const sp = await searchParams;
   const staff = await requireStaff("inbox");
-  const { tr, te, fd, fdt } = await getStaffI18n();
+  const { tr, te, fd, fdt, dur } = await getStaffI18n();
   const d = await asStaff(staff.id, async (tx) => {
     const [c] = await tx.select().from(conversations).where(eq(conversations.id, id));
     if (!c) return null;
@@ -39,6 +40,8 @@ export default async function ConversationPage({ params, searchParams }: { param
         .where(eq(bridalInquiries.clientId, c.clientId)).orderBy(desc(bridalInquiries.createdAt))).map((r) => ({ ...r.i, artistName: r.artist })) : [],
       otherConvs: c.clientId ? await tx.select().from(conversations).where(and(eq(conversations.clientId, c.clientId), ne(conversations.id, c.id))).orderBy(desc(conversations.lastInboundAt)) : [],
       notices: c.clientId ? await pendingNotices(tx, { clientId: c.clientId }) : [],
+      // the list beside the conversation on wide screens, with the filter she came from
+      list: await loadConversations(tx, staff.id, sp, 60),
     };
   });
   if (!d) notFound();
@@ -59,15 +62,25 @@ export default async function ConversationPage({ params, searchParams }: { param
       <PageHeader
         title={client?.fullName ?? c.participantName ?? "Conversación"}
         subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{te("channel", c.channel)}</Badge><Badge>{te("conversationStatus", c.status)}</Badge>{triage?.summary_es && <span>{triage.urgent ? "⚠️ " : ""}{triage.summary_es}</span>}{triage?.location && <Badge>📍 {triage.location}</Badge>}{triage?.language === "en" && <Badge><T>English</T></Badge>}</span>}
-        actions={<Link href="/inbox" className="btn"><T>← Inbox</T></Link>}
+        actions={<Link href={`/inbox${filterQuery(sp)}`} className="btn xl:hidden"><T>← Inbox</T></Link>}
       />
       <Flash sp={sp} />
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-        <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[1fr_340px] xl:grid-cols-[300px_minmax(0,1fr)_320px]">
+        <nav aria-label={tr("Conversaciones")} className="card sticky top-4 max-h-[calc(100vh-2rem)] self-start overflow-hidden max-xl:hidden" data-testid="inbox-pane">
+          <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
+            <Link href={`/inbox${filterQuery(sp)}`} className="text-sm font-semibold"><T>Inbox</T></Link>
+            <span className="text-xs text-muted tabular-nums">{d.list.length}</span>
+          </div>
+          <div className="max-h-[calc(100vh-5rem)] overflow-y-auto">
+            {d.list.length ? <ConversationRows compact rows={d.list} activeId={c.id} threshold={d.s["inbox.reply_threshold_min"]} query={filterQuery(sp)} staffNames={{}} dur={dur} fdt={(x) => fdt(x, "d MMM")} />
+              : <p className="px-3 py-6 text-center text-sm text-muted"><T>Sin conversaciones.</T></p>}
+          </div>
+        </nav>
+        <div className="min-w-0 space-y-4">
           <div className="card max-h-[60vh] space-y-2 overflow-y-auto p-4" id="thread">
             {d.msgs.map(({ m, author }) => (
               <div key={m.id} className={clsx("flex", m.direction === "in" ? "justify-start" : "justify-end")}>
-                <div className={clsx("max-w-[75%] rounded-lg px-3 py-2 text-sm", m.direction === "in" ? "bg-sand/70" : m.direction === "note" ? "border border-dashed border-warn/50 bg-warn/5" : "bg-ink text-white")}>
+                <div className={clsx("max-w-[75%] rounded-lg px-3 py-2 text-sm", m.direction === "in" ? "bg-sand/70" : m.direction === "note" ? "border border-dashed border-warn/50 bg-warn/5" : "bg-primary text-white")}>
                   {m.direction === "note" && <div className="mb-1 text-[11px] font-semibold text-warn"><T>Nota interna</T></div>}
                   <div className="whitespace-pre-wrap">{m.direction === "note" && !author ? <T>{m.body ?? ""}</T> : m.body}</div>
                   {m.attachments.map((a, i) => <div key={i} className="text-xs opacity-80">[{a.type === "story_mention" ? <T>Te mencionó en su historia</T> : a.type}] {a.url && <a className="underline" href={a.url} target="_blank"><T>ver</T></a>}</div>)}

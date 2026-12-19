@@ -34,13 +34,13 @@ type Skill = "makeup" | "hair" | "brows";
 type ArtistSeed = { name: string; level: s.ArtistLevel; skills: Skill[]; color: string; sort: number; commissionPct: number };
 
 const ARTISTS: ArtistSeed[] = [
-  { name: "Ana Paula Celis", level: "ana_paula", skills: ["makeup", "brows"], color: "#1f1a17", sort: 0, commissionPct: 60 },
-  { name: "Regina", level: "team", skills: ["makeup"], color: "#a47e5b", sort: 1, commissionPct: 60 },
-  { name: "Ana Vale", level: "team", skills: ["makeup"], color: "#7a8b6f", sort: 2, commissionPct: 50 },
-  { name: "Georgina", level: "team", skills: ["makeup"], color: "#b5838d", sort: 3, commissionPct: 50 },
-  { name: "Isabella", level: "team", skills: ["makeup"], color: "#6d6875", sort: 4, commissionPct: 50 },
-  { name: "Nayelli", level: "team", skills: ["hair"], color: "#457b9d", sort: 5, commissionPct: 60 },
-  { name: "Adriana", level: "team", skills: ["hair"], color: "#e76f51", sort: 6, commissionPct: 60 },
+  { name: "Ana Paula Celis", level: "ana_paula", skills: ["makeup", "brows"], color: "#af52de", sort: 0, commissionPct: 60 },
+  { name: "Regina", level: "team", skills: ["makeup"], color: "#ff9500", sort: 1, commissionPct: 60 },
+  { name: "Ana Vale", level: "team", skills: ["makeup"], color: "#00c7be", sort: 2, commissionPct: 50 },
+  { name: "Georgina", level: "team", skills: ["makeup"], color: "#f0509f", sort: 3, commissionPct: 50 },
+  { name: "Isabella", level: "team", skills: ["makeup"], color: "#32ade6", sort: 4, commissionPct: 50 },
+  { name: "Nayelli", level: "team", skills: ["hair"], color: "#34c759", sort: 5, commissionPct: 60 },
+  { name: "Adriana", level: "team", skills: ["hair"], color: "#ffcc00", sort: 6, commissionPct: 60 },
 ];
 
 /** Friday and Saturday from 09:00; the last appointment starts at 18:00, so makeup (75 min) ends 19:15, hair (60 min) 19:00. */

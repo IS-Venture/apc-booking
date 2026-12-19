@@ -76,7 +76,7 @@ export function AccessFields({ role: initialRole, permissions, artistId, artists
                     return (
                       <div key={i.perm} className="flex items-start gap-2 py-0.5 text-sm">
                         <input id={id} type="checkbox" name="permissions" value={i.perm} checked={checked.has(i.perm)} disabled={!!locked}
-                          onChange={(e) => toggle(i.perm, e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-ink" />
+                          onChange={(e) => toggle(i.perm, e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
                         {/* a disabled box is not submitted; the implied permission is added again on save */}
                         <label htmlFor={id} className="min-w-0">
                           <T>{i.label}</T>

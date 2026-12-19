@@ -68,7 +68,7 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
               const on = current?.id === t.id;
               return (
                 <Link key={t.id} href={`/settings?topic=${t.id}`} aria-current={on ? "page" : undefined}
-                  className={`shrink-0 rounded-lg border px-3.5 py-3 ${on ? "border-line bg-white shadow-sm" : "border-transparent hover:bg-white/60"}`}>
+                  className={`shrink-0 rounded-lg border px-3.5 py-3 ${on ? "border-line bg-surface shadow-sm" : "border-transparent hover:bg-surface/60"}`}>
                   <span className="block whitespace-nowrap font-medium md:whitespace-normal"><T>{t.title}</T></span>
                   <span className="block text-xs text-muted max-md:hidden">{t.summary}</span>
                 </Link>
@@ -123,7 +123,7 @@ function Row({ row: r, tr, ret }: { row: SettingRow; tr: (t: string) => string; 
           <input type="hidden" name="value" value={r.toggle.on ? "off" : "on"} />
           <input type="hidden" name="ret" value={ret} />
           <button type="submit" role="switch" aria-checked={r.toggle.on} aria-label={tr(r.label)} className="flex items-center gap-2 rounded-full py-1 text-sm">
-            <span className={`relative h-6 w-11 rounded-full transition-colors ${r.toggle.on ? "bg-ink" : "bg-line"}`}>
+            <span className={`relative h-6 w-11 rounded-full transition-colors ${r.toggle.on ? "bg-ok" : "bg-line"}`}>
               <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${r.toggle.on ? "left-[1.375rem]" : "left-0.5"}`} />
             </span>
             <span className="w-16 text-left">{r.toggle.on ? <T>Activado</T> : <T>Apagado</T>}</span>

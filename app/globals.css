@@ -10,6 +10,12 @@
   --color-ok: #3f7d4e;
   --color-warn: #b7791f;
   --color-bad: #b23a3a;
+  /* used by the staff app only (.staff below); the defaults keep shared components looking as before */
+  --color-surface: #ffffff;
+  --color-primary: #1f1a17;
+  --color-info: #3b6ea8;
+  --color-novia: #5856d6;
+  --color-fill: rgb(118 118 128 / 0.12);
   --font-serif: "Cormorant Garamond", "Playfair Display", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
@@ -21,6 +27,74 @@
   h1, h2, h3 { font-family: var(--font-serif); letter-spacing: 0.01em; }
 }
 .serif { font-family: var(--font-serif); letter-spacing: 0.01em; }
+
+/*
+ * Staff app look (Apple style). Only elements inside .staff (the staff layout and login) use it,
+ * so the client pages keep the studio's brand look from Ajustes → Marca.
+ * Signals: red (bad) = act now, orange (warn) = soon, green (ok) = paid/done, blue (accent/info) = messages and links, indigo (novia) = brides.
+ */
+@layer base {
+  .staff {
+    --color-ink: #1d1d1f;
+    --color-paper: #f5f5f7;
+    --color-sand: #ececf0;
+    --color-line: #e3e3e8;
+    --color-muted: #6e6e73;
+    --color-accent: #0066cc;
+    --color-ok: #1e7a35;
+    --color-warn: #b25000;
+    --color-bad: #d70015;
+    --color-surface: #ffffff;
+    --color-primary: #0071e3;
+    --color-info: #0066cc;
+    --color-novia: #5856d6;
+    --color-fill: rgb(118 118 128 / 0.12);
+    --shadow-card: 0 0 0 0.5px rgb(0 0 0 / 0.07), 0 1px 3px rgb(0 0 0 / 0.05);
+    --shadow-control: 0 0 0 0.5px rgb(0 0 0 / 0.16), 0 1px 1.5px rgb(0 0 0 / 0.07);
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: var(--font-sans);
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-paper);
+    -webkit-font-smoothing: antialiased;
+  }
+  .staff :is(h1, h2, h3), .staff .serif { font-family: var(--font-sans); letter-spacing: -0.01em; }
+}
+
+@layer base {
+  html:has(.staff) { background: #f5f5f7; }
+}
+
+/* Staff dark mode: follows the device setting. Only the tokens change; components read them. */
+@media (prefers-color-scheme: dark) {
+  @layer base {
+    .staff {
+      --color-ink: #f5f5f7;
+      --color-paper: #111113;
+      --color-sand: #1c1c1e;
+      --color-line: #38383a;
+      --color-muted: #98989d;
+      --color-accent: #2997ff;
+      --color-ok: #30d158;
+      --color-warn: #ff9f0a;
+      --color-bad: #ff453a;
+      --color-surface: #1c1c1e;
+      --color-primary: #0a84ff;
+      --color-info: #0a84ff;
+      --color-novia: #5e5ce6;
+      --color-fill: rgb(118 118 128 / 0.24);
+      --shadow-card: 0 0 0 0.5px rgb(255 255 255 / 0.09);
+      --shadow-control: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 1px 1.5px rgb(0 0 0 / 0.4);
+      color-scheme: dark;
+    }
+    html:has(.staff) { background: #111113; color-scheme: dark; }
+  }
+  @layer components {
+    .staff .seg > [aria-current="page"], .staff .seg > [aria-pressed="true"] { background: #636366; box-shadow: none; }
+    :where(.staff) .btn:hover { background: #2c2c2e; }
+    :where(.staff) .input { border-color: rgb(255 255 255 / 0.16); }
+  }
+}
 
 @layer components {
   .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-white px-3 py-1.5 text-sm font-medium text-ink shadow-xs transition hover:bg-sand disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap pointer-coarse:min-h-10; }
@@ -43,4 +117,54 @@
   /* A table inside a card body scrolls sideways instead of widening the page. */
   .table-wrap { @apply -mx-4 overflow-x-auto px-4; }
   .link { @apply text-accent underline-offset-2 hover:underline; }
+
+  /* staff look; :where() keeps these at the specificity of .btn etc., so utility classes on an element still win */
+  :where(.staff) .btn { border-color: transparent; border-radius: 7px; background: var(--color-surface); box-shadow: var(--shadow-control); }
+  :where(.staff) .btn:hover { background: var(--color-sand); }
+  :where(.staff) .btn-primary { background: var(--color-primary); color: #fff; box-shadow: 0 1px 1.5px rgb(0 0 0 / 0.12); }
+  :where(.staff) .btn-primary:hover { background: color-mix(in oklab, var(--color-primary) 86%, black); }
+  :where(.staff) .btn-danger { color: var(--color-bad); }
+  :where(.staff) .btn-danger:hover { background: color-mix(in oklab, var(--color-bad) 8%, var(--color-surface)); }
+  :where(.staff) .btn-ghost { background: transparent; box-shadow: none; }
+  :where(.staff) .btn-ghost:hover { background: var(--color-fill); }
+  :where(.staff) .card { border-color: transparent; border-radius: 12px; background: var(--color-surface); box-shadow: var(--shadow-card); }
+  :where(.staff) .badge { border-color: transparent; border-radius: 6px; font-weight: 600; }
+  :where(.staff) .input { border-radius: 7px; background: var(--color-surface); border-color: color-mix(in oklab, var(--color-ink) 18%, transparent); }
+  :where(.staff) .input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 25%, transparent); }
+  :where(.staff) .table tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--color-ink) 3%, transparent); }
+  :where(.staff) .table td { border-bottom-color: transparent; }
+  /* a segmented control: <div class="seg"><a aria-current="page">…</a><a>…</a></div> */
+  .seg { @apply inline-flex max-w-full gap-0.5 overflow-x-auto rounded-lg p-0.5 [scrollbar-width:none]; background: var(--color-fill); }
+  .seg > * { @apply shrink-0 rounded-md px-3 py-1 text-[13px] font-medium whitespace-nowrap text-ink; }
+  .seg > [aria-current="page"], .seg > [aria-pressed="true"] { background: var(--color-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04); }
+  /* a round icon "chip" used in lists and widgets */
+  .ico { @apply inline-flex size-7 shrink-0 items-center justify-center rounded-full text-white; }
+  /* striped background for "on hold" (apartada) */
+  .striped { background-image: repeating-linear-gradient(135deg, var(--stripe, var(--color-sand)) 0 2px, transparent 2px 8px); }
+
+  /*
+   * Calendar blocks, tinted with the artist's colour (variables from apptVars() in lib/colors.ts).
+   * Upcoming = tint, finished = paler tint, on hold = stripes and a dashed edge, wedding = deep indigo,
+   * money missing after the service = red ring.
+   */
+  .appt-c { background: var(--c-tint); color: var(--c-text); box-shadow: inset 3px 0 0 var(--c); }
+  .appt-c[data-status="completed"] { background: var(--c-done); }
+  .appt-c[data-status="held"] {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 24%, transparent) 0 3px, transparent 3px 8px), var(--c-done);
+    outline: 1.5px dashed var(--c); outline-offset: -1.5px;
+  }
+  .appt-c[data-bridal] { background: var(--color-novia); color: #fff; box-shadow: inset 3px 0 0 var(--c), inset 4px 0 0 rgb(255 255 255 / 0.5); }
+  .appt-c[data-pay="due"] { background: color-mix(in srgb, var(--color-bad) 9%, var(--color-surface)); color: var(--color-ink); box-shadow: inset 3px 0 0 var(--c), 0 0 0 2px var(--color-bad); }
+  .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { background: var(--color-surface); color: var(--color-muted); box-shadow: inset 3px 0 0 var(--color-line), 0 0 0 1px var(--color-line); text-decoration: line-through; }
+  .appt-c:hover { filter: brightness(0.97); }
+}
+
+@media (prefers-color-scheme: dark) {
+  .staff .appt-c { background: var(--c-tint-d); color: var(--c-text-d); }
+  .staff .appt-c[data-status="completed"] { background: var(--c-done-d); }
+  .staff .appt-c[data-status="held"] { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 30%, transparent) 0 3px, transparent 3px 8px), var(--c-done-d); }
+  .staff .appt-c[data-bridal] { background: var(--color-novia); color: #fff; }
+  .staff .appt-c[data-pay="due"] { background: color-mix(in srgb, var(--color-bad) 18%, var(--color-surface)); color: var(--color-ink); }
+  .staff .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { background: var(--color-surface); color: var(--color-muted); }
+  .staff .appt-c:hover { filter: brightness(1.12); }
 }

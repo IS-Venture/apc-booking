@@ -320,6 +320,40 @@ There is no "APC team" option any more. Every bride is tied to one artist, becau
 
 **Test:** Open `/novias`, pick a date: Ana Paula, Carla ($22,000, incluye 2 socials), Daniela, Fernanda and "Cualquier artista del equipo" appear (Gabriela is not offered). Choose Carla, 5 socials adicionales. As Camila: open the bride → Artistas shows Carla and a suggested social artist → Guardar artistas → Generar cotización. Send it, accept and pay as the bride: Carla and the social artist have the wedding in the Calendario. Start a second bride on the same date with Carla: Carla is greyed out. Then try the date with "Cualquier artista": the bride's page shows who is free and who has a pending quote.
 
+### 16. Staff app redesign ✅ (added after the spec)
+
+A new look for the staff app only, from the "Apple style" mockups. **The client pages are unchanged**: their screenshots before and after are pixel-identical, on desktop, on a phone and in dark mode. The new look applies inside the `.staff` class of the staff layout, so `/`, `/novias`, `/book`, quotes and pay pages keep the brand look from Ajustes → Marca.
+
+**Built**
+- **Theme** (`app/globals.css`): system font and grey-white surfaces. Colours have fixed meanings: red = act now, orange = soon, green = paid or done, blue = messages and links, indigo = brides. Buttons, cards, inputs, badges and tables are restyled through the existing classes, so pages needed no changes. Tabs (`<Tabs>`) and the Día/Semana switch are segmented controls. Stat tiles have a coloured icon, and a red number only when something is wrong.
+- **Sidebar**:
+  - icons and sections (Dinero, Estudio), plus a search field (⌘K);
+  - grey counts for Inbox, Novias and Calendario (today's appointments);
+  - a **red badge only for what is late**: chats past the reply time, overdue payments (`lib/nav-badges.ts`).
+- **Calendar**:
+  - each artist's colour tints her blocks, with text that keeps 4.5:1 contrast for any colour (`lib/colors.ts`, unit-tested);
+  - statuses: upcoming = tint, finished = paler tint with ✓, held = stripes and a dashed edge, wedding = deep indigo, money missing after the service = red ring;
+  - the legend shows real sample blocks;
+  - the quick view shows what is still owed, with **Cobrar $X**. It opens the appointment with "Registrar pago manual" already unfolded (the receipt is sent as before);
+  - Ajustes → an artist → Color offers bright swatches, and the demo seeds use them. Existing artists keep their colour until it is changed there.
+- **Hoy**:
+  - four tiles: Urgente, Por responder, Citas hoy (with the next one), Cobrado hoy;
+  - one **Para hacer** list grouped Ahora / Hoy / Mañana / Próximos días (`lib/today.ts`, unit-tested). It holds late chats, unpaid finished services, bride balances, tomorrow's appointments without a deposit, bride next steps, tasks (with a "Listo" button), draft quotes and unmatched payments;
+  - the next appointment (Cobrar and chat buttons), today's appointments as tinted rows, and the Inbox list;
+  - "Avisos por enviar" works as before.
+- **Phones**:
+  - a tab bar for Hoy, Calendario, Inbox and Pagos, with badges;
+  - "Más" opens the rest of the menu as a sheet;
+  - a search button in the top bar.
+- **⌘K / Ctrl+K search** (`components/command-palette.tsx`, `app/(admin)/search-actions.ts`):
+  - finds clients, their appointments and brides by name, phone or @, with the staff member's own access (RLS and permissions);
+  - the first row is the next thing to do (her next appointment, or the bride's next step);
+  - it also jumps to pages and "Nueva cita".
+- **Dark mode** follows the device setting, in the staff app only.
+- **Inbox** on wide screens (≥1280 px) has three columns: the conversation list (with the same filter), the conversation, and the client panel.
+
+**Test:** As Ines, open Hoy and the Calendario in day and week view; press ⌘K and type "sof"; open a conversation on a wide window; switch the computer to dark mode; open the app on a phone.
+
 ---
 
 ## 3. Automated tests
@@ -338,6 +372,12 @@ Problems the tests found and that were fixed along the way:
 - A double-escaping bug in the iCal feed.
 - Editing a sent quote changed it in place, and the bride's link stopped working until it was re-sent (spec rule: changes create a new version).
 - The Today screen was missing draft quotes, unmatched payments and tomorrow's appointments without a deposit.
+
+Checked for the staff redesign (19 December 2026):
+- Unit tests: 227 passed (they include the new colour and Hoy grouping tests).
+- Typecheck, lint and production build: clean.
+- Integration: 116 passed on some runs. On others the same 4 tests in `staff-permissions` and `payouts` fail; the code before the redesign fails the same way, because the test files share one database.
+- End to end: 11 of 12 passed. "English bride" expects `quote-v1.pdf` and gets `quote-v2.pdf` on the local demo data; it fails the same way on the code before the redesign.
 
 ---
 
@@ -380,6 +420,7 @@ Problems the tests found and that were fixed along the way:
 - **An artist leaving**: Ajustes → her page → Dar de baja lists her upcoming appointments, moves them all to another artist (clashes, time off, missing skill and weddings she already works stay listed), and only then deactivates her. Deactivating also switches off her artist login and her iCal feed. The calendar keeps an inactive artist's column on days where she still has appointments.
 - **Instagram → WhatsApp linking needs the code**: if the client deletes the "Ref …" text before sending, or writes from another number, the WhatsApp chat starts as a new record. Join them with "Unir fichas" on the conversation or the client page.
 - **Chat notices sent automatically** (switch "Avisos por chat", on by default) are the same fixed texts the emails had; AI drafts are still never sent on their own.
+- **Staff dark mode** follows the device setting; there is no switch in the app yet. The login page keeps the old look.
 - **Emails are sent inside database transactions** in a few jobs. A rare failure after sending could send a reminder twice; it never loses one.
 
 ---

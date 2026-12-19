@@ -60,9 +60,9 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
       />
       <Flash sp={sp} />
       <div className="mb-4 grid grid-cols-2 gap-3 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3">
-        <Stat label="Total de la semana" value={money(total)} />
-        <Stat label="Ya pagado" value={money(paid)} tone={paid > 0 ? "ok" : undefined} />
-        <Stat label="Por pagar" value={money(pending)} tone={pending > 0 ? "bad" : undefined} />
+        <Stat label="Total de la semana" value={money(total)} icon="dollar" tone="info" />
+        <Stat label="Ya pagado" value={money(paid)} icon="check" tone={paid > 0 ? "ok" : undefined} />
+        <Stat label="Por pagar" value={money(pending)} icon="clock" tone={pending > 0 ? "bad" : undefined} />
       </div>
       {noRate.length > 0 && (
         <div role="status" className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">

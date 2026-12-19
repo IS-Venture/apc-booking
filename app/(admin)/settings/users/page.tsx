@@ -77,7 +77,7 @@ export default async function StaffUsersPage({ searchParams }: { searchParams: P
                     {editable && (
                       <details className="group">
                         <summary className="btn btn-sm cursor-pointer list-none"><T>Editar</T></summary>
-                        <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-ink/30 p-4 sm:p-6 group-open:flex">
+                        <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-black/30 p-4 sm:p-6 group-open:flex">
                           <div className="card w-full max-w-3xl p-5 text-left">
                             <h3 className="mb-3 text-xl">{u.name}</h3>
                             <UserForm user={u} artists={artistList} canAssignOwner={isOwner} />
@@ -115,7 +115,7 @@ function UserForm({ user, artists, canAssignOwner }: { user?: User; artists: { i
       <AccessFields role={role} permissions={CUSTOM_ROLES.includes(role) ? perms : ROLE_DEFAULTS[role]} artistId={user?.artistId ?? null}
         artists={artists} canAssignOwner={canAssignOwner} idPrefix={prefix} />
       <label className="flex items-center gap-2 text-sm">
-        <input name="active" type="checkbox" defaultChecked={user ? user.active : true} className="size-4 accent-ink" />
+        <input name="active" type="checkbox" defaultChecked={user ? user.active : true} className="size-4 accent-primary" />
         <T>Activo (puede entrar)</T>
       </label>
       <div className="sm:col-span-2 lg:col-span-3">

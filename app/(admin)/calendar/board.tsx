@@ -9,12 +9,17 @@ import { T, useTr } from "@/components/staff-lang";
 import { Modal } from "@/components/modal";
 import { zonedDateTime } from "@/lib/time";
 import { scheduleWarnings, type ScheduleWarning } from "@/lib/availability/schedule-warnings";
+import { apptVars, ARTIST_SWATCHES } from "@/lib/colors";
+import { money } from "@/lib/format";
+import { Icon } from "@/components/icons";
 
 export type CalAppt = {
   id: string; artistId: string; start: string; end: string; title: string; subtitle: string;
   status: string; payment: "none" | "unpaid" | "deposit" | "paid" | "due"; bridal: boolean;
   service: string; statusLabel: string; notes: string | null; phone: string | null; instagram: string | null;
   location: "studio" | "on_site"; address: string | null;
+  /** still owed on the appointment, cents (0 for bridal days: the wedding schedule holds that) */
+  dueCents: number;
 };
 export type CalBlock = { artistId: string; start: string; end: string; label: string };
 export type CalHours = { artistId: string; weekday: number; start: string; end: string };
@@ -22,6 +27,8 @@ export type BoardProps = {
   view: "day" | "week"; days: string[]; artists: { id: string; name: string; color: string }[];
   appts: CalAppt[]; blocks: CalBlock[]; hours: CalHours[]; dayStart: number; dayEnd: number; slotMin: number;
   canEdit: boolean; tz: string;
+  /** may record payments (shows "Cobrar" in the quick view) */
+  canCollect?: boolean;
   /** local studio date when the page was rendered (the board keeps its own clock after that) */
   today: string;
   /** what the page loaded, so open calendars can notice changes made by other staff */
@@ -43,7 +50,7 @@ const PAY: Record<CalAppt["payment"], { label: string; cls: string }> = {
 function DoneMark({ x }: { x: CalAppt }) {
   const { tr } = useTr();
   if (x.payment === "due") return <span className="shrink-0 rounded bg-bad px-1 text-[9px] font-semibold uppercase leading-3.5 text-white" title={tr("Completada, falta pago")}>{tr("Falta pago")}</span>;
-  if (x.status === "completed") return <span className="shrink-0 font-bold text-ok" title={tr("Completada")}>✓</span>;
+  if (x.status === "completed") return <span className="inline-flex size-3 shrink-0 items-center justify-center rounded-full bg-ok text-[8px] font-bold text-white" title={tr("Completada")}>✓</span>;
   return null;
 }
 
@@ -136,7 +143,7 @@ export function CalendarBoard(p: BoardProps) {
       {notice && <div role="status" className="mb-3 rounded-md border border-ok/30 bg-ok/10 px-3 py-2 text-sm text-ok">{notice}</div>}
       {error && <div role="alert" className="mb-3 rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</div>}
       {moving && (
-        <div role="status" data-testid="move-mode" className="sticky top-0 z-30 mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/40 bg-white px-3 py-2 text-sm shadow-sm">
+        <div role="status" data-testid="move-mode" className="sticky top-0 z-30 mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/40 bg-surface px-3 py-2 text-sm shadow-sm">
           <span>{tr("Moviendo {title}: toca el nuevo horario en el calendario.", { title: `${hhmm(localParts(moving.start, p.tz).minutes)} ${moving.title}` })}</span>
           <button type="button" className="btn btn-sm ml-auto" onClick={() => setMoving(null)}><T>Cancelar</T></button>
         </div>
@@ -144,20 +151,35 @@ export function CalendarBoard(p: BoardProps) {
       <MoveDialog move={move} artists={p.artists} hours={p.hours} blocks={p.blocks} tz={p.tz} pending={pending} onCancel={() => setMove(null)} onConfirm={confirmMove} />
       {peek && (
         <QuickView
-          peek={peek} artist={p.artists.find((a) => a.id === peek.appt.artistId)} canEdit={p.canEdit} pending={pending} tz={p.tz}
+          peek={peek} artist={p.artists.find((a) => a.id === peek.appt.artistId)} canEdit={p.canEdit} canCollect={!!p.canCollect} pending={pending} tz={p.tz}
           onClose={() => setPeek(null)} onMove={() => { setMoving(peek.appt); setPeek(null); }} onStatus={(s) => setStatus(peek.appt, s)}
         />
       )}
       {p.view === "day" ? <DayView {...view} /> : <WeekView {...view} />}
-      <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
-        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-bad" /> <T>Sin anticipo</T></span>
-        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-warn" /> <T>Anticipo pagado</T></span>
-        <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-ok" /> <T>Pagada</T></span>
-        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 border border-dashed border-ink" /> <T>Apartada (esperando pago)</T></span>
-        <span className="flex items-center gap-1"><span className="font-bold text-ok">✓</span> <T>Completada y pagada</T></span>
-        <span className="flex items-center gap-1"><span className="rounded bg-bad px-1 text-[9px] font-semibold uppercase leading-3.5 text-white"><T>Falta pago</T></span> <T>Completada, falta pago</T></span>
-        {p.canEdit && <span><T>Haz clic en una cita para ver sus datos; arrástrala (o mantén el dedo encima) para moverla; haz clic en un espacio vacío para crear una.</T></span>}
-      </div>
+      <Legend color={p.artists[0]?.color ?? ARTIST_SWATCHES[0]} canEdit={p.canEdit} />
+    </div>
+  );
+}
+
+/** What the blocks mean, drawn with the same blocks (in the first artist's colour). */
+function Legend({ color, canEdit }: { color: string; canEdit: boolean }) {
+  const sample = (props: { status: string; pay?: string; bridal?: boolean }, label: string, mark?: React.ReactNode) => (
+    <span className="flex items-center gap-1.5">
+      <span className="appt-c inline-flex h-5 w-9 items-center justify-end rounded px-1" style={apptVars(color)} data-status={props.status} data-pay={props.pay} data-bridal={props.bridal || undefined}>{mark}</span>
+      <T>{label}</T>
+    </span>
+  );
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted" data-testid="calendar-legend">
+      {sample({ status: "confirmed" }, "Confirmada")}
+      {sample({ status: "held" }, "Apartada (esperando pago)")}
+      {sample({ status: "completed" }, "Completada y pagada", <span className="inline-flex size-3 items-center justify-center rounded-full bg-ok text-[8px] font-bold text-white">✓</span>)}
+      {sample({ status: "completed", pay: "due" }, "Completada, falta pago")}
+      {sample({ status: "confirmed", bridal: true }, "Boda")}
+      <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-bad" /> <T>Sin anticipo</T></span>
+      <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-warn" /> <T>Anticipo pagado</T></span>
+      <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-ok" /> <T>Pagada</T></span>
+      {canEdit && <span className="basis-full"><T>Haz clic en una cita para ver sus datos; arrástrala (o mantén el dedo encima) para moverla; haz clic en un espacio vacío para crear una.</T></span>}
     </div>
   );
 }
@@ -239,8 +261,8 @@ type Peek = { appt: CalAppt; rect: DOMRect };
 const HIDDEN: React.CSSProperties = { visibility: "hidden" };
 
 /** Quick view of an appointment next to where it was clicked, with the common actions. */
-function QuickView({ peek, artist, canEdit, pending, tz, onClose, onMove, onStatus }: {
-  peek: Peek; artist?: { name: string; color: string }; canEdit: boolean; pending: boolean; tz: string;
+function QuickView({ peek, artist, canEdit, canCollect, pending, tz, onClose, onMove, onStatus }: {
+  peek: Peek; artist?: { name: string; color: string }; canEdit: boolean; canCollect: boolean; pending: boolean; tz: string;
   onClose: () => void; onMove: () => void; onStatus: (s: "confirmed" | "no_show" | "cancelled") => void;
 }) {
   const { tr, te, fdt } = useTr();
@@ -280,7 +302,7 @@ function QuickView({ peek, artist, canEdit, pending, tz, onClose, onMove, onStat
   return (
     <div
       ref={ref} role="dialog" aria-label={x.title} data-testid="quick-view"
-      className="fixed z-40 w-auto rounded-lg border border-line bg-white p-4 text-sm text-ink shadow-xl sm:w-80"
+      className="fixed z-40 w-auto rounded-xl border border-line bg-surface p-4 text-sm text-ink shadow-xl sm:w-80"
       style={HIDDEN}
     >
       <div className="flex items-start gap-2">
@@ -299,6 +321,12 @@ function QuickView({ peek, artist, canEdit, pending, tz, onClose, onMove, onStat
         {x.phone && <div className="flex gap-2"><dt className="w-20 shrink-0 text-muted"><T>Teléfono</T></dt><dd><a className="link" href={`tel:${x.phone}`}>{x.phone}</a></dd></div>}
         {x.notes && <div className="flex gap-2"><dt className="w-20 shrink-0 text-muted"><T>Notas</T></dt><dd className="line-clamp-3 whitespace-pre-line">{x.notes}</dd></div>}
       </dl>
+      {x.dueCents > 0 && x.status !== "cancelled" && (
+        <div className={clsx("mt-3 flex items-center gap-2 rounded-lg px-3 py-2", x.payment === "due" ? "bg-bad/10 text-bad" : "bg-fill")}>
+          <span className="flex-1"><T>Por cobrar</T> <b className="tabular-nums">{money(x.dueCents)}</b></span>
+          {canCollect && <Link href={`/calendar/${x.id}?cobrar=1#cobrar`} className="btn btn-sm btn-primary" data-testid="quick-collect"><Icon name="dollar" size={13} />{tr("Cobrar {amount}", { amount: money(x.dueCents) })}</Link>}
+        </div>
+      )}
       {(x.phone || x.instagram) && <div className="mt-3"><ChatLinks phone={x.phone} instagram={x.instagram} inbox={false} /></div>}
       {confirmCancel ? (
         <div className="mt-4 rounded-md border border-bad/30 bg-bad/5 p-2">
@@ -310,7 +338,7 @@ function QuickView({ peek, artist, canEdit, pending, tz, onClose, onMove, onStat
         </div>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link href={`/calendar/${x.id}`} className="btn btn-sm btn-primary"><T>Abrir cita</T></Link>
+          <Link href={`/calendar/${x.id}`} className={clsx("btn btn-sm", !(canCollect && x.dueCents > 0) && "btn-primary")}><T>Abrir cita</T></Link>
           {canEdit && open && <button type="button" className="btn btn-sm" onClick={onMove} disabled={pending}><T>Mover</T></button>}
           {canEdit && x.status === "held" && <button type="button" className="btn btn-sm" onClick={() => onStatus("confirmed")} disabled={pending}><T>Confirmar</T></button>}
           {canEdit && x.status === "confirmed" && <button type="button" className="btn btn-sm" onClick={() => onStatus("no_show")} disabled={pending}><T>No asistió</T></button>}
@@ -369,7 +397,7 @@ function MoveDialog({ move, artists, hours, blocks, tz, pending, onCancel, onCon
             <input name="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus className="input" placeholder={tr("Ej. la clienta pidió cambiar la hora")} />
           </label>
           <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" name="notify" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="mt-0.5 accent-ink" />
+            <input type="checkbox" name="notify" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="mt-0.5 accent-primary" />
             <span><T>Avisar a la clienta del cambio</T><span className="block text-xs text-muted"><T>Le llega la nueva fecha y hora por correo o chat, como los demás avisos.</T></span></span>
           </label>
           <div className="mt-5 flex justify-end gap-2">
@@ -444,13 +472,13 @@ function DayView(p: ViewProps) {
   return (
     <div className="card overflow-x-auto">
       <div className="grid min-w-fit" style={{ gridTemplateColumns: `56px repeat(${p.artists.length}, minmax(150px, 1fr))` }}>
-        <div className="sticky left-0 z-10 border-b border-line bg-white" />
+        <div className="sticky left-0 z-10 border-b border-line bg-surface" />
         {p.artists.map((a) => (
-          <div key={a.id} className="border-b border-l border-line px-2 py-2 text-sm font-medium">
+          <div key={a.id} className="border-b border-l border-line px-2 py-2 text-sm font-semibold">
             <span className="mr-1.5 inline-block size-2.5 rounded-full align-middle" style={{ background: a.color }} />{a.name}
           </div>
         ))}
-        <div className="sticky left-0 z-10 bg-white" style={{ height }}>
+        <div className="sticky left-0 z-10 bg-surface" style={{ height }}>
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} className="pr-1 text-right text-[10px] text-muted" style={{ height: ROW_PX }}>
               {(p.dayStart + i * p.slotMin) % 60 === 0 ? hhmm(p.dayStart + i * p.slotMin) : ""}
@@ -467,7 +495,7 @@ function DayView(p: ViewProps) {
               key={a.id}
               data-testid={`col-${a.name}`}
               className={clsx("relative border-l border-line", p.moving && "cursor-copy")}
-              style={{ height, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW_PX - 1}px, #efe8dd ${ROW_PX - 1}px, #efe8dd ${ROW_PX}px)` }}
+              style={{ height, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW_PX - 1}px, var(--color-line) ${ROW_PX - 1}px, var(--color-line) ${ROW_PX}px)` }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
@@ -483,11 +511,11 @@ function DayView(p: ViewProps) {
             >
               {nowMin !== null && <div className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-bad" style={{ top: yOf(nowMin) }} data-testid="now-line" />}
               {/* outside working hours */}
-              <div className="pointer-events-none absolute inset-0 bg-sand/70" style={{ clipPath: working.length ? undefined : "none" }}>
+              <div className="pointer-events-none absolute inset-0 bg-sand/70 dark:bg-black/35" style={{ clipPath: working.length ? undefined : "none" }}>
                 {working.map((w, i) => {
                   const s = Math.max(p.dayStart, Number(w.start.slice(0, 2)) * 60 + Number(w.start.slice(3, 5)));
                   const e = Math.min(p.dayEnd, Number(w.end.slice(0, 2)) * 60 + Number(w.end.slice(3, 5)));
-                  return <div key={i} className="absolute inset-x-0 bg-white" style={{ top: yOf(s), height: Math.max(0, yOf(e) - yOf(s)) }} />;
+                  return <div key={i} className="absolute inset-x-0 bg-surface" style={{ top: yOf(s), height: Math.max(0, yOf(e) - yOf(s)) }} />;
                 })}
               </div>
               {p.blocks.filter((b) => b.artistId === a.id).map((b, i) => {
@@ -495,7 +523,7 @@ function DayView(p: ViewProps) {
                 const e = clampMin(b.end, date, p, "end");
                 if (e <= s) return null;
                 return (
-                  <div key={i} className="pointer-events-none absolute inset-x-1 rounded border border-line bg-[repeating-linear-gradient(45deg,#efe8dd,#efe8dd_6px,#faf7f2_6px,#faf7f2_12px)] px-1.5 text-[11px] text-muted" style={{ top: yOf(s), height: yOf(e) - yOf(s) }}>
+                  <div key={i} className="pointer-events-none absolute inset-x-1 rounded border border-line bg-[repeating-linear-gradient(45deg,var(--color-sand),var(--color-sand)_6px,var(--color-paper)_6px,var(--color-paper)_12px)] px-1.5 text-[11px] text-muted" style={{ top: yOf(s), height: yOf(e) - yOf(s) }}>
                     {b.label}
                   </div>
                 );
@@ -511,25 +539,24 @@ function DayView(p: ViewProps) {
                     {...h}
                     data-testid="appt"
                     data-status={x.status}
+                    data-pay={x.payment}
+                    data-bridal={x.bridal || undefined}
                     className={clsx(
-                      "absolute select-none overflow-hidden rounded border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm hover:z-10 hover:ring-accent",
+                      "appt-c absolute select-none overflow-hidden rounded-md py-0.5 pr-1.5 pl-2 text-[11px] leading-tight hover:z-10",
                       LANE[laneOf(x, mine)],
-                      x.payment === "due" ? "bg-[#fbf1f1] ring-2 ring-bad" : "bg-white ring-1 ring-line",
-                      x.status === "held" && "border-dashed ring-dashed",
-                      x.status === "completed" && x.payment !== "due" && "opacity-60",
-                      x.status === "no_show" && "line-through opacity-60",
-                      x.status === "cancelled" && "bg-white/70 line-through opacity-50",
+                      x.status === "cancelled" && "opacity-70",
                       p.moving?.id === x.id && "z-10 ring-2! ring-accent!",
                     )}
-                    style={{ ...h.style, top: yOf(s) + 1, height: Math.max(ROW_PX - 2, yOf(e) - yOf(s) - 2), borderLeftColor: a.color }}
+                    style={{ ...h.style, ...apptVars(a.color), top: yOf(s) + 1, height: Math.max(ROW_PX - 2, yOf(e) - yOf(s) - 2) }}
                     title={`${x.title} · ${x.subtitle}`}
                   >
-                    <div className="flex items-center gap-1 font-medium">
-                      {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full", PAY[x.payment].cls)} title={tr(PAY[x.payment].label)} />}
-                      <DoneMark x={x} />
+                    <div className="flex items-center gap-1 font-semibold">
+                      {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full ring-1 ring-white/70", PAY[x.payment].cls)} title={tr(PAY[x.payment].label)} />}
                       <span className="truncate">{hhmm(localParts(x.start, p.tz).minutes)} {x.title}</span>
+                      <span className="ml-auto" />
+                      <DoneMark x={x} />
                     </div>
-                    <div className="truncate text-muted">{x.bridal ? "💍 " : ""}{x.subtitle}</div>
+                    <div className="truncate">{x.bridal ? "💍 " : ""}{x.subtitle}</div>
                   </a>
                 );
               })}
@@ -559,7 +586,7 @@ function WeekView(p: ViewProps) {
       <table className="w-full min-w-[900px] table-fixed border-collapse text-xs">
         <thead>
           <tr>
-            <th className="sticky left-0 z-10 w-24 border-b border-line bg-white p-2 text-left font-medium text-muted sm:w-32"><T>Artista</T></th>
+            <th className="sticky left-0 z-10 w-24 border-b border-line bg-surface p-2 text-left font-medium text-muted sm:w-32"><T>Artista</T></th>
             {p.days.map((d) => (
               <th key={d} className={clsx("border-b border-l border-line p-2 text-left font-medium", d === today && "bg-bad/10 text-bad")} data-today={d === today || undefined}>
                 <a className="link capitalize" href={`/calendar?view=day&date=${d}`}>{fmt.format(new Date(`${d}T12:00:00Z`))}</a>
@@ -570,7 +597,7 @@ function WeekView(p: ViewProps) {
         <tbody>
           {p.artists.map((a) => (
             <tr key={a.id}>
-              <td className="sticky left-0 z-10 border-b border-line bg-white p-2 align-top text-sm font-medium break-words">
+              <td className="sticky left-0 z-10 border-b border-line bg-surface p-2 align-top text-sm font-semibold break-words">
                 <span className="mr-1.5 inline-block size-2.5 rounded-full" style={{ background: a.color }} />{a.name}
               </td>
               {p.days.map((d) => {
@@ -602,13 +629,15 @@ function WeekView(p: ViewProps) {
                         {...h}
                         data-testid="appt"
                         data-status={x.status}
-                        className={clsx("mb-1 flex select-none items-center gap-1 truncate rounded border-l-2 px-1 py-0.5 hover:ring-accent", x.payment === "due" ? "bg-[#fbf1f1] ring-2 ring-bad" : "bg-white ring-1 ring-line", x.status === "held" && "border-dashed", x.status === "completed" && x.payment !== "due" && "opacity-60", x.status === "cancelled" && "line-through opacity-50", p.moving?.id === x.id && "ring-2! ring-accent!")}
-                        style={{ ...h.style, borderLeftColor: a.color }}
+                        data-pay={x.payment}
+                        data-bridal={x.bridal || undefined}
+                        className={clsx("appt-c mb-1 flex select-none items-center gap-1 truncate rounded-md py-0.5 pr-1 pl-1.5", x.status === "cancelled" && "opacity-70", p.moving?.id === x.id && "ring-2! ring-accent!")}
+                        style={{ ...h.style, ...apptVars(a.color) }}
                         title={`${x.title} · ${x.subtitle}`}
                       >
-                        {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full", PAY[x.payment].cls)} />}
+                        {PAY[x.payment].cls && <span className={clsx("size-1.5 shrink-0 rounded-full ring-1 ring-white/70", PAY[x.payment].cls)} />}
                         <DoneMark x={x} />
-                        <span className="font-medium">{hhmm(localParts(x.start, p.tz).minutes)}</span>
+                        <span className="font-semibold">{hhmm(localParts(x.start, p.tz).minutes)}</span>
                         <span className="truncate">{x.bridal ? "💍 " : ""}{x.title}</span>
                       </a>
                       );

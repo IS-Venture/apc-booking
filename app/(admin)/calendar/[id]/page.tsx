@@ -90,7 +90,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                 </label>
                 {a.clientId && (
                   <label className="flex items-start gap-2 text-sm">
-                    <input type="checkbox" name="notifyClient" value="1" className="mt-0.5 accent-ink" />
+                    <input type="checkbox" name="notifyClient" value="1" className="mt-0.5 accent-primary" />
                     <span><T>Avisar a la clienta del cambio</T><span className="block text-xs text-muted"><T>Sólo si cambia la fecha, la hora o la artista.</T></span></span>
                   </label>
                 )}
@@ -129,7 +129,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
             <div className="mt-3 flex gap-2"><CopyButton text={manage} label="Copiar enlace para cambiar/cancelar" className="btn-sm" /></div>
           </Card>
           {can(staff, "payments.view") && (
-            <Card title="Pagos">
+            <Card title="Pagos" id="cobrar" className={sp.cobrar ? "ring-2 ring-primary" : undefined}>
               <Dl items={[["Precio", money(a.priceCents)], ...(a.priceCents !== null && !a.bridalBookingId ? [["Pagado", money(paidCents)] as [string, string]] : [])]} />
               {badge === "due" && (
                 <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-sm text-bad">
@@ -154,7 +154,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
                 </form>
               )}
               {can(staff, "payments.record") && inst.length > 0 && (
-                <div className="mt-4"><RecordPaymentForm installments={inst.filter((i) => i.status !== "paid" && i.status !== "void").map((i) => ({ id: i.id, label: `${installmentLabel(i, locale)} (${money(i.amountCents - i.paidCents)})` }))} ret={`/calendar/${a.id}`} /></div>
+                <div className="mt-4"><RecordPaymentForm installments={inst.filter((i) => i.status !== "paid" && i.status !== "void").map((i) => ({ id: i.id, label: `${installmentLabel(i, locale)} (${money(i.amountCents - i.paidCents)})` }))} ret={`/calendar/${a.id}`} open={!!sp.cobrar} /></div>
               )}
             </Card>
           )}

@@ -139,7 +139,7 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
       )}
       {open && (
         <section aria-label={tr("Asistente")} className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line bg-paper shadow-2xl sm:w-[420px] print:hidden">
-          <header className="flex items-center gap-2 border-b border-line bg-white px-4 py-3">
+          <header className="flex items-center gap-2 border-b border-line bg-surface px-4 py-3">
             <div className="min-w-0 flex-1">
               <div className="font-medium"><T>Asistente</T></div>
               <div className="text-xs text-muted">{tr(mode === "on" ? "Propone cambios; tú decides si se aplican" : "Solo consultas")}</div>
@@ -157,7 +157,7 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
               </div>
             )}
             {chat.items.map((i, n) => (
-              i.type === "user" ? <div key={n} className="ml-8 rounded-lg bg-ink px-3 py-2 text-sm whitespace-pre-wrap text-white">{i.text}</div>
+              i.type === "user" ? <div key={n} className="ml-8 rounded-lg bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-white">{i.text}</div>
               : i.type === "assistant" ? <div key={n} className="mr-4 text-sm leading-relaxed whitespace-pre-wrap">{i.text}</div>
               : i.type === "error" ? <div key={n} className="rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-sm text-bad">{i.text}</div>
               : <Proposal key={i.card.id} item={i} onDecide={decide} />
@@ -166,7 +166,7 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
             {busy && !live && <div className="text-sm text-muted">{status ?? tr("Pensando…")}</div>}
             <div ref={end} />
           </div>
-          <form className="flex items-end gap-2 border-t border-line bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
+          <form className="flex items-end gap-2 border-t border-line bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
             <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={4000} className="input resize-none" placeholder={tr("Escribe tu pregunta…")}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text); } }} />
             <button className="btn btn-primary" disabled={busy || !text.trim()}><T>Enviar</T></button>
@@ -202,7 +202,7 @@ function Proposal({ item, onDecide }: { item: Extract<ChatItem, { type: "proposa
       {item.state === "pending" ? (
         <div className="mt-3 space-y-2">
           {card.view.canNotify && (
-            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="size-4 accent-ink" /><T>Avisar a la clienta del cambio</T></label>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="size-4 accent-primary" /><T>Avisar a la clienta del cambio</T></label>
           )}
           <div className="flex gap-2">
             <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={accept}>{tr(pending ? "Aplicando…" : "Aceptar")}</button>

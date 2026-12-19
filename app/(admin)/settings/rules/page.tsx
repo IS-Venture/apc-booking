@@ -39,7 +39,7 @@ export default async function Rules({ searchParams }: { searchParams: Promise<Re
               {def.type === "text" ? (
                 <textarea id={k} name={k} defaultValue={String(v ?? "")} rows={3} className="input" />
               ) : def.type === "boolean" ? (
-                <input id={k} name={k} type="checkbox" defaultChecked={!!v} className="size-4 accent-ink" />
+                <input id={k} name={k} type="checkbox" defaultChecked={!!v} className="size-4 accent-primary" />
               ) : def.type === "list" ? (
                 <textarea id={k} name={k} defaultValue={(v as string[]).join("\n")} rows={3} className="input" placeholder={tr("Uno por línea")} />
               ) : def.type === "number_list" ? (

@@ -2,7 +2,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
 import type { Executor } from "./db";
 import { servicePrice } from "./pricing/service-price";
-import { paymentBadge, type PaymentBadge } from "./payments/balance";
+import { appointmentBalance, paymentBadge, type PaymentBadge } from "./payments/balance";
 import { appointmentChanges, appointments, auditLog, artists, clients, paymentInstallments, services, servicePrices, staffUsers, timeOff, workingHours, type AppointmentStatus } from "@/db/schema";
 
 export type { PaymentBadge };
@@ -31,8 +31,8 @@ export async function loadCalendar(ex: Executor, p: { from: Date; to: Date; arti
   const shown = artistRows.map((a) => a.id).filter((id) => ids.includes(id));
   const off = shown.length ? await ex.select().from(timeOff).where(and(inArray(timeOff.artistId, shown), lt(timeOff.startsAt, p.to), gt(timeOff.endsAt, p.from))) : [];
   const hours = shown.length ? await ex.select().from(workingHours).where(inArray(workingHours.artistId, shown)) : [];
-  const badges = await paymentBadges(ex, appts.map((x) => x.a));
-  return { artists: artistRows, appts: appts.map((x) => ({ ...x, payment: badges[x.a.id] ?? "none" })), off, hours };
+  const pay = await paymentStates(ex, appts.map((x) => x.a));
+  return { artists: artistRows, appts: appts.map((x) => ({ ...x, payment: pay[x.a.id]?.badge ?? "none", dueCents: pay[x.a.id]?.dueCents ?? 0 })), off, hours };
 }
 
 const FOLD = (x: ReturnType<typeof sql>) => sql`translate(lower(${x}), 'áéíóúüñ', 'aeiouun')`;
@@ -85,11 +85,22 @@ export async function calendarVersion(ex: Executor, p: { from: Date; to: Date; a
   return list[0]?.v ?? "";
 }
 
-export async function paymentBadges(ex: Executor, list: { id: string; priceCents: number | null; status: string; bridalBookingId: string | null }[]): Promise<Record<string, PaymentBadge>> {
+type BadgeInput = { id: string; priceCents: number | null; status: string; bridalBookingId: string | null };
+
+/** Payment badge and what is still owed (cents) per appointment; bridal-day appointments owe nothing here (the wedding schedule does). */
+export async function paymentStates(ex: Executor, list: BadgeInput[]): Promise<Record<string, { badge: PaymentBadge; dueCents: number }>> {
   if (!list.length) return {};
   const inst = await ex.select().from(paymentInstallments)
     .where(and(eq(paymentInstallments.ownerType, "appointment"), inArray(paymentInstallments.ownerId, list.map((l) => l.id))));
-  return Object.fromEntries(list.map((l) => [l.id, paymentBadge({ ...l, bridal: !!l.bridalBookingId }, inst.filter((i) => i.ownerId === l.id))]));
+  return Object.fromEntries(list.map((l) => {
+    const mine = inst.filter((i) => i.ownerId === l.id);
+    return [l.id, { badge: paymentBadge({ ...l, bridal: !!l.bridalBookingId }, mine), dueCents: l.bridalBookingId ? 0 : appointmentBalance(l.priceCents, mine).dueCents }];
+  }));
+}
+
+export async function paymentBadges(ex: Executor, list: BadgeInput[]): Promise<Record<string, PaymentBadge>> {
+  const states = await paymentStates(ex, list);
+  return Object.fromEntries(Object.entries(states).map(([id, s]) => [id, s.badge]));
 }
 
 /** Price of a service with this artist: her own price, else her level's, else the base price. */

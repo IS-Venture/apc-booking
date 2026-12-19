@@ -37,7 +37,7 @@ function CollectFields({ dueCents, paidCents, allowLater }: { dueCents: number |
         <div className="grid grid-cols-2 gap-2">
           {options.map((o) => (
             <label key={o.value} className={clsx("flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm", how === o.value ? "border-ink bg-sand/50" : "border-line", o.value === "later" && how === o.value && "border-bad bg-bad/5")}>
-              <input type="radio" name="collect" value={o.value} required checked={how === o.value} onChange={() => setHow(o.value)} className="accent-ink" />
+              <input type="radio" name="collect" value={o.value} required checked={how === o.value} onChange={() => setHow(o.value)} className="accent-primary" />
               {tr(o.label)}
             </label>
           ))}
