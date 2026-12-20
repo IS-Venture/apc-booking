@@ -3,7 +3,8 @@ import { and, asc, desc, eq, gt, gte, inArray, lt, ne, or, sql } from "drizzle-o
 import type { Executor } from "./db";
 import { servicePrice } from "./pricing/service-price";
 import { appointmentBalance, paymentBadge, type PaymentBadge } from "./payments/balance";
-import { appointmentChanges, appointments, auditLog, artists, clients, paymentInstallments, services, servicePrices, staffUsers, timeOff, workingHours, type AppointmentStatus } from "@/db/schema";
+import { appointmentChanges, appointments, auditLog, artists, clients, paymentChanges, paymentInstallments, payments, services, servicePrices, staffUsers, timeOff, workingHours, type AppointmentStatus, type PaymentSnapshot } from "@/db/schema";
+import { isStripePayment } from "./payments/origin";
 
 export type { PaymentBadge };
 
@@ -170,6 +171,53 @@ export async function appointmentHistory(ex: Executor, appointmentId: string) {
     oldArtist: r.c.oldArtistId ? names[r.c.oldArtistId] ?? null : null,
     newArtist: r.c.newArtistId ? names[r.c.newArtistId] ?? null : null,
   }));
+}
+
+type Installment = typeof paymentInstallments.$inferSelect;
+type Reschedule = Awaited<ReturnType<typeof appointmentHistory>>[number];
+
+/** One line of an appointment's Historial, newest first. */
+export type TimelineEvent =
+  | { type: "created"; at: Date; who: string | null; source: string }
+  | { type: "rescheduled"; at: Date; change: Reschedule }
+  | { type: "requested"; at: Date; installment: Installment }
+  | { type: "payment"; at: Date; id: string; installment: Installment | null; amountCents: number; currency: string; method: PaymentSnapshot["method"]; receivedAt: Date; reference: string | null; notes: string | null; who: string | null; stripe: boolean; edited: boolean }
+  | { type: "payment_edited" | "payment_deleted"; at: Date; installment: Installment | null; who: string | null; before: PaymentSnapshot; after: PaymentSnapshot | null; reason: string | null };
+
+/**
+ * The appointment's history: created, rescheduled, deposit or balance asked for, payments received,
+ * and payment corrections (edits and deletions, kept in payment_changes). Payments are only read
+ * when the staff member may see them (RLS returns none otherwise).
+ */
+export async function appointmentTimeline(ex: Executor, a: { id: string; createdAt: Date; createdBy: string | null; source: string }, opts: { payments: boolean }): Promise<TimelineEvent[]> {
+  const events: TimelineEvent[] = [];
+  const [creator] = a.createdBy ? await ex.select({ name: staffUsers.name }).from(staffUsers).where(eq(staffUsers.id, a.createdBy)) : [];
+  events.push({ type: "created", at: a.createdAt, who: creator?.name ?? null, source: a.source });
+  for (const change of await appointmentHistory(ex, a.id)) events.push({ type: "rescheduled", at: change.createdAt, change });
+  if (opts.payments) {
+    const inst = await ex.select().from(paymentInstallments).where(and(eq(paymentInstallments.ownerType, "appointment"), eq(paymentInstallments.ownerId, a.id)));
+    const byId = Object.fromEntries(inst.map((i) => [i.id, i]));
+    const ids = inst.map((i) => i.id);
+    for (const i of inst) events.push({ type: "requested", at: i.createdAt, installment: i });
+    if (ids.length) {
+      const changes = await ex.select({ c: paymentChanges, who: staffUsers.name }).from(paymentChanges)
+        .leftJoin(staffUsers, eq(staffUsers.id, paymentChanges.changedBy)).where(inArray(paymentChanges.installmentId, ids));
+      const edited = new Set(changes.map((r) => r.c.paymentId));
+      for (const r of await ex.select({ p: payments, who: staffUsers.name }).from(payments).leftJoin(staffUsers, eq(staffUsers.id, payments.recordedBy)).where(inArray(payments.installmentId, ids))) {
+        const p = r.p;
+        events.push({
+          type: "payment", at: p.createdAt, id: p.id, installment: p.installmentId ? byId[p.installmentId] ?? null : null, amountCents: p.amountCents, currency: p.currency,
+          method: p.method, receivedAt: p.receivedAt, reference: p.reference, notes: p.notes, who: r.who, stripe: isStripePayment(p), edited: edited.has(p.id),
+        });
+      }
+      for (const r of changes) {
+        events.push({ type: r.c.action === "deleted" ? "payment_deleted" : "payment_edited", at: r.c.createdAt, installment: r.c.installmentId ? byId[r.c.installmentId] ?? null : null, who: r.who, before: r.c.before, after: r.c.after, reason: r.c.reason });
+      }
+    }
+  }
+  // newest first; at the same moment the later step of a flow (payment after its request) comes first
+  const order = { created: 0, rescheduled: 1, requested: 2, payment: 3, payment_edited: 4, payment_deleted: 4 } as const;
+  return events.sort((x, y) => +y.at - +x.at || order[y.type] - order[x.type]);
 }
 
 /** Appointments can move to an inactive artist only if they already are hers (no new work for someone who left). */

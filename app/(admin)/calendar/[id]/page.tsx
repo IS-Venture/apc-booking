@@ -12,7 +12,9 @@ import { SubmitButton, CopyButton } from "@/components/client";
 import { ApptFields } from "../appt-form";
 import { updateAppt, requestDeposit } from "../actions";
 import { StatusActions, CollectBalanceButton } from "./status-dialog";
-import { appointmentHistory } from "@/lib/calendar";
+import { appointmentTimeline, type TimelineEvent } from "@/lib/calendar";
+import type { PaymentSnapshot } from "@/db/schema";
+import { PaymentEditButton } from "./payment-edit";
 import { scheduleWarnings } from "@/lib/availability/schedule-warnings";
 import { appointmentBalance, paymentBadge } from "@/lib/payments/balance";
 import { installmentsFor, payUrl } from "@/lib/payments/service";
@@ -43,7 +45,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
       chats: row.a.clientId && can(staff, "inbox") ? (await chatsFor(tx, [row.a.clientId]))[row.a.clientId] : undefined,
       artists: await tx.select().from(artists).orderBy(asc(artists.sort)),
       services: await tx.select().from(services).orderBy(asc(services.sort)),
-      history: await appointmentHistory(tx, id),
+      history: await appointmentTimeline(tx, row.a, { payments: can(staff, "payments.view") }),
       visits: row.a.clientId ? (await tx.select({ n: sql<number>`count(*)::int` }).from(appointments).where(eq(appointments.clientId, row.a.clientId)))[0].n : 0,
       hours: await tx.select().from(workingHours).where(eq(workingHours.artistId, row.a.artistId)),
       off: await tx.select().from(timeOff).where(and(eq(timeOff.artistId, row.a.artistId), lt(timeOff.startsAt, row.a.endsAt), gt(timeOff.endsAt, row.a.startsAt))),
@@ -75,7 +77,22 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
   const row2 = "flex items-baseline gap-4 border-b border-line px-4 py-2.5 text-[13px] last:border-0";
   const key = "w-28 shrink-0 text-muted";
   const ini = (n: string) => { const p = n.split(" ").filter(Boolean); return (p.length > 1 ? p[0][0] + p[1][0] : n.slice(0, 2)).toUpperCase(); };
-  const histDot = (src: string) => (src === "client" ? "bg-[#ff9500]" : "bg-info");
+  // the tile shows the time big and AM/PM small under it (English), so it never wraps
+  const [tileTime, tilePeriod] = fdt(a.startsAt, "HH:mm").split(" ");
+  const canFix = can(staff, "payments.record");
+  const ret = `/calendar/${a.id}`;
+  const dot: Record<TimelineEvent["type"], string> = { created: "bg-muted", rescheduled: "bg-info", requested: "bg-warn", payment: "bg-ok", payment_edited: "bg-accent", payment_deleted: "bg-bad" };
+  const instName = (i: { kind: string; labelEs: string | null; ownerType: string } | null) => (i ? installmentLabel(i, locale) : tr("Pago"));
+  const when = (d: Date) => fdt(d, "d MMM, HH:mm");
+  const byWho = (who: string | null) => who ?? tr("Equipo");
+  /** What a correction changed, field by field. */
+  const diff = (b: PaymentSnapshot, x: PaymentSnapshot) => [
+    b.amountCents !== x.amountCents && `${money(b.amountCents)} → ${money(x.amountCents)}`,
+    b.method !== x.method && `${te("method", b.method)} → ${te("method", x.method)}`,
+    localDate(new Date(b.receivedAt)) !== localDate(new Date(x.receivedAt)) && `${fd(new Date(b.receivedAt), "d MMM")} → ${fd(new Date(x.receivedAt), "d MMM")}`,
+    (b.reference ?? "") !== (x.reference ?? "") && `${tr("Referencia")}: ${b.reference || "—"} → ${x.reference || "—"}`,
+    (b.notes ?? "") !== (x.notes ?? "") && `${tr("Notas")}: ${b.notes || "—"} → ${x.notes || "—"}`,
+  ].filter(Boolean).join(" · ");
   return (
     <>
       <PageHeader
@@ -88,9 +105,10 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
       />
       <Flash sp={sp} />
       <div className="card mb-5 flex flex-wrap items-center gap-4 overflow-hidden p-4 pl-5" style={{ boxShadow: `inset 4px 0 0 ${row.artist?.color ?? "#8e8e93"}` }}>
-        <div className="appt-c flex size-14 shrink-0 flex-col items-center justify-center rounded-xl shadow-none!" style={apptVars(row.artist?.color ?? "#8e8e93")}>
-          <span className="text-[10px] font-semibold uppercase">{fd(a.startsAt, "EEE d")}</span>
-          <span className="text-[17px] leading-tight font-bold tabular-nums">{fdt(a.startsAt, "HH:mm")}</span>
+        <div data-testid="appt-tile" className="appt-c flex h-14 min-w-14 shrink-0 flex-col items-center justify-center rounded-xl px-1.5 leading-none shadow-none!" style={apptVars(row.artist?.color ?? "#8e8e93")}>
+          <span className="text-[10px] font-semibold whitespace-nowrap uppercase">{fd(a.startsAt, "EEE d")}</span>
+          <span className="mt-1 text-[17px] font-bold whitespace-nowrap tabular-nums">{tileTime}</span>
+          {tilePeriod && <span className="mt-0.5 text-[9px] font-semibold uppercase">{tilePeriod}</span>}
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="text-[20px] leading-tight font-bold tracking-tight">{c?.fullName ?? tr("sin cliente")} · {service}</h2>
@@ -157,19 +175,41 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
           )}
 
           <Card title="Historial" className="[&>div:last-child]:p-0!">
-            {data.history.length === 0 ? <p className="px-4 py-3 text-sm text-muted"><T>Esta cita no se ha reprogramado.</T></p> : (
-              <ol data-testid="appt-history">
-                {data.history.map((h) => (
-                  <li key={h.id} className="flex gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0">
-                    <span className={clsx("mt-1.5 size-2 shrink-0 rounded-full", histDot(h.source))} />
-                    <div className="min-w-0">
-                      <div><span className="font-semibold"><T>Reprogramada</T></span> · {fdt(h.createdAt, "d MMM, HH:mm")} · {h.source === "client" ? tr("La clienta, desde su enlace") : (h.who ?? tr("Equipo"))}</div>
-                      <div className="text-xs text-muted">{fdt(h.oldStartsAt, "EEE d MMM HH:mm")} → {fdt(h.newStartsAt, "EEE d MMM HH:mm")}{h.oldArtistId !== h.newArtistId ? ` · ${tr("Artista: {from} → {to}", { from: h.oldArtist ?? "—", to: h.newArtist ?? "—" })}` : ""}{h.reason ? ` · “${h.reason}”` : ""} · {te("appointmentChangeSource", h.source)}</div>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
+            <ol data-testid="appt-history">
+              {data.history.map((h, n) => (
+                <li key={n} className="flex items-start gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-0">
+                  <span className={clsx("mt-1.5 size-2 shrink-0 rounded-full", h.type === "rescheduled" && h.change.source === "client" ? "bg-[#ff9500]" : dot[h.type])} />
+                  <div className="min-w-0 flex-1">
+                    {h.type === "created" && <>
+                      <div><span className="font-semibold"><T>Cita creada</T></span> · {when(h.at)} · {h.source === "online" ? tr("La clienta, en línea") : byWho(h.who)}</div>
+                    </>}
+                    {h.type === "rescheduled" && <>
+                      <div><span className="font-semibold"><T>Reprogramada</T></span> · {when(h.at)} · {h.change.source === "client" ? tr("La clienta, desde su enlace") : byWho(h.change.who)}</div>
+                      <div className="text-xs text-muted">{fdt(h.change.oldStartsAt, "EEE d MMM HH:mm")} → {fdt(h.change.newStartsAt, "EEE d MMM HH:mm")}{h.change.oldArtistId !== h.change.newArtistId ? ` · ${tr("Artista: {from} → {to}", { from: h.change.oldArtist ?? "—", to: h.change.newArtist ?? "—" })}` : ""}{h.change.reason ? ` · “${h.change.reason}”` : ""} · {te("appointmentChangeSource", h.change.source)}</div>
+                    </>}
+                    {h.type === "requested" && <>
+                      <div><span className="font-semibold">{tr("{label} pedido", { label: instName(h.installment) })}</span> · {money(h.installment.amountCents, h.installment.currency)} · {when(h.at)}</div>
+                      <div className="text-xs text-muted">{tr("Vence {date}", { date: fd(h.installment.dueDate, "d MMM") })} · {te("installmentStatus", h.installment.status)}</div>
+                    </>}
+                    {h.type === "payment" && <>
+                      <div><span className="font-semibold">{tr("Pago recibido: {amount}", { amount: money(h.amountCents, h.currency) })}</span> · {instName(h.installment)}{h.edited && <span className="ml-1.5 rounded-[5px] bg-accent/12 px-1.5 py-px text-[11px] font-semibold text-accent"><T>corregido</T></span>}</div>
+                      <div className="text-xs text-muted">{te("method", h.method)} · {h.stripe ? fdt(h.receivedAt, "d MMM, HH:mm") : fd(h.receivedAt, "d MMM")} · {h.stripe ? "Stripe" : tr("registró {name}", { name: byWho(h.who) })}{h.reference ? ` · ${tr("Ref.")} ${h.reference}` : ""}{h.notes ? ` · “${h.notes}”` : ""}</div>
+                    </>}
+                    {h.type === "payment_edited" && h.after && <>
+                      <div><span className="font-semibold"><T>Pago corregido</T></span> · {when(h.at)} · {byWho(h.who)}</div>
+                      <div className="text-xs text-muted">{instName(h.installment)} · {diff(h.before, h.after)}{h.reason ? ` · “${h.reason}”` : ""}</div>
+                    </>}
+                    {h.type === "payment_deleted" && <>
+                      <div><span className="font-semibold text-bad">{tr("Pago borrado: {amount}", { amount: money(h.before.amountCents, h.before.currency) })}</span> · {when(h.at)} · {byWho(h.who)}</div>
+                      <div className="text-xs text-muted">{instName(h.installment)} · {te("method", h.before.method)} · {fd(new Date(h.before.receivedAt), "d MMM")}{h.reason ? ` · “${h.reason}”` : ""}</div>
+                    </>}
+                  </div>
+                  {h.type === "payment" && !h.stripe && canFix && (
+                    <PaymentEditButton ret={ret} payment={{ id: h.id, amountCents: h.amountCents, method: h.method, receivedOn: localDate(h.receivedAt), reference: h.reference, notes: h.notes, label: instName(h.installment) }} />
+                  )}
+                </li>
+              ))}
+            </ol>
           </Card>
         </div>
 

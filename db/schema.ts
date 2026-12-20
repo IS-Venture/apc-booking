@@ -451,6 +451,22 @@ export const payments = pgTable("payments", {
   ...stamps,
 });
 
+/** What a payment looked like before or after a correction (payment_changes.before / after). */
+export type PaymentSnapshot = { amountCents: number; currency: string; method: PaymentMethod; receivedAt: string; reference: string | null; notes: string | null };
+
+/** Corrections to payments recorded by hand (0019_payment_changes.sql): one row per edit or delete. Append-only. */
+export const paymentChanges = pgTable("payment_changes", {
+  id: id(),
+  paymentId: uuid("payment_id").notNull(),
+  installmentId: uuid("installment_id"),
+  changedBy: uuid("changed_by"),
+  action: text("action").$type<"edited" | "deleted">().notNull(),
+  before: jsonb("before").$type<PaymentSnapshot>().notNull(),
+  after: jsonb("after").$type<PaymentSnapshot | null>(),
+  reason: text("reason"),
+  ...stamps,
+});
+
 export const webhookEvents = pgTable("webhook_events", {
   id: id(),
   provider: text("provider").notNull(),
