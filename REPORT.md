@@ -355,6 +355,22 @@ A new look for the staff app only, from the "Apple style" mockups. **The client 
 
 **Test:** As Ines, open Hoy and the Calendario in day and week view; press ⌘K and type "sof"; open a conversation on a wide window; switch the computer to dark mode; open the app on a phone.
 
+**Second pass: every page matched to its mockup (20 December 2026)**
+- **Inbox**: two panes (three on wide screens). Search, status buttons with counts, channel and tag chips, and an avatar per chat. The AI draft is a card with "Usar este borrador"; the text box starts empty. "Nota interna" is a tab of the composer. The client panel holds past visits, upcoming appointments, tags, "Pasar a WhatsApp", "¿Es novia?" and "Unir".
+- **Novias**: a board with six active stages and four closed ones as chips with counts. Cards are outlined red when the next step is due and yellow when another bride has the date. Each card shows its artists' avatars and the latest quote total. Search, an artist filter and a "Por fecha" view.
+- **Bride page**: a stage stepper, a red banner when the next step is due, read-only wedding details with Editar, coloured team cards, the quote lines and payment plan, and a right column for contact, availability, next step and notes.
+- **Appointment page**: a hero card with a status switch (Apartada / Confirmada / Completada), "Cobrar saldo" in the banner, and details, history, client and payments as rows.
+- **Clientes** and **client page**: tinted avatars, Todas / Novias / Con saldo pendiente, a profile card with action circles and four number tiles, and the data form inline.
+- **Pagos**: a ring tile for this month, Por cobrar split this week / later, a red Vencido tile, and rows grouped "Esta semana" / "Más adelante".
+- **Pagos a artistas**: a week stepper, coloured tiles, an artist table with avatars and status chips (click a name to see her appointments), and earlier unpaid weeks with their own "Marcar pagado". **Exportar** downloads the week as CSV.
+- **Reportes**: Semana / Mes / Trimestre / Año, each compared with the same days of the period before (`reportPeriod` in `lib/reports.ts`, unit-tested). A custom range is under "Fechas". The tables are now bar charts, and **Exportar CSV** downloads the numbers (`lib/csv.ts`; text that starts like a spreadsheet formula is escaped).
+- **Ajustes**: a grouped list like Apple Settings (profile, coloured topic icons, artist colours); each topic opens on its own page with "‹ Ajustes" back.
+- **Mis bloqueos**: upcoming blocks with date tiles, a red warning when a block covers one of her appointments, a month calendar with dots, and a form with a "Todo el día" switch.
+- **Mi cuenta**: a profile header with her calendar colour, the language switch, the password form in rows and "Cerrar sesión".
+- Fixed along the way: the Clientes counts were always 0 (an unqualified column in a subquery), and the calendar's Filtros panel opened on its own and covered the board.
+- Checked on 20 December 2026: unit 233 passed, integration 116 passed, end to end 12 of 12 (after pointing "staff app in English" at the Clientes search box's label, since the visible placeholder is now shorter), typecheck and lint clean. The production build was not rerun. No client page imports the changed staff components, and the CSS changes are new classes or scoped to `.staff`.
+- Still different from the mockups: "Nueva cita" is a page, not a sheet over the calendar. The Inbox's "Más corto" draft button has no backend yet, so it is not shown. Ajustes shows no "cosas por revisar" count: the app has no list of missing settings yet.
+
 ---
 
 ## 3. Automated tests

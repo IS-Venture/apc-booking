@@ -152,7 +152,7 @@ test("a staff member switches the staff app to English and back", async ({ brows
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await page.goto("/clients");
-  await expect(page.getByPlaceholder("Search by name, phone, @instagram or email")).toBeVisible();
+  await expect(page.getByLabel("Search by name, phone, @instagram or email")).toBeVisible();
   await page.goto("/calendar");
   await expect(page.getByRole("link", { name: "Previous" })).toBeVisible();
 
