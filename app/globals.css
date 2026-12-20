@@ -59,6 +59,10 @@
     -webkit-font-smoothing: antialiased;
   }
   .staff :is(h1, h2, h3), .staff .serif { font-family: var(--font-sans); letter-spacing: -0.01em; }
+  /* desktop: the denser 13px Mac type scale of the design (phones keep 14px and 16px fields) */
+  @media (min-width: 64rem) {
+    .staff { font-size: 13px; --text-sm: 13px; --text-sm--line-height: 1.4; }
+  }
 }
 
 @layer base {
@@ -144,18 +148,24 @@
 
   /*
    * Calendar blocks, tinted with the artist's colour (variables from apptVars() in lib/colors.ts).
-   * Upcoming = tint, finished = paler tint, on hold = stripes and a dashed edge, wedding = deep indigo,
-   * money missing after the service = red ring.
+   * Upcoming = tint, finished = paler tint, on hold = stripes in her colour, money missing = red ring,
+   * a wedding in the week view (data-deep) = her deep colour with white text.
    */
   .appt-c { background: var(--c-tint); color: var(--c-text); box-shadow: inset 3px 0 0 var(--c); }
   .appt-c[data-status="completed"] { background: var(--c-done); }
   .appt-c[data-status="held"] {
     background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 24%, transparent) 0 3px, transparent 3px 8px), var(--c-done);
-    outline: 1.5px dashed var(--c); outline-offset: -1.5px;
+    box-shadow: inset 0 0 0 1.5px var(--c);
   }
-  .appt-c[data-bridal] { background: var(--color-novia); color: #fff; box-shadow: inset 3px 0 0 var(--c), inset 4px 0 0 rgb(255 255 255 / 0.5); }
-  .appt-c[data-pay="due"] { background: color-mix(in srgb, var(--color-bad) 9%, var(--color-surface)); color: var(--color-ink); box-shadow: inset 3px 0 0 var(--c), 0 0 0 2px var(--color-bad); }
+  .appt-c[data-deep] { background: var(--c-text); color: #fff; box-shadow: none; }
+  .appt-c[data-pay="due"] { box-shadow: inset 3px 0 0 var(--c), 0 0 0 2px var(--color-bad); }
   .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { background: var(--color-surface); color: var(--color-muted); box-shadow: inset 3px 0 0 var(--color-line), 0 0 0 1px var(--color-line); text-decoration: line-through; }
+  /* an artist's initials, ringed with her colour */
+  .avatar-c { background: var(--c-tint); color: var(--c-text); box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--c); }
+  /* a picked artist chip above the calendar */
+  .appt-chip-on { background: var(--c-tint); color: var(--c-text); box-shadow: inset 0 0 0 1.5px var(--c-text); }
+  /* unavailable time: grey diagonal hatching */
+  .hatch { background-image: repeating-linear-gradient(135deg, rgb(118 118 128 / 0.09) 0 6px, transparent 6px 12px); }
   .appt-c:hover { filter: brightness(0.97); }
 }
 
@@ -163,8 +173,10 @@
   .staff .appt-c { background: var(--c-tint-d); color: var(--c-text-d); }
   .staff .appt-c[data-status="completed"] { background: var(--c-done-d); }
   .staff .appt-c[data-status="held"] { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 30%, transparent) 0 3px, transparent 3px 8px), var(--c-done-d); }
-  .staff .appt-c[data-bridal] { background: var(--color-novia); color: #fff; }
-  .staff .appt-c[data-pay="due"] { background: color-mix(in srgb, var(--color-bad) 18%, var(--color-surface)); color: var(--color-ink); }
+  .staff .appt-c[data-deep] { background: color-mix(in srgb, var(--c) 62%, black); color: #fff; }
   .staff .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { background: var(--color-surface); color: var(--color-muted); }
   .staff .appt-c:hover { filter: brightness(1.12); }
+  .staff :is(.avatar-c, .appt-chip-on) { background: var(--c-tint-d); color: var(--c-text-d); }
+  .staff .appt-chip-on { box-shadow: inset 0 0 0 1.5px var(--c); }
+  .staff .hatch { background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 6px, transparent 6px 12px); }
 }

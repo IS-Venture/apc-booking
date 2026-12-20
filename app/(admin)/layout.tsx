@@ -59,7 +59,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <span className="text-[15px] font-bold tracking-tight group-data-[collapsed=true]/side:hidden">APC Studio</span>
         </Link>
         <button type="button" data-search-open aria-label={trStaff("Buscar", L)} title={`${trStaff("Buscar", L)} (⌘K)`} className="mx-0.5 flex items-center gap-2 rounded-lg bg-fill px-2.5 py-1.5 text-[13px] text-muted hover:text-ink group-data-[collapsed=true]/side:mx-0 group-data-[collapsed=true]/side:h-9 group-data-[collapsed=true]/side:justify-center group-data-[collapsed=true]/side:px-0">
-          <Icon name="search" size={14} /><span className="flex-1 text-left group-data-[collapsed=true]/side:hidden"><T>Buscar</T></span><kbd className="font-sans text-[11px] group-data-[collapsed=true]/side:hidden">⌘K</kbd>
+          <Icon name="search" size={14} /><span className="flex-1 text-left group-data-[collapsed=true]/side:hidden"><T>Buscar o hacer…</T></span><kbd className="rounded bg-surface/70 px-1.5 font-sans text-[11px] font-medium shadow-[0_0_0_0.5px_rgb(0_0_0/0.12)] group-data-[collapsed=true]/side:hidden">⌘K</kbd>
         </button>
         <nav aria-label={trStaff("Menú", L)} className="flex flex-1 flex-col gap-px overflow-y-auto">
           {items.map((i, n) => (
@@ -91,7 +91,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </SidebarShell>
       <div className="min-w-0 flex-1">
         <MobileNav items={items.map((i) => ({ href: i.href, label: i.label, icon: i.icon, count: counts[i.href], alert: alerts[i.href] }))} name={staff.name} role={ROLE_LABELS[staff.role]} signOut={signOut} />
-        <main className="mx-auto max-w-[1400px] px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-8 lg:px-8 lg:pt-6">{children}</main>
+        <main className="mx-auto max-w-[1400px] px-4 lg:max-w-none pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-8 lg:px-8 lg:pt-6">{children}</main>
       </div>
       <CommandPalette commands={[
         ...(can(staff, "calendar.edit") ? [{ href: "/calendar/new", label: "Nueva cita", icon: "plus" as const }] : []),

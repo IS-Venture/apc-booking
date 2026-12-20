@@ -7,9 +7,10 @@ import { loadCalendar, searchAppointments } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
 import { addDays, localDate, timeToMinutes, todayLocal, weekdayOf, zonedDateTime, TZ } from "@/lib/time";
 
-import { FilterToggle } from "@/components/filter-toggle";
-import { PageHeader, Flash } from "@/components/ui";
-import { CalendarBoard, type CalAppt } from "./board";
+import { PageHeader, Flash, clsx } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { apptVars } from "@/lib/colors";
+import { CalendarBoard, Legend, type CalAppt } from "./board";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
 import { pick } from "@/lib/i18n";
@@ -66,51 +67,87 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const artistName = Object.fromEntries(names.map((a) => [a.id, label(a)]));
   const step = view === "day" ? 1 : 7;
   const canEdit = can(staff, "calendar.edit");
+  const shown = appts.filter((x) => x.status !== "cancelled");
+  const summary = [
+    tr("{n} citas", { n: shown.length }),
+    shown.some((x) => x.bridal) && tr("{n} bodas", { n: new Set(shown.filter((x) => x.bridal).map((x) => x.title)).size }),
+    shown.some((x) => x.status === "held") && tr("{n} apartadas", { n: shown.filter((x) => x.status === "held").length }),
+    shown.some((x) => x.payment === "due") && tr("{n} falta pago", { n: shown.filter((x) => x.payment === "due").length }),
+  ].filter(Boolean).join(" · ");
+  const sameMonth = days[0].slice(0, 7) === days[6]?.slice(0, 7);
+  const title = view === "day"
+    ? fd(date, "EEEE d 'de' MMMM 'de' yyyy")
+    : `${fd(days[0], sameMonth ? "d" : "d 'de' MMMM")} – ${fd(days[6], "d 'de' MMMM 'de' yyyy")}`;
+  const chip = "inline-flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap";
+  const chipOff = "bg-surface text-ink shadow-[0_0_0_0.5px_rgb(0_0_0/0.18)] hover:bg-sand dark:shadow-[0_0_0_0.5px_rgb(255_255_255/0.2)]";
+  const filters = [sp.category, sp.bridal, sp.due, showCancelled].filter(Boolean).length;
   return (
     <>
       <PageHeader
-        title="Calendario"
-        subtitle={view === "day" ? fd(date, "EEEE d 'de' MMMM yyyy") : tr("Semana del {from} al {to}", { from: fd(days[0], "d MMM"), to: fd(days[6], "d MMM yyyy") })}
+        title={title}
+        subtitle={summary}
         actions={
           <>
-            {canEdit && <Link href={`/calendar/new?date=${date}`} className="btn btn-primary"><T>Nueva cita</T></Link>}
-            {canEdit && <Link href="/calendar/bulk" className="btn"><T>Captura rápida (agendas)</T></Link>}
-            {staff.artistId && <Link href="/calendar/time-off" className="btn"><T>Bloquear mi tiempo</T></Link>}
+            <div className="seg">
+              <Link href={nav(date, "day")} aria-current={view === "day" ? "page" : undefined} className="flex items-center pointer-coarse:min-h-9"><T>Día</T></Link>
+              <Link href={nav(date, "week")} aria-current={view === "week" ? "page" : undefined} className="flex items-center pointer-coarse:min-h-9"><T>Semana</T></Link>
+            </div>
+            <span className="w-2" aria-hidden />
+            <Link className="btn" href={nav(todayLocal())}><T>Hoy</T></Link>
+            <Link className="btn px-1.5" href={nav(addDays(date, -step))} aria-label={tr("Anterior")} title={tr("Anterior")}><Icon name="left" size={15} stroke={2.4} /></Link>
+            <Link className="btn px-1.5" href={nav(addDays(date, step))} aria-label={tr("Siguiente")} title={tr("Siguiente")}><Icon name="right" size={15} stroke={2.4} /></Link>
+            <button type="button" data-search-open className="hidden h-[30px] w-36 items-center gap-1.5 rounded-lg bg-fill px-2.5 text-[13px] text-muted hover:text-ink xl:flex"><Icon name="search" size={14} /><T>Buscar</T></button>
+            {canEdit && <Link href={`/calendar/new?date=${date}`} className="btn btn-primary"><Icon name="plus" size={14} stroke={2.4} /><T>Nueva cita</T></Link>}
+            {(canEdit || staff.artistId) && (
+              <details className="relative">
+                <summary className="btn list-none px-1.5 [&::-webkit-details-marker]:hidden" aria-label={tr("Más")} title={tr("Más")}><Icon name="more" size={15} /></summary>
+                <div className="absolute right-0 z-30 mt-1 flex w-56 flex-col rounded-xl bg-surface p-1 text-[13px] shadow-xl ring-1 ring-black/10">
+                  {canEdit && <Link href="/calendar/bulk" className="rounded-md px-3 py-1.5 hover:bg-fill"><T>Captura rápida (agendas)</T></Link>}
+                  {staff.artistId && <Link href="/calendar/time-off" className="rounded-md px-3 py-1.5 hover:bg-fill"><T>Bloquear mi tiempo</T></Link>}
+                </div>
+              </details>
+            )}
           </>
         }
       />
       <Flash sp={sp} />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Link className="btn" href={nav(addDays(date, -step))} aria-label={tr("Anterior")}>←</Link>
-        <Link className="btn" href={nav(todayLocal())}><T>Hoy</T></Link>
-        <Link className="btn" href={nav(addDays(date, step))} aria-label={tr("Siguiente")}>→</Link>
-        <div className="seg sm:ml-2">
-          <Link href={nav(date, "day")} aria-current={view === "day" ? "page" : undefined} className="flex items-center pointer-coarse:min-h-9"><T>Día</T></Link>
-          <Link href={nav(date, "week")} aria-current={view === "week" ? "page" : undefined} className="flex items-center pointer-coarse:min-h-9"><T>Semana</T></Link>
-        </div>
-        <FilterToggle active={[sp.artist, sp.category, sp.bridal, sp.due, showCancelled, q].filter(Boolean).length} className="w-full sm:ml-auto sm:w-auto">
-        <form className="grid grid-cols-2 items-center gap-2 max-sm:rounded-lg max-sm:border max-sm:border-line max-sm:bg-surface max-sm:p-3 sm:flex sm:flex-wrap sm:justify-end">
-          <input type="hidden" name="view" value={view} />
-          <input type="date" name="date" defaultValue={date} className="input sm:w-auto" aria-label={tr("Fecha")} />
-          {!onlyOwn && (
-            <select name="artist" defaultValue={sp.artist ?? ""} className="input sm:w-auto" aria-label={tr("Artista")}>
-              <Opt value="">Todas las artistas</Opt>
-              {data.artists.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
-            </select>
-          )}
-          <select name="category" defaultValue={sp.category ?? ""} className="input sm:w-auto" aria-label={tr("Servicio")}>
-            <Opt value="">Todos los servicios</Opt>
-            <Opt value="social">Social</Opt><Opt value="hair">Peinado</Opt><Opt value="brows">Cejas</Opt><Opt value="bridal">Novias</Opt>
-          </select>
-          <div className="col-span-2 flex flex-wrap gap-x-4 gap-y-2 py-1 sm:contents">
-            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="bridal" value="1" defaultChecked={!!sp.bridal} className="size-4 accent-primary" /> <T>Sólo bodas</T></label>
-            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="due" value="1" defaultChecked={!!sp.due} className="size-4 accent-primary" /> <T>Sólo con pago pendiente</T></label>
-            <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="cancelled" value="1" defaultChecked={showCancelled} className="size-4 accent-primary" /> <T>Mostrar canceladas</T></label>
-          </div>
-          <input type="search" name="q" defaultValue={q} placeholder={tr("Buscar clienta (nombre, teléfono o @)")} aria-label={tr("Buscar clienta")} className="input col-span-2 sm:w-64" />
-          <button className="btn col-span-2 sm:col-span-1"><T>Filtrar</T></button>
-        </form>
-        </FilterToggle>
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        {!onlyOwn && (
+          <>
+            <Link href={href({ artist: "" })} aria-current={!sp.artist ? "true" : undefined} className={clsx(chip, "px-3 font-semibold", !sp.artist ? "bg-ink text-paper" : chipOff)}><T>Todas</T></Link>
+            {data.artists.map((a) => {
+              const on = sp.artist === a.id;
+              return (
+                <Link key={a.id} href={href({ artist: on ? "" : a.id })} aria-current={on ? "true" : undefined}
+                  className={clsx(chip, "appt-chip pl-2", on ? "appt-chip-on" : chipOff)} style={apptVars(a.color)}>
+                  <span className="size-2 rounded-full" style={{ background: a.color }} />{label(a)}
+                </Link>
+              );
+            })}
+          </>
+        )}
+          <details className="group/f relative" open={filters > 0 || !!q || undefined}>
+            <summary className={clsx(chip, chipOff, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
+              <T>Filtros</T>{filters + (q ? 1 : 0) > 0 && <span className="rounded-full bg-accent/15 px-1.5 text-[11px] text-accent">{filters + (q ? 1 : 0)}</span>}
+            </summary>
+            <form className="absolute left-0 z-30 mt-2 grid w-[min(92vw,22rem)] grid-cols-2 items-center gap-2 rounded-xl bg-surface p-3 shadow-xl ring-1 ring-black/10">
+              <input type="hidden" name="view" value={view} />
+              {sp.artist && <input type="hidden" name="artist" value={sp.artist} />}
+              <input type="date" name="date" defaultValue={date} className="input col-span-2" aria-label={tr("Fecha")} />
+              <select name="category" defaultValue={sp.category ?? ""} className="input col-span-2" aria-label={tr("Servicio")}>
+                <Opt value="">Todos los servicios</Opt>
+                <Opt value="social">Social</Opt><Opt value="hair">Peinado</Opt><Opt value="brows">Cejas</Opt><Opt value="bridal">Novias</Opt>
+              </select>
+              <div className="col-span-2 flex flex-col gap-2 py-1">
+                <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="bridal" value="1" defaultChecked={!!sp.bridal} className="size-4 accent-primary" /> <T>Sólo bodas</T></label>
+                <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="due" value="1" defaultChecked={!!sp.due} className="size-4 accent-primary" /> <T>Sólo con pago pendiente</T></label>
+                <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="cancelled" value="1" defaultChecked={showCancelled} className="size-4 accent-primary" /> <T>Mostrar canceladas</T></label>
+              </div>
+              <input type="search" name="q" defaultValue={q} placeholder={tr("Buscar clienta (nombre, teléfono o @)")} aria-label={tr("Buscar clienta")} className="input col-span-2" />
+              <button className="btn btn-primary col-span-2"><T>Filtrar</T></button>
+            </form>
+          </details>
+        <Legend week={view === "week"} color={data.artists[0]?.color} />
       </div>
       {q && (
         <div className="card mb-3 p-3 text-sm" data-testid="client-search">

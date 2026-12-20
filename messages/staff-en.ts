@@ -299,6 +299,7 @@ export const STAFF_EN: Record<string, string> = {
   "Si la misma persona tiene dos fichas (p. ej. una de Instagram y otra de WhatsApp), búscala y únela a esta. Todo su historial pasa aquí.": "If the same person has two records (e.g. one from Instagram and one from WhatsApp), find it and merge it into this one. All its history moves here.",
   "Nombre, teléfono o @": "Name, phone or @",
   "Buscar": "Search",
+  "Buscar o hacer…": "Search or do…",
   "¿Unir a {name} en esta ficha? No se puede deshacer.": "Merge {name} into this record? This cannot be undone.",
   "Unir aquí": "Merge here",
   "Sin coincidencias.": "No matches.",
@@ -1491,4 +1492,12 @@ export const STAFF_EN: Record<string, string> = {
   "Siguiente cita · en {time}": "Next appointment · in {time}",
   "Ahora": "Now",
   "Próximos días": "Coming days",
+  // calendar (design match)
+  "No disponible": "Unavailable",
+  "con {name}": "with {name}",
+  "en el estudio": "at the studio",
+  "Fuera de horario": "Outside working hours",
+  "{n} bodas": "{n} weddings",
+  "{n} apartadas": "{n} on hold",
+  "{n} falta pago": "{n} unpaid",
 };
