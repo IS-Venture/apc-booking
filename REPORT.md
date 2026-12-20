@@ -376,6 +376,9 @@ A new look for the staff app only, from the "Apple style" mockups. **The client 
   - **Pago**: hold and ask for the deposit, or confirm without one.
   - The **Resumen** shows the date, client, price, deposit and place. A switch decides whether the client gets the payment link or the confirmation; it is on by default and staff turn it off when they do not want to send anything. Duration, price and source are under "Más opciones".
   - A direct link or a refresh of `/calendar/new` shows the same form as a full page. Esc or a click outside closes the pop-up. An error keeps what was typed.
+- **Calendario**: the artist chips (and the avatars on phones) pick several artists. From "Todas", a click shows only that artist; each next click adds one; clicking a chosen one removes it, and removing the last goes back to "Todas" (`?artist=` holds a comma-separated list).
+- **Asistente**: a floating rounded panel in the app style, with message bubbles, suggestions in an inset list, a typing indicator and a round send button.
+- Everything clickable in the staff app shows the hand cursor (Tailwind v4 leaves buttons with the arrow), and segmented controls such as the language switch highlight on hover. The client pages are unchanged.
 - Still different from the mockups: the Inbox's "Más corto" draft button has no backend yet, so it is not shown. Ajustes shows no "cosas por revisar" count: the app has no list of missing settings yet.
 
 ---

@@ -34,6 +34,9 @@
  * Signals: red (bad) = act now, orange (warn) = soon, green (ok) = paid/done, blue (accent/info) = messages and links, indigo (novia) = brides.
  */
 @layer base {
+  /* Tailwind v4 leaves buttons with the arrow cursor: everything clickable in the staff app shows the hand */
+  .staff :is(button, [role="button"], summary, select, input[type="checkbox"], input[type="radio"], label:has(input[type="checkbox"], input[type="radio"]), [data-search-open]):not(:disabled, [aria-disabled="true"]) { cursor: pointer; }
+  .staff :is(button, select, input):disabled { cursor: not-allowed; }
   .staff {
     --color-ink: #1d1d1f;
     --color-paper: #f5f5f7;
@@ -141,6 +144,7 @@
   .seg { @apply inline-flex max-w-full gap-0.5 overflow-x-auto rounded-lg p-0.5 [scrollbar-width:none]; background: var(--color-fill); }
   .seg > * { @apply shrink-0 rounded-md px-3 py-1 text-[13px] font-medium whitespace-nowrap text-ink; }
   .seg > [aria-current="page"], .seg > [aria-pressed="true"] { background: var(--color-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04); }
+  :where(.staff) .seg > :is(a, button, label):not([aria-current="page"], [aria-pressed="true"], :disabled):hover { background: color-mix(in oklab, var(--color-ink) 7%, transparent); }
   /* a round icon "chip" used in lists and widgets */
   .ico { @apply inline-flex size-7 shrink-0 items-center justify-center rounded-full text-white; }
   /* striped background for "on hold" (apartada) */

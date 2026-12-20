@@ -142,7 +142,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         subtitle={`${fd(today, "EEEE d 'de' MMMM")} · ${fdt(now, "HH:mm")}`}
         actions={
           <>
-            <button type="button" data-search-open className="hidden h-[30px] w-52 items-center gap-1.5 rounded-lg bg-fill px-2.5 text-[13px] text-muted hover:text-ink xl:flex"><Icon name="search" size={14} /><T>Buscar clienta o cita</T></button>
+            <button type="button" data-search-open className="hidden h-[30px] min-w-52 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-fill px-2.5 text-[13px] text-muted hover:text-ink xl:flex"><Icon name="search" size={14} /><T>Buscar clienta o cita</T></button>
             {can(staff, "payments.record") && <Link href="/payments?tab=unmatched#registrar" className="btn"><T>Registrar pago</T></Link>}
             {can(staff, "calendar.edit") && <Link href="/calendar/new" className="btn btn-primary"><Icon name="plus" size={14} stroke={2.4} /><T>Nueva cita</T></Link>}
           </>

@@ -29,7 +29,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const weekStart = addDays(date, -((weekdayOf(date) + 6) % 7)); // Monday
   const days = view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const onlyOwn = !can(staff, "calendar.view");
-  const artistFilter = onlyOwn ? (staff.artistId ? [staff.artistId] : ["00000000-0000-0000-0000-000000000000"]) : sp.artist ? [sp.artist] : undefined;
+  // ?artist= is a comma-separated list: from "Todas" a click shows only that artist, each next click adds one, clicking a chosen one removes it
+  const picked = [...new Set((sp.artist ?? "").split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id)))];
+  const artistFilter = onlyOwn ? (staff.artistId ? [staff.artistId] : ["00000000-0000-0000-0000-000000000000"]) : picked.length ? picked : undefined;
+  const toggleArtist = (id: string) => (picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]).join(",");
 
   const q = (sp.q ?? "").trim().slice(0, 80);
   const showCancelled = sp.cancelled === "1";
@@ -110,9 +113,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         {!onlyOwn && (
           <div className="-mx-3 mt-1 flex gap-3 overflow-x-auto px-3 pt-1 pb-0.5 [scrollbar-width:none]">
             {data.artists.map((a) => {
-              const on = sp.artist === a.id;
+              const on = picked.includes(a.id);
               return (
-                <Link key={a.id} href={href({ artist: on ? "" : a.id })} aria-current={on ? "true" : undefined} className={clsx("flex w-12 shrink-0 flex-col items-center gap-1 text-[11px]", sp.artist && !on && "opacity-40")}>
+                <Link key={a.id} href={href({ artist: toggleArtist(a.id) })} aria-current={on ? "true" : undefined} className={clsx("flex w-12 shrink-0 flex-col items-center gap-1 text-[11px]", picked.length > 0 && !on && "opacity-40")}>
                   <span className="avatar-c inline-flex size-10 items-center justify-center rounded-full text-[11px] font-semibold" style={apptVars(a.color)}>{initials(a.name)}</span>
                   <span className="w-full truncate text-center">{a.name.split(" ")[0]}</span>
                 </Link>
@@ -160,11 +163,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <div className="mb-4 flex flex-wrap items-center gap-1.5">
         {!onlyOwn && (
           <div className="contents max-sm:hidden">
-            <Link href={href({ artist: "" })} aria-current={!sp.artist ? "true" : undefined} className={clsx(chip, "px-3 font-semibold", !sp.artist ? "bg-ink text-paper" : chipOff)}><T>Todas</T></Link>
+            <Link href={href({ artist: "" })} aria-current={!picked.length ? "true" : undefined} className={clsx(chip, "px-3 font-semibold", !picked.length ? "bg-ink text-paper" : chipOff)}><T>Todas</T></Link>
             {data.artists.map((a) => {
-              const on = sp.artist === a.id;
+              const on = picked.includes(a.id);
               return (
-                <Link key={a.id} href={href({ artist: on ? "" : a.id })} aria-current={on ? "true" : undefined}
+                <Link key={a.id} href={href({ artist: toggleArtist(a.id) })} aria-current={on ? "true" : undefined}
                   className={clsx(chip, "appt-chip pl-2", on ? "appt-chip-on" : chipOff)} style={apptVars(a.color)}>
                   <span className="size-2 rounded-full" style={{ background: a.color }} />{label(a)}
                 </Link>
@@ -178,7 +181,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             </summary>
             <form className="absolute left-0 z-30 mt-2 grid w-[min(92vw,22rem)] grid-cols-2 items-center gap-2 rounded-xl bg-surface p-3 shadow-xl ring-1 ring-black/10">
               <input type="hidden" name="view" value={view} />
-              {sp.artist && <input type="hidden" name="artist" value={sp.artist} />}
+              {picked.length > 0 && <input type="hidden" name="artist" value={picked.join(",")} />}
               <input type="date" name="date" defaultValue={date} className="input col-span-2" aria-label={tr("Fecha")} />
               <select name="category" defaultValue={sp.category ?? ""} className="input col-span-2" aria-label={tr("Servicio")}>
                 <Opt value="">Todos los servicios</Opt>
