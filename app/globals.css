@@ -171,15 +171,15 @@
    * Upcoming = tint, finished = paler tint, on hold = stripes in her colour, money missing = red ring,
    * a wedding in the week view (data-deep) = her deep colour with white text.
    */
-  .appt-c { background: var(--c-tint); color: var(--c-text); box-shadow: inset 3px 0 0 var(--c); }
+  .appt-c { background: var(--c-tint); color: var(--c-text); }
   .appt-c[data-status="completed"] { background: var(--c-done); }
   .appt-c[data-status="held"] {
     background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 24%, transparent) 0 3px, transparent 3px 8px), var(--c-done);
     box-shadow: inset 0 0 0 1.5px var(--c);
   }
   .appt-c[data-deep] { background: var(--c-text); color: #fff; box-shadow: none; }
-  .appt-c[data-pay="due"] { box-shadow: inset 3px 0 0 var(--c), 0 0 0 2px var(--color-bad); }
-  .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { background: var(--color-surface); color: var(--color-muted); box-shadow: inset 3px 0 0 var(--color-line), 0 0 0 1px var(--color-line); text-decoration: line-through; }
+  .appt-c[data-pay="due"] { box-shadow: 0 0 0 2px var(--color-bad); }
+  .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { background: var(--color-surface); color: var(--color-muted); box-shadow: 0 0 0 1px var(--color-line); text-decoration: line-through; }
   /* an artist's initials, ringed with her colour */
   .avatar-c { background: var(--c-tint); color: var(--c-text); box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--c); }
   /* a small artist avatar on a card */
