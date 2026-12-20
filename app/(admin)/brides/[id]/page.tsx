@@ -280,7 +280,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
           </Card>
 
           <Card className="[&>div:last-child]:p-0!"
-            title={<span className="flex flex-wrap items-center gap-2"><T>Cotización</T>{d.current && <span className={clsx("rounded-[5px] px-1.5 py-px text-[11px] font-semibold", d.current.status === "accepted" ? "bg-ok/12 text-ok" : d.current.status === "sent" ? "bg-primary/12 text-primary" : "bg-fill text-ink/75")}>v{d.current.version} · {te("quoteStatus", d.current.status)}</span>}
+            title={<span className="flex flex-wrap items-center gap-2"><T>Cotización</T>{d.current && <Link href={`/brides/${i.id}/quotes/${d.current.id}`} className={clsx("rounded-[5px] px-1.5 py-px text-[11px] font-semibold hover:underline", d.current.status === "accepted" ? "bg-ok/12 text-ok" : d.current.status === "sent" ? "bg-primary/12 text-primary" : "bg-fill text-ink/75")}>v{d.current.version} · {te("quoteStatus", d.current.status)}</Link>}
               {d.current?.validUntil && <span className="text-xs font-normal text-muted">{tr("vigente hasta {date}", { date: fd(d.current.validUntil, "d MMM yyyy") })}</span>}
               {d.current && d.current.flags.length > 0 && d.current.status === "draft" && <Badge tone="warn"><T>revisar</T></Badge>}</span>}
             actions={<span className="flex items-center gap-3">

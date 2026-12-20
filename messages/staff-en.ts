@@ -1620,4 +1620,16 @@ export const STAFF_EN: Record<string, string> = {
   "Cobrar": "Collect",
   "clienta desde {date}": "client since {date}",
   "origen: {source}": "source: {source}",
+  // Pagos
+  "Más adelante": "Later",
+  "Anticipos, saldos y transferencias": "Deposits, balances and transfers",
+  "Registrar transferencia": "Record transfer",
+  "Nada vence este mes.": "Nothing is due this month.",
+  "{pct}% de los {amount} que vencen en {month}": "{pct}% of the {amount} due in {month}",
+  "Por cobrar · próximos 30 días": "To collect · next 30 days",
+  "Esta semana {amount}": "This week {amount}",
+  "Después {amount}": "Later {amount}",
+  "el más viejo hace {n} días": "the oldest {n} days ago",
+  "{n} pagos": "{n} payments",
+  "parcial": "partial",
 };
