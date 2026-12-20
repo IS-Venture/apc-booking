@@ -1,20 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq, gte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
 import { appointments, artists, bridalInquiries, clients, conversations, messages, quickReplies, services, staffUsers } from "@/db/schema";
-import { PageHeader, Flash, Card, Badge, Dl, clsx } from "@/components/ui";
+import { PageHeader, Flash, Card, Badge, clsx } from "@/components/ui";
+import { Icon } from "@/components/icons";
 import { SubmitButton, AutoSubmitSelect } from "@/components/client";
 import { Composer } from "../composer";
-import { ConversationRows, filterQuery, loadConversations } from "../list";
-import { saveNote, updateConversation, regenerateDraft, createInquiryFromConversation, handoffToWhatsapp, joinClient } from "../actions";
+import { ChatAvatar, InboxPane, InboxSubtitle, MineToggle, filterQuery, loadConversations, statusCounts } from "../list";
+import { updateConversation, createInquiryFromConversation, handoffToWhatsapp, joinClient } from "../actions";
 import { NoticeList } from "../../today/notices";
 import { pendingNotices } from "@/lib/notifications/notices";
 import { extractPhone } from "@/lib/clients/handoff";
 import { getSettings } from "@/lib/settings";
-import { replyMode, windowClosesAt, windowOpen } from "@/lib/messaging/rules";
+import { replyMode, waitingMinutes, windowClosesAt, windowOpen } from "@/lib/messaging/rules";
 
 import { aiConfigured } from "@/lib/ai/client";
 import { T, Opt } from "@/components/staff-lang";
@@ -42,6 +43,8 @@ export default async function ConversationPage({ params, searchParams }: { param
       notices: c.clientId ? await pendingNotices(tx, { clientId: c.clientId }) : [],
       // the list beside the conversation on wide screens, with the filter she came from
       list: await loadConversations(tx, staff.id, sp, 60),
+      counts: await statusCounts(tx, staff.id, sp),
+      pastCount: c.clientId ? (await tx.select({ n: sql<number>`count(*)::int` }).from(appointments).where(eq(appointments.clientId, c.clientId)))[0].n : 0,
     };
   });
   if (!d) notFound();
@@ -57,67 +60,123 @@ export default async function ConversationPage({ params, searchParams }: { param
   const mode = rm.mode === "wa_link" ? { mode: "wa_link" as const, phone: client?.phoneE164 ?? "" } : rm.mode === "ig_copy" ? { mode: "ig_copy" as const, url: rm.url } : rm;
   const closes = windowOpen(c.lastInboundAt) ? windowClosesAt(c.lastInboundAt) : null;
   const triage = c.triage as { intent?: string; summary_es?: string; urgent?: boolean; wedding_date?: string | null; location?: string | null; language?: string; source?: string } | null;
+  const name = client?.fullName ?? c.participantName ?? c.participantUsername;
+  const lastIn = [...d.msgs].reverse().find(({ m }) => m.direction === "in")?.m.id;
+  const waitingMin = c.status === "needs_reply" ? waitingMinutes(c, new Date()) : null;
+  const dayKey = (x: Date) => fd(x, "yyyy-MM-dd");
+  const today = dayKey(new Date());
+  const row = "flex items-center gap-3 border-b border-line px-3.5 py-2.5 last:border-0 text-[13px]";
+  const selectCls = "input h-8! w-auto! py-0! pr-7! font-medium sm:text-[13px]!";
+  const statusSelect = clsx(selectCls, c.status === "needs_reply" && "text-bad");
   return (
     <>
       <PageHeader
-        title={client?.fullName ?? c.participantName ?? "Conversación"}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={c.channel === "whatsapp" ? "ok" : "accent"}>{te("channel", c.channel)}</Badge><Badge>{te("conversationStatus", c.status)}</Badge>{triage?.summary_es && <span>{triage.urgent ? "⚠️ " : ""}{triage.summary_es}</span>}{triage?.location && <Badge>📍 {triage.location}</Badge>}{triage?.language === "en" && <Badge><T>English</T></Badge>}</span>}
-        actions={<Link href={`/inbox${filterQuery(sp)}`} className="btn xl:hidden"><T>← Inbox</T></Link>}
+        title={<><span className="max-xl:hidden"><T>Inbox</T></span><span className="xl:hidden">{name ?? <T>Conversación</T>}</span></>}
+        subtitle={<span className="max-xl:hidden"><InboxSubtitle /></span>}
+        actions={<><span className="max-xl:hidden"><MineToggle sp={sp} /></span><Link href={`/inbox${filterQuery(sp)}`} className="btn btn-sm xl:hidden"><T>← Inbox</T></Link></>}
       />
-      <Flash sp={sp} />
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px] xl:grid-cols-[300px_minmax(0,1fr)_320px]">
-        <nav aria-label={tr("Conversaciones")} className="card sticky top-4 max-h-[calc(100vh-2rem)] self-start overflow-hidden max-xl:hidden" data-testid="inbox-pane">
-          <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
-            <Link href={`/inbox${filterQuery(sp)}`} className="text-sm font-semibold"><T>Inbox</T></Link>
-            <span className="text-xs text-muted tabular-nums">{d.list.length}</span>
-          </div>
-          <div className="max-h-[calc(100vh-5rem)] overflow-y-auto">
-            {d.list.length ? <ConversationRows compact rows={d.list} activeId={c.id} threshold={d.s["inbox.reply_threshold_min"]} query={filterQuery(sp)} staffNames={{}} dur={dur} fdt={(x) => fdt(x, "d MMM")} />
-              : <p className="px-3 py-6 text-center text-sm text-muted"><T>Sin conversaciones.</T></p>}
-          </div>
+      <div className="lg:-mx-8 lg:-mt-6 lg:-mb-8 lg:grid lg:h-[calc(100dvh-52px)] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[330px_minmax(0,1fr)_300px]">
+        <nav aria-label={tr("Conversaciones")} className="overflow-y-auto border-r border-line bg-surface max-xl:hidden" data-testid="inbox-pane">
+          <InboxPane sp={sp} rows={d.list} counts={d.counts} activeId={c.id} tags={d.s["inbox.tags"]} threshold={d.s["inbox.reply_threshold_min"]} staffNames={{}} />
         </nav>
-        <div className="min-w-0 space-y-4">
-          <div className="card max-h-[60vh] space-y-2 overflow-y-auto p-4" id="thread">
-            {d.msgs.map(({ m, author }) => (
-              <div key={m.id} className={clsx("flex", m.direction === "in" ? "justify-start" : "justify-end")}>
-                <div className={clsx("max-w-[75%] rounded-lg px-3 py-2 text-sm", m.direction === "in" ? "bg-sand/70" : m.direction === "note" ? "border border-dashed border-warn/50 bg-warn/5" : "bg-primary text-white")}>
-                  {m.direction === "note" && <div className="mb-1 text-[11px] font-semibold text-warn"><T>Nota interna</T></div>}
-                  <div className="whitespace-pre-wrap">{m.direction === "note" && !author ? <T>{m.body ?? ""}</T> : m.body}</div>
-                  {m.attachments.map((a, i) => <div key={i} className="text-xs opacity-80">[{a.type === "story_mention" ? <T>Te mencionó en su historia</T> : a.type}] {a.url && <a className="underline" href={a.url} target="_blank"><T>ver</T></a>}</div>)}
-                  <div className={clsx("mt-1 text-[10px]", m.direction === "out" ? "text-white/60" : "text-muted")}>
-                    {fdt(m.createdAt)}{author ? ` · ${author}` : ""}{m.sentVia === "app" ? <T> · desde el teléfono</T> : m.sentVia === "external" ? <T> · fuera de la app</T> : ""}{m.aiDraft ? <T> · borrador IA</T> : ""}
+
+        <div className="flex min-w-0 flex-col lg:min-h-0 lg:border-r lg:border-line lg:bg-surface">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-line pb-3 lg:border-b lg:px-5 lg:py-3">
+            <ChatAvatar name={name} channel={c.channel} size={36} />
+            <div className="min-w-[8rem] flex-1">
+              <div className="truncate text-[15px] font-semibold max-xl:hidden">{name ?? <T>Sin nombre</T>}</div>
+              <div className="truncate text-xs text-muted">{te("channel", c.channel)}{client?.phoneE164 ? ` · ${client.phoneE164}` : c.participantUsername ? ` · @${c.participantUsername}` : ""}</div>
+            </div>
+            {canReply ? (
+              <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+                <form action={updateConversation} className="flex items-center gap-1.5"><input type="hidden" name="id" value={c.id} />
+                  <span className="sr-only 2xl:not-sr-only"><T>Estado</T></span>
+                  <AutoSubmitSelect name="status" defaultValue={c.status} className={statusSelect} aria-label={tr("Estado")}>
+                    <Opt value="needs_reply">Por responder</Opt><Opt value="waiting_client">Esperando a la clienta</Opt><Opt value="closed">Cerrada</Opt>
+                  </AutoSubmitSelect>
+                </form>
+                <form action={updateConversation} className="flex items-center gap-1.5"><input type="hidden" name="id" value={c.id} />
+                  <span className="sr-only 2xl:not-sr-only"><T>Asignada a</T></span>
+                  <AutoSubmitSelect name="assigneeId" defaultValue={c.assigneeId ?? ""} className={selectCls} aria-label={tr("Asignada a")}><Opt value="">Sin asignar</Opt>{d.staffList.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</AutoSubmitSelect>
+                </form>
+              </div>
+            ) : <Badge>{te("conversationStatus", c.status)}</Badge>}
+            {(triage?.summary_es || triage?.location || triage?.language === "en") && (
+              <div className="flex w-full flex-wrap items-center gap-2 text-xs text-muted">
+                {triage?.summary_es && <span>{triage.urgent ? "⚠️ " : ""}{triage.summary_es}</span>}
+                {triage?.location && <Badge>📍 {triage.location}</Badge>}
+                {triage?.language === "en" && <Badge><T>English</T></Badge>}
+              </div>
+            )}
+          </div>
+          <div className="lg:px-0"><div className="lg:px-5 lg:pt-3 empty:hidden"><Flash sp={sp} /></div></div>
+          <Composer key={c.draftGeneratedAt?.toISOString() ?? "none"} id={c.id} draft={c.draftBody ?? ""} draftAi={aiConfigured()} mode={mode} canReply={canReply} channel={c.channel}
+            quickReplies={d.qr.map((q) => ({ title: q.title, body: q.bodyEs }))} closesAt={closes ? fdt(closes, "HH:mm 'del' d MMM") : apiOk ? "" : null}>
+            {d.msgs.map(({ m, author }, i) => {
+              const prev = d.msgs[i - 1]?.m.createdAt;
+              const newDay = !prev || dayKey(prev) !== dayKey(m.createdAt);
+              const mine = m.direction !== "in";
+              return (
+                <div key={m.id}>
+                  {newDay && <div className="pt-2 pb-1.5 text-center text-xs font-medium text-muted">{dayKey(m.createdAt) === today ? <T>Hoy</T> : fd(m.createdAt, "EEEE d 'de' MMMM")} {fdt(m.createdAt, "HH:mm")}</div>}
+                  <div className={clsx("flex flex-col", mine ? "items-end" : "items-start")}>
+                    <div className={clsx("max-w-[75%] rounded-[18px] px-3.5 py-2 text-[14px] leading-snug", m.direction === "in" ? "bg-fill" : m.direction === "note" ? "border border-dashed border-warn/50 bg-warn/5" : "bg-primary text-white")}>
+                      {m.direction === "note" && <div className="mb-0.5 text-[11px] font-semibold text-warn"><T>Nota interna</T></div>}
+                      <div className="whitespace-pre-wrap">{m.direction === "note" && !author ? <T>{m.body ?? ""}</T> : m.body}</div>
+                      {m.attachments.map((a, j) => <div key={j} className="text-xs opacity-80">[{a.type === "story_mention" ? <T>Te mencionó en su historia</T> : a.type}] {a.url && <a className="underline" href={a.url} target="_blank"><T>ver</T></a>}</div>)}
+                    </div>
+                    <div className="mt-0.5 mb-1.5 px-2 text-[11px] text-muted">
+                      {fdt(m.createdAt, "HH:mm")}{author ? ` · ${author}` : ""}{m.sentVia === "app" ? <T> · desde el teléfono</T> : m.sentVia === "external" ? <T> · fuera de la app</T> : ""}{m.aiDraft ? <T> · borrador IA</T> : ""}
+                      {m.id === lastIn && waitingMin !== null && <span className="font-semibold text-bad"> · {tr("espera hace {time}", { time: dur(waitingMin) })}</span>}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-          <Card title="Responder" actions={canReply && (
-            <form action={regenerateDraft}><input type="hidden" name="id" value={c.id} /><SubmitButton className="btn-sm btn-ghost" pendingText="Pensando…">{c.draftBody ? <T>Rehacer borrador</T> : <T>Sugerir respuesta</T>}</SubmitButton></form>
-          )}>
-            <Composer key={c.draftGeneratedAt?.toISOString() ?? "none"} id={c.id} draft={c.draftBody ?? ""} draftAi={aiConfigured()} mode={mode} canReply={canReply}
-              quickReplies={d.qr.map((q) => ({ title: q.title, body: q.bodyEs }))} closesAt={closes ? fdt(closes, "HH:mm 'del' d MMM") : apiOk ? "" : null} />
-          </Card>
-          <Card title="Nota interna (no la ve la clienta)">
-            <form action={saveNote} className="flex gap-2"><input type="hidden" name="id" value={c.id} /><input name="body" className="input" placeholder={tr("Ej. ya le llamé, confirma mañana")} /><SubmitButton><T>Agregar</T></SubmitButton></form>
-          </Card>
+              );
+            })}
+          </Composer>
         </div>
-        <div className="space-y-4">
-          <Card title="Clienta" actions={client && can(staff, "clients") && <Link className="link text-xs" href={`/clients/${client.id}`}><T>Ficha completa</T></Link>}>
-            <Dl items={[["Nombre", client?.fullName], ["WhatsApp", client?.phoneE164], ["Instagram", client?.instagramHandle ? `@${client.instagramHandle}` : c.participantUsername], ["Notas", client?.notes]]} />
-            {d.otherConvs.length > 0 && (
-              <div className="mt-3"><div className="label"><T>Sus otros chats</T></div>
-                {d.otherConvs.map((o) => <Link key={o.id} href={`/inbox/${o.id}`} className="flex items-center gap-2 py-0.5 text-sm"><Badge tone={o.channel === "whatsapp" ? "ok" : "accent"}>{te("channel", o.channel)}</Badge><span className="truncate link">{o.lastMessagePreview}</span></Link>)}
-              </div>
-            )}
-            {samePhone && samePhone.id !== client?.id && can(staff, "clients") && (
-              <div className="mt-3 space-y-2 rounded-md bg-sand/60 p-3 text-sm">
-                <p>{tr("Escribió el número {phone}, que ya está en la ficha de {name}. Si es la misma persona, une las fichas.", { phone: typedPhone!, name: samePhone.fullName })}</p>
-                <form action={joinClient}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="from" value={samePhone.id} />
-                  <SubmitButton className="btn-sm" confirm={tr("¿Unir a {name} en esta ficha? No se puede deshacer.", { name: samePhone.fullName })}><T>Unir en esta ficha</T></SubmitButton></form>
-              </div>
-            )}
-            {client && can(staff, "clients") && <Link className="mt-3 block text-xs link" href={`/clients/${client.id}#unir`}><T>¿Escribió también por otro canal? Unir fichas</T></Link>}
-            {d.upcoming.length > 0 && <div className="mt-3"><div className="label"><T>Próximas citas</T></div>{d.upcoming.map(({ a, s }) => <Link key={a.id} href={`/calendar/${a.id}`} className="block text-sm link">{fdt(a.startsAt)} · {s ?? <T>cita</T>}</Link>)}</div>}
+
+        <aside className="space-y-5 max-lg:mt-8 lg:overflow-y-auto lg:px-4 lg:py-5" aria-label={tr("Clienta")}>
+          <div className="text-center">
+            <div className="flex justify-center"><ChatAvatar name={name} channel={c.channel} size={56} /></div>
+            <div className="mt-2 text-[15px] font-semibold">{name ?? <T>Sin nombre</T>}</div>
+            <div className="text-xs text-muted">{!client ? <T>sin ficha</T> : d.pastCount === 0 ? <T>clienta nueva</T> : d.pastCount === 1 ? <T>1 cita</T> : tr("{n} citas", { n: d.pastCount })} · {c.channel === "whatsapp" ? <T>llegó por WhatsApp</T> : <T>llegó por Instagram</T>}</div>
+          </div>
+          <div className="card overflow-hidden">
+            <div className={row}><span className="w-20 shrink-0 text-muted"><T>Teléfono</T></span><span className="min-w-0 truncate">{client?.phoneE164 ?? "—"}</span></div>
+            <div className={row}><span className="w-20 shrink-0 text-muted">Instagram</span><span className="min-w-0 truncate">{client?.instagramHandle ? `@${client.instagramHandle}` : c.participantUsername ? `@${c.participantUsername}` : "—"}</span></div>
+            <div className={row}><span className="w-20 shrink-0 text-muted"><T>Idioma</T></span><span>{(client?.language ?? triage?.language) === "en" ? "English" : "Español"}</span></div>
+            {client?.notes && <div className={row}><span className="w-20 shrink-0 self-start text-muted"><T>Notas</T></span><span className="min-w-0 whitespace-pre-wrap">{client.notes}</span></div>}
+            {client && can(staff, "clients") && <Link className={clsx(row, "text-accent hover:bg-fill/40")} href={`/clients/${client.id}`}><span className="flex-1"><T>Ficha completa</T></span><span className="text-muted/60"><Icon name="right" size={14} /></span></Link>}
+          </div>
+          {d.otherConvs.length > 0 && (
+            <Card title="Sus otros chats" className="[&>div:last-child]:p-0!">
+              {d.otherConvs.map((o) => <Link key={o.id} href={`/inbox/${o.id}`} className={clsx(row, "hover:bg-fill/40")}><Badge tone={o.channel === "whatsapp" ? "ok" : "accent"}>{te("channel", o.channel)}</Badge><span className="truncate text-accent">{o.lastMessagePreview}</span></Link>)}
+            </Card>
+          )}
+          {samePhone && samePhone.id !== client?.id && can(staff, "clients") && (
+            <div className="space-y-2 rounded-xl bg-warn/10 p-3 text-[13px]">
+              <p>{tr("Escribió el número {phone}, que ya está en la ficha de {name}. Si es la misma persona, une las fichas.", { phone: typedPhone!, name: samePhone.fullName })}</p>
+              <form action={joinClient}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="from" value={samePhone.id} />
+                <SubmitButton className="btn-sm" confirm={tr("¿Unir a {name} en esta ficha? No se puede deshacer.", { name: samePhone.fullName })}><T>Unir en esta ficha</T></SubmitButton></form>
+            </div>
+          )}
+          <Card title="Próximas citas" className="[&>div:last-child]:p-0!">
+            {d.upcoming.length ? d.upcoming.map(({ a, s }) => <Link key={a.id} href={`/calendar/${a.id}`} className={clsx(row, "hover:bg-fill/40")}><span className="flex-1 truncate">{fdt(a.startsAt, "EEE d MMM, HH:mm")} · {s ?? <T>cita</T>}</span><span className="text-muted/60"><Icon name="right" size={14} /></span></Link>)
+              : <div className={clsx(row, "text-muted")}><T>Ninguna todavía</T></div>}
+            {client && can(staff, "calendar.edit") && <Link href={`/calendar/new?client=${client.id}`} className={clsx(row, "text-accent hover:bg-fill/40")}><Icon name="plus" size={14} /><T>Agendar cita</T></Link>}
+          </Card>
+          <Card title="Etiquetas">
+            {canReply ? (
+              <form action={updateConversation} className="space-y-2.5"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="tags" value="" />
+                <div className="flex flex-wrap gap-1.5">{d.s["inbox.tags"].map((tg) => (
+                  <label key={tg} className="cursor-pointer rounded-[6px] bg-fill px-2 py-0.5 text-xs font-semibold text-ink/80 has-checked:bg-primary/12 has-checked:text-primary">
+                    <input type="checkbox" name="tags" value={tg} defaultChecked={c.tags.includes(tg)} className="sr-only" />{tg}
+                  </label>
+                ))}</div>
+                <SubmitButton className="btn-sm"><T>Guardar etiquetas</T></SubmitButton>
+              </form>
+            ) : <div className="flex flex-wrap gap-1.5">{c.tags.length ? c.tags.map((tg) => <Badge key={tg}>{tg}</Badge>) : <span className="text-sm text-muted">—</span>}</div>}
           </Card>
           {d.notices.length > 0 && (
             <Card title="Avisos por enviar">
@@ -128,46 +187,26 @@ export default async function ConversationPage({ params, searchParams }: { param
             <Card title="Pasar a WhatsApp">
               <p className="mb-2 text-xs text-muted"><T>Pone en la respuesta un enlace a WhatsApp del estudio con su código. Cuando lo envíe, su chat de WhatsApp quedará en esta misma ficha.</T></p>
               {hasWhatsapp && <p className="mb-2 text-sm text-ok"><T>Ya escribe también por WhatsApp.</T></p>}
-              <form action={handoffToWhatsapp}><input type="hidden" name="id" value={c.id} /><SubmitButton className="btn-sm"><T>Poner enlace de WhatsApp en la respuesta</T></SubmitButton></form>
+              <form action={handoffToWhatsapp}><input type="hidden" name="id" value={c.id} /><SubmitButton className="btn-sm h-auto! py-1.5! text-left whitespace-normal!"><T>Poner enlace de WhatsApp en la respuesta</T></SubmitButton></form>
             </Card>
           )}
-          {canReply && (
-            <Card title="Organizar">
-              <form action={updateConversation} className="space-y-2">
-                <input type="hidden" name="id" value={c.id} />
-                <label className="block"><span className="label"><T>Estado</T></span>
-                  <AutoSubmitSelect name="status" defaultValue={c.status} className="input">
-                    <Opt value="needs_reply">Por responder</Opt><Opt value="waiting_client">Esperando a la clienta</Opt><Opt value="closed">Cerrada</Opt>
-                  </AutoSubmitSelect>
-                </label>
-              </form>
-              <form action={updateConversation} className="mt-2"><input type="hidden" name="id" value={c.id} />
-                <label className="block"><span className="label"><T>Asignada a</T></span>
-                  <AutoSubmitSelect name="assigneeId" defaultValue={c.assigneeId ?? ""} className="input"><Opt value="">Sin asignar</Opt>{d.staffList.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</AutoSubmitSelect>
-                </label>
-              </form>
-              <form action={updateConversation} className="mt-2 space-y-1"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="tags" value="" />
-                <span className="label"><T>Etiquetas</T></span>
-                <div className="flex flex-wrap gap-2">{d.s["inbox.tags"].map((tg) => <label key={tg} className="flex items-center gap-1 text-sm"><input type="checkbox" name="tags" value={tg} defaultChecked={c.tags.includes(tg)} /> {tg}</label>)}</div>
-                <SubmitButton className="btn-sm"><T>Guardar etiquetas</T></SubmitButton>
-              </form>
-            </Card>
-          )}
-          {can(staff, "brides") && (
-            <Card title="Novia">
-              {d.inquiries.length ? d.inquiries.map((i) => (
-                <Link key={i.id} href={`/brides/${i.id}`} className="block text-sm link">{fd(i.weddingDate)} · {i.artistName ?? tr("artista por asignar")} · {te("stage", i.stage)}</Link>
-              )) : (
-                <form action={createInquiryFromConversation} className="space-y-2">
+          <div className="card overflow-hidden">
+            {can(staff, "brides") && (d.inquiries.length ? d.inquiries.map((i) => (
+              <Link key={i.id} href={`/brides/${i.id}`} className={clsx(row, "hover:bg-fill/40")}><span className="text-novia"><Icon name="heart" size={14} /></span><span className="min-w-0 flex-1 truncate">{fd(i.weddingDate)} · {i.artistName ?? tr("artista por asignar")} · {te("stage", i.stage)}</span></Link>
+            )) : (
+              <details className="group border-b border-line last:border-0">
+                <summary className={clsx(row, "cursor-pointer list-none border-0 text-accent hover:bg-fill/40")}><span className="text-novia"><Icon name="heart" size={14} /></span><T>¿Es novia? Crear solicitud</T></summary>
+                <form action={createInquiryFromConversation} className="space-y-2 px-3.5 pb-3">
                   <input type="hidden" name="id" value={c.id} />
-                  <p className="text-xs text-muted"><T>¿Es una novia? Crea su solicitud y asígnale artista en su página.</T> {triage?.wedding_date ? <T>La IA detectó la fecha.</T> : ""}</p>
-                  <input type="date" name="weddingDate" defaultValue={triage?.wedding_date ?? ""} required className="input" />
-                  <SubmitButton><T>Crear solicitud de novia</T></SubmitButton>
+                  <p className="text-xs text-muted"><T>Crea su solicitud y asígnale artista en su página.</T> {triage?.wedding_date ? <T>La IA detectó la fecha.</T> : ""}</p>
+                  <input type="date" name="weddingDate" defaultValue={triage?.wedding_date ?? ""} required className="input" aria-label={tr("Fecha de la boda")} />
+                  <SubmitButton className="btn-sm btn-primary"><T>Crear solicitud de novia</T></SubmitButton>
                 </form>
-              )}
-            </Card>
-          )}
-        </div>
+              </details>
+            ))}
+            {client && can(staff, "clients") && <Link className={clsx(row, "text-accent hover:bg-fill/40")} href={`/clients/${client.id}#unir`}><span className="text-accent"><Icon name="people" size={14} /></span><T>¿Escribió por otro canal? Unir</T></Link>}
+          </div>
+        </aside>
       </div>
     </>
   );
