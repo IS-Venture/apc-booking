@@ -172,7 +172,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             })}
           </div>
         )}
-          <details className="group/f relative" open={filters > 0 || !!q || undefined}>
+          <details className="group/f relative">
             <summary className={clsx(chip, chipOff, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
               <T>Filtros</T>{filters + (q ? 1 : 0) > 0 && <span className="rounded-full bg-accent/15 px-1.5 text-[11px] text-accent">{filters + (q ? 1 : 0)}</span>}
             </summary>
