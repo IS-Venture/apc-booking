@@ -1679,4 +1679,12 @@ export const STAFF_EN: Record<string, string> = {
   "Sección": "Section",
   "Contratado": "Booked",
   "Mediana (minutos)": "Median (minutes)",
+  "Monto pagado": "Amount paid",
+  "Pagado el": "Paid on",
+  "La comisión de cada artista se cambia en su ficha de Ajustes. Pulsa una artista para ver sus citas. ¿Cómo se calcula?": "Each artist's commission is changed on her page in Settings. Click an artist to see her appointments. How is it worked out?",
+  "Pagado {date}": "Paid {date}",
+  "Semana anterior": "Previous week",
+  "Semana siguiente": "Next week",
+  "Exportar": "Export",
+  "{n} artistas · {a} citas · {w} bodas": "{n} artists · {a} appointments · {w} weddings",
 };
