@@ -81,8 +81,53 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const chip = "inline-flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap";
   const chipOff = "bg-surface text-ink shadow-[0_0_0_0.5px_rgb(0_0_0/0.18)] hover:bg-sand dark:shadow-[0_0_0_0.5px_rgb(255_255_255/0.2)]";
   const filters = [sp.category, sp.bridal, sp.due, showCancelled].filter(Boolean).length;
+  // phones: an iOS-style week strip and a row of artist avatars instead of the toolbar
+  const week = Array.from({ length: 7 }, (_, i) => addDays(addDays(date, -((weekdayOf(date) + 6) % 7)), i));
+  const narrow = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-MX", { weekday: "narrow", timeZone: "UTC" });
+  const todayD = todayLocal();
+  const initials = (n: string) => { const w = n.trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
   return (
     <>
+      <div className="-mx-4 -mt-5 mb-3 border-b border-line bg-surface/85 px-3 pt-2 pb-2.5 backdrop-blur-xl sm:hidden" data-testid="calendar-phone-head">
+        <div className="flex items-center gap-1">
+          <Link href={nav(addDays(date, -7))} className="flex items-center gap-0.5 py-1 text-[17px] font-medium text-accent capitalize" aria-label={tr("Anterior")}><Icon name="left" size={20} stroke={2.4} />{fd(week[0], "MMMM")}</Link>
+          <Link href={nav(todayD)} className="ml-auto px-2 py-1 text-[15px] text-accent"><T>Hoy</T></Link>
+          {canEdit && <Link href={`/calendar/new?date=${date}`} className="inline-flex size-9 items-center justify-center text-accent" aria-label={tr("Nueva cita")}><Icon name="plus" size={22} stroke={2.2} /></Link>}
+        </div>
+        <div className="mt-1 grid grid-cols-7 text-center">
+          {week.map((w) => {
+            const on = w === date && view === "day";
+            const isToday = w === todayD;
+            return (
+              <Link key={w} href={nav(w, "day")} aria-current={on ? "date" : undefined} className="flex flex-col items-center gap-1 py-0.5">
+                <span className="text-[11px] text-muted uppercase">{narrow.format(new Date(`${w}T12:00:00Z`))}</span>
+                <span className={clsx("inline-flex size-8 items-center justify-center rounded-full text-[17px] tabular-nums", on && isToday && "bg-bad font-semibold text-white", on && !isToday && "bg-ink font-semibold text-paper", !on && isToday && "font-semibold text-bad")}>{Number(w.slice(8))}</span>
+              </Link>
+            );
+          })}
+        </div>
+        <div className="mt-1.5 text-center text-[13px] font-semibold first-letter:uppercase">{view === "day" ? fd(date, "EEEE d 'de' MMMM 'de' yyyy") : title}</div>
+        {!onlyOwn && (
+          <div className="-mx-3 mt-1 flex gap-3 overflow-x-auto px-3 pt-1 pb-0.5 [scrollbar-width:none]">
+            {data.artists.map((a) => {
+              const on = sp.artist === a.id;
+              return (
+                <Link key={a.id} href={href({ artist: on ? "" : a.id })} aria-current={on ? "true" : undefined} className={clsx("flex w-12 shrink-0 flex-col items-center gap-1 text-[11px]", sp.artist && !on && "opacity-40")}>
+                  <span className="avatar-c inline-flex size-10 items-center justify-center rounded-full text-[11px] font-semibold" style={apptVars(a.color)}>{initials(a.name)}</span>
+                  <span className="w-full truncate text-center">{a.name.split(" ")[0]}</span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+        <div className="mt-2 flex justify-center">
+          <div className="seg">
+            <Link href={nav(date, "day")} aria-current={view === "day" ? "page" : undefined}><T>Día</T></Link>
+            <Link href={nav(date, "week")} aria-current={view === "week" ? "page" : undefined}><T>Semana</T></Link>
+          </div>
+        </div>
+      </div>
+      <div className="max-sm:hidden">
       <PageHeader
         title={title}
         subtitle={summary}
@@ -110,10 +155,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </>
         }
       />
+      </div>
       <Flash sp={sp} />
       <div className="mb-4 flex flex-wrap items-center gap-1.5">
         {!onlyOwn && (
-          <>
+          <div className="contents max-sm:hidden">
             <Link href={href({ artist: "" })} aria-current={!sp.artist ? "true" : undefined} className={clsx(chip, "px-3 font-semibold", !sp.artist ? "bg-ink text-paper" : chipOff)}><T>Todas</T></Link>
             {data.artists.map((a) => {
               const on = sp.artist === a.id;
@@ -124,7 +170,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 </Link>
               );
             })}
-          </>
+          </div>
         )}
           <details className="group/f relative" open={filters > 0 || !!q || undefined}>
             <summary className={clsx(chip, chipOff, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
@@ -147,7 +193,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <button className="btn btn-primary col-span-2"><T>Filtrar</T></button>
             </form>
           </details>
-        <Legend week={view === "week"} color={data.artists[0]?.color} />
+        <div className="contents max-sm:hidden"><Legend week={view === "week"} color={data.artists[0]?.color} /></div>
       </div>
       {q && (
         <div className="card mb-3 p-3 text-sm" data-testid="client-search">

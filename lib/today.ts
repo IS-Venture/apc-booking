@@ -12,6 +12,10 @@ export type TodoItem = {
   urgent: boolean;
   /** a staff task, which gets a "done" button */
   taskId?: string;
+  /** the small coloured chip on the right ("hace 2 h", "Vencido", "Novia") */
+  tag?: { label: string; tone: "bad" | "warn" | "novia" | "muted" };
+  /** text of the button that does the next step (it opens `href`) */
+  action?: string;
 };
 
 export const TODO_GROUPS: TodoGroup[] = ["now", "today", "tomorrow", "later"];
