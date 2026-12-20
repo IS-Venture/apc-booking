@@ -145,7 +145,7 @@ test("a staff member switches the staff app to English and back", async ({ brows
   await sidebar.getByRole("button", { name: "English" }).click();
   await expect(nav.getByRole("link", { name: "Payments" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Today" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Payments" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Payments", exact: true })).toBeVisible();
   await expect(page.getByText("Collected this month")).toBeVisible();
 
   // saved on the user: other pages and a new session open in English

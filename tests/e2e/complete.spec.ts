@@ -14,11 +14,16 @@ test("completing a service asks how the rest was paid; unpaid stays flagged unti
   const date = wednesday(60 + Math.floor(Math.random() * 200));
   const minute = String(5 * Math.floor(Math.random() * 12)).padStart(2, "0");
   await page.goto(`/calendar/new?date=${date}&time=08:${minute}`);
+  // Nueva cita: a free block, confirmed without a deposit, nothing sent to the client
+  await page.getByText("Bloque libre (sin servicio)").click();
+  await page.getByText("Confirmar sin anticipo").click();
+  await page.locator("label", { hasText: "Mandarle la confirmación" }).click();
   await page.selectOption("select[name=artistId]", { label: "Itzel" });
+  await page.locator("summary", { hasText: "Más opciones" }).click();
   await page.fill("input[name=durationMin]", "30");
   await page.fill("input[name=price]", "900");
   await page.fill("input[name=clientName]", `Cierre E2E ${Date.now()}`);
-  await page.getByRole("button", { name: "Crear cita" }).click();
+  await page.getByRole("button", { name: "Agendar" }).click();
   await page.waitForURL(/\/calendar\/[0-9a-f-]{36}\?ok=/);
 
   // every status change is confirmed in a dialog; "Volver" changes nothing

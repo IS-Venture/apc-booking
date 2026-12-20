@@ -1,5 +1,5 @@
 /** Public online booking for social services: slots, holds with deposit, reschedule/cancel by link. */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import type { Executor } from "../db";
 import { appointments, artists, clients, servicePrices, services, workingHours } from "@/db/schema";
 import { lowestPrice, servicePrice } from "../pricing/service-price";
@@ -9,7 +9,7 @@ import { busyByArtist, createAppointment, recordAppointmentChange, releaseExpire
 import { bookingUrl, requestAppointmentDeposit, sendAppointmentConfirmation } from "../payments/service";
 import { findOrCreateClient } from "../clients/match";
 import { getSettings } from "../settings";
-import { localDate, localTime, todayLocal } from "../time";
+import { localDate, localTime, todayLocal, weekdayOf } from "../time";
 import { bookingMaxDate } from "./window";
 import { alertStaff } from "../notifications/email";
 import { notifyClient } from "../notifications/notify";
@@ -169,3 +169,45 @@ export async function cancelByToken(ex: Executor, token: string) {
   return { date: localDate(row.a.startsAt) };
 }
 
+
+export type StaffDayArtist = {
+  id: string; name: string; color: string; priceCents: number | null; depositCents: number;
+  slots: string[];
+  /** why she has no free time: not working that weekday, or the day is full */
+  reason?: "off" | "full";
+  /** her weddings that day, to explain a full day */
+  weddings: number;
+};
+
+/**
+ * Free times on a date for staff booking (Nueva cita): every active artist with the skill,
+ * Ana Paula included, without the online booking window or notice. Without a service it is a
+ * free block of `durationMin` and every artist is listed. Times in the past are left out.
+ */
+export async function staffDaySlots(ex: Executor, p: { date: string; serviceId?: string | null; durationMin?: number }): Promise<StaffDayArtist[]> {
+  const s = await getSettings(ex);
+  const [svc] = p.serviceId ? await ex.select().from(services).where(eq(services.id, p.serviceId)) : [];
+  const team = (await ex.select().from(artists).where(eq(artists.active, true)).orderBy(asc(artists.sort), asc(artists.name)))
+    .filter((a) => !svc || a.skills.includes(svc.skillRequired));
+  const ids = team.map((a) => a.id);
+  if (!ids.length) return [];
+  const hours = await ex.select().from(workingHours).where(inArray(workingHours.artistId, ids));
+  const rows = svc ? await ex.select().from(servicePrices).where(eq(servicePrices.serviceId, svc.id)) : [];
+  const w = dayWindow(p.date);
+  const busy = await busyByArtist(ex, ids, w.start, w.end);
+  const weddings = await ex.select({ artistId: appointments.artistId }).from(appointments)
+    .where(and(inArray(appointments.artistId, ids), sql`${appointments.bridalBookingId} is not null`, lt(appointments.startsAt, w.end), gt(appointments.endsAt, w.start), ne(appointments.status, "cancelled")));
+  const durationMin = p.durationMin && p.durationMin > 0 ? p.durationMin : svc?.durationMin ?? 60;
+  const base = { date: p.date, durationMin, bufferMin: svc?.bufferMin ?? 0, stepMin: s["booking.step_min"], now: new Date(), minNoticeMin: 0 };
+  const weekday = weekdayOf(p.date);
+  return team.map((a) => {
+    const own = hours.filter((h) => h.artistId === a.id).map((h) => ({ weekday: h.weekday, startTime: h.startTime, endTime: h.endTime }));
+    const slots = freeSlots({ ...base, hours: own, busy: busy[a.id] ?? [] }).map((x) => localTime(x));
+    const price = svc ? servicePrice(svc, a, rows) : null;
+    return {
+      id: a.id, name: a.name, color: a.color, priceCents: price, depositCents: svc && price !== null ? depositOf(svc, price) : 0, slots,
+      reason: slots.length ? undefined : own.some((h) => h.weekday === weekday) ? "full" : "off",
+      weddings: weddings.filter((x) => x.artistId === a.id).length,
+    };
+  });
+}

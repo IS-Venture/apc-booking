@@ -88,12 +88,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </div>
         {actions.length > 0 && (
           <div className="mt-4 flex flex-wrap justify-center gap-5">
-            {actions.map((x) => (
-              <a key={x.label} href={x.href} target={x.external ? "_blank" : undefined} rel={x.external ? "noopener" : undefined} className="group flex w-16 flex-col items-center gap-1 text-[11px] text-accent">
-                <span className="inline-flex size-10 items-center justify-center rounded-full bg-primary text-white group-hover:brightness-95"><Icon name={x.icon} size={17} /></span>
-                <T>{x.label}</T>
-              </a>
-            ))}
+            {actions.map((x) => {
+              const body = <><span className="inline-flex size-10 items-center justify-center rounded-full bg-primary text-white group-hover:brightness-95"><Icon name={x.icon} size={17} /></span><T>{x.label}</T></>;
+              const cls = "group flex w-16 flex-col items-center gap-1 text-[11px] text-accent";
+              // in-app pages through Link, so Nueva cita opens as a pop-up; WhatsApp, Instagram and email links stay plain
+              return x.href.startsWith("/")
+                ? <Link key={x.label} href={x.href} className={cls}>{body}</Link>
+                : <a key={x.label} href={x.href} target={x.external ? "_blank" : undefined} rel={x.external ? "noopener" : undefined} className={cls}>{body}</a>;
+            })}
           </div>
         )}
       </div>

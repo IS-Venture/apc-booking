@@ -369,7 +369,14 @@ A new look for the staff app only, from the "Apple style" mockups. **The client 
 - **Mi cuenta**: a profile header with her calendar colour, the language switch, the password form in rows and "Cerrar sesión".
 - Fixed along the way: the Clientes counts were always 0 (an unqualified column in a subquery), and the calendar's Filtros panel opened on its own and covered the board.
 - Checked on 20 December 2026: unit 233 passed, integration 116 passed, end to end 12 of 12 (after pointing "staff app in English" at the Clientes search box's label, since the visible placeholder is now shorter), typecheck and lint clean. The production build was not rerun. No client page imports the changed staff components, and the CSS changes are new classes or scoped to `.staff`.
-- Still different from the mockups: "Nueva cita" is a page, not a sheet over the calendar. The Inbox's "Más corto" draft button has no backend yet, so it is not shown. Ajustes shows no "cosas por revisar" count: the app has no list of missing settings yet.
+- **Nueva cita** opens as a pop-up over the page you are on (Hoy, the calendar, a client, ⌘K). It has four steps and a summary:
+  - **Clienta**: search by name, phone or @instagram, or create a new client.
+  - **Servicio**: a service or a free block, at the studio or at home (with the address).
+  - **Fecha, artista y hora**: a week strip, then each artist's free times for that day, with the price and deposit (`staffDaySlots` in `lib/booking`). "Sólo horas libres" also lists artists who are off or full, with the reason. "Otra hora" sets any artist and time by hand.
+  - **Pago**: hold and ask for the deposit, or confirm without one.
+  - The **Resumen** shows the date, client, price, deposit and place. A switch decides whether the client gets the payment link or the confirmation; it is on by default and staff turn it off when they do not want to send anything. Duration, price and source are under "Más opciones".
+  - A direct link or a refresh of `/calendar/new` shows the same form as a full page. Esc or a click outside closes the pop-up. An error keeps what was typed.
+- Still different from the mockups: the Inbox's "Más corto" draft button has no backend yet, so it is not shown. Ajustes shows no "cosas por revisar" count: the app has no list of missing settings yet.
 
 ---
 

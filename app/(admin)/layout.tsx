@@ -40,7 +40,7 @@ async function signOut() {
   redirect("/login");
 }
 
-export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+export default async function AdminLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const staff = await requireStaff();
   const L = staff.language;
   const items = NAV.filter((n) => n.perm === null || (Array.isArray(n.perm) ? n.perm : [n.perm]).some((p) => can(staff, p)));
@@ -92,6 +92,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <div className="min-w-0 flex-1">
         <MobileNav items={items.map((i) => ({ href: i.href, label: i.label, icon: i.icon, count: counts[i.href], alert: alerts[i.href] }))} name={staff.name} role={ROLE_LABELS[staff.role]} signOut={signOut} />
         <main className="mx-auto max-w-[1400px] px-4 lg:max-w-none pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-8 lg:px-8 lg:pt-6">{children}</main>
+        {modal}
       </div>
       <CommandPalette commands={[
         ...(can(staff, "calendar.edit") ? [{ href: "/calendar/new", label: "Nueva cita", icon: "plus" as const }] : []),
