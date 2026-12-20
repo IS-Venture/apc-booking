@@ -24,6 +24,12 @@ export function trStaff(text: string, locale: Locale, vars?: Vars): string {
 function english(text: string): string {
   const en = dict();
   if (Object.hasOwn(en, text)) return en[text];
+  // "<T> (reglas + IA)</T>": the key is the trimmed text; keep the spaces around it
+  const core = text.trim();
+  if (core !== text && core) {
+    const at = text.indexOf(core);
+    return text.slice(0, at) + english(core) + text.slice(at + core.length);
+  }
   for (const p of patterns()) {
     const m = p.re.exec(text);
     if (m) return en[p.key].replace(/\{(\w+)\}/g, (_, k: string) => {

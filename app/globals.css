@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/*
+ * Dark mode. A staff member picks the look in Mi cuenta → Apariencia, saved as .staff[data-theme]:
+ * "dark", "light", or "system" (follows the device). Without data-theme (client pages) it follows
+ * the device, as before. Only staff pages use dark: classes and @variant dark.
+ */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) { @slot; }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not([data-theme="light"], [data-theme="light"] *)) { @slot; }
+  }
+}
+
 @theme {
   --color-ink: #1f1a17;
   --color-paper: #faf7f2;
@@ -72,35 +84,39 @@
   html:has(.staff) { background: #f5f5f7; }
 }
 
-/* Staff dark mode: follows the device setting. Only the tokens change; components read them. */
-@media (prefers-color-scheme: dark) {
-  @layer base {
-    .staff {
-      --color-ink: #f5f5f7;
-      --color-paper: #111113;
-      --color-sand: #1c1c1e;
-      --color-line: #38383a;
-      --color-muted: #98989d;
-      --color-accent: #2997ff;
-      --color-ok: #30d158;
-      --color-warn: #ff9f0a;
-      --color-bad: #ff453a;
-      --color-surface: #1c1c1e;
-      --color-primary: #0a84ff;
-      --color-info: #0a84ff;
-      --color-novia: #5e5ce6;
-      --color-fill: rgb(118 118 128 / 0.24);
-      --shadow-card: 0 0 0 0.5px rgb(255 255 255 / 0.09);
-      --shadow-control: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 1px 1.5px rgb(0 0 0 / 0.4);
-      color-scheme: dark;
+/* Staff dark mode: only the tokens change; components read them. */
+@layer base {
+  .staff { color-scheme: light; }
+  .staff {
+    @variant dark {
+        --color-ink: #f5f5f7;
+        --color-paper: #111113;
+        --color-sand: #1c1c1e;
+        --color-line: #38383a;
+        --color-muted: #98989d;
+        --color-accent: #2997ff;
+        --color-ok: #30d158;
+        --color-warn: #ff9f0a;
+        --color-bad: #ff453a;
+        --color-surface: #1c1c1e;
+        --color-primary: #0a84ff;
+        --color-info: #0a84ff;
+        --color-novia: #5e5ce6;
+        --color-fill: rgb(118 118 128 / 0.24);
+        --shadow-card: 0 0 0 0.5px rgb(255 255 255 / 0.09);
+        --shadow-control: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 1px 1.5px rgb(0 0 0 / 0.4);
+        color-scheme: dark;
     }
-    html:has(.staff) { background: #111113; color-scheme: dark; }
   }
-  @layer components {
-    .staff .seg > [aria-current="page"], .staff .seg > [aria-pressed="true"] { background: #636366; box-shadow: none; }
-    :where(.staff) .btn:hover { background: #2c2c2e; }
-    :where(.staff) .input { border-color: rgb(255 255 255 / 0.16); }
+  html:has(.staff[data-theme="dark"]) { background: #111113; color-scheme: dark; }
+  @media (prefers-color-scheme: dark) {
+    html:has(.staff:not([data-theme="light"])) { background: #111113; color-scheme: dark; }
   }
+}
+@layer components {
+  .staff .seg > [aria-current="page"], .staff .seg > [aria-pressed="true"] { @variant dark { background: #636366; box-shadow: none; } }
+  :where(.staff) .btn:hover { @variant dark { background: #2c2c2e; } }
+  :where(.staff) .input { @variant dark { border-color: rgb(255 255 255 / 0.16); } }
 }
 
 @layer components {
@@ -175,14 +191,46 @@
   .appt-c:hover { filter: brightness(0.97); }
 }
 
-@media (prefers-color-scheme: dark) {
-  .staff .appt-c { background: var(--c-tint-d); color: var(--c-text-d); }
-  .staff .appt-c[data-status="completed"] { background: var(--c-done-d); }
-  .staff .appt-c[data-status="held"] { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 30%, transparent) 0 3px, transparent 3px 8px), var(--c-done-d); }
-  .staff .appt-c[data-deep] { background: color-mix(in srgb, var(--c) 62%, black); color: #fff; }
-  .staff .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { background: var(--color-surface); color: var(--color-muted); }
-  .staff .appt-c:hover { filter: brightness(1.12); }
-  .staff :is(.avatar-c, .avatar-s, .appt-chip-on) { background: var(--c-tint-d); color: var(--c-text-d); }
-  .staff .appt-chip-on { box-shadow: inset 0 0 0 1.5px var(--c); }
-  .staff .hatch { background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 6px, transparent 6px 12px); }
+/* calendar colours in dark mode */
+.staff .appt-c { @variant dark { background: var(--c-tint-d); color: var(--c-text-d); } }
+.staff .appt-c[data-status="completed"] { @variant dark { background: var(--c-done-d); } }
+.staff .appt-c[data-status="held"] { @variant dark { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 30%, transparent) 0 3px, transparent 3px 8px), var(--c-done-d); } }
+.staff .appt-c[data-deep] { @variant dark { background: color-mix(in srgb, var(--c) 62%, black); color: #fff; } }
+.staff .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { @variant dark { background: var(--color-surface); color: var(--color-muted); } }
+.staff .appt-c:hover { @variant dark { filter: brightness(1.12); } }
+.staff :is(.avatar-c, .avatar-s, .appt-chip-on) { @variant dark { background: var(--c-tint-d); color: var(--c-text-d); } }
+.staff .appt-chip-on { @variant dark { box-shadow: inset 0 0 0 1.5px var(--c); } }
+.staff .hatch { @variant dark { background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 6px, transparent 6px 12px); } }
+
+/*
+ * Inbox threads look like the app the message came from: WhatsApp (wallpaper, green bubbles with a
+ * corner tail, time inside the bubble) or Instagram (round grey and gradient bubbles, grouped).
+ */
+@layer components {
+  .chat-whatsapp {
+    --bub-in: #ffffff; --bub-in-ink: #111b21; --bub-out: #d9fdd3; --bub-out-ink: #111b21; --bub-meta: rgb(17 27 33 / 0.55); --bub-link: #027eb5;
+    --bub-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); --chat-day: #ffffff; --chat-day-ink: #54656f;
+    background-color: #efeae2; background-image: radial-gradient(rgb(0 0 0 / 0.045) 1px, transparent 1.3px); background-size: 18px 18px;
+    @variant dark {
+      --bub-in: #202c33; --bub-in-ink: #e9edef; --bub-out: #005c4b; --bub-out-ink: #e9edef; --bub-meta: rgb(233 237 239 / 0.6); --bub-link: #53bdeb;
+      --bub-shadow: 0 1px 0.5px rgb(0 0 0 / 0.3); --chat-day: #182229; --chat-day-ink: #8696a0;
+      background-color: #0b141a; background-image: radial-gradient(rgb(255 255 255 / 0.03) 1px, transparent 1.3px);
+    }
+  }
+  .chat-instagram {
+    --bub-in: #efefef; --bub-in-ink: #000000; --bub-out: linear-gradient(160deg, #8e3cf7, #4f5bd5 55%, #3797f0); --bub-out-ink: #ffffff; --bub-meta: var(--color-muted); --bub-link: inherit;
+    --bub-shadow: none; --chat-day: transparent; --chat-day-ink: var(--color-muted);
+    background: var(--color-surface);
+    @variant dark { --bub-in: #262626; --bub-in-ink: #f5f5f5; background: #000000; }
+  }
+  .bub-in { background: var(--bub-in); color: var(--bub-in-ink); box-shadow: var(--bub-shadow); }
+  .bub-out { background: var(--bub-out); color: var(--bub-out-ink); box-shadow: var(--bub-shadow); }
+  .bub-in a, .bub-out a { color: var(--bub-link); text-decoration: underline; text-underline-offset: 2px; }
+  .bub-meta { color: var(--bub-meta); }
+  .chat-instagram .bub-out .bub-meta { color: rgb(255 255 255 / 0.75); }
+  /* WhatsApp's little corner tail on the first bubble of a group */
+  .bub-tail::after { content: ""; position: absolute; top: 0; width: 8px; height: 13px; }
+  .bub-out.bub-tail::after { right: -7px; background: var(--bub-out); clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .bub-in.bub-tail::after { left: -7px; background: var(--bub-in); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+  .chat-day { background: var(--chat-day); color: var(--chat-day-ink); box-shadow: var(--bub-shadow); }
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StaffThemeSwitch } from "@/components/staff-theme";
 import { asc, eq, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { requireStaff } from "@/lib/auth/session";
@@ -102,6 +103,13 @@ export default async function SettingsIndex({ searchParams }: { searchParams: Pr
                 </span>
                 <Icon name="right" size={14} className="text-muted/60" />
               </Link>
+              <div className="card -mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-[14px]! px-4 py-2.5">
+                <span aria-hidden className="inline-flex size-[30px] shrink-0 items-center justify-center rounded-[8px] bg-[linear-gradient(160deg,#636366,#1d1d1f)] text-white">
+                  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><circle cx="10" cy="10" r="6.5" /><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" /></svg>
+                </span>
+                <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium"><T>Apariencia</T></span><span className="block text-xs text-muted"><T>Solo para ti</T></span></span>
+                <StaffThemeSwitch value={staff.theme} />
+              </div>
               {groups.map((g, i) => (
                 <ul key={i} className="card overflow-hidden rounded-[14px]! p-0!">
                   {g.map((t) => (

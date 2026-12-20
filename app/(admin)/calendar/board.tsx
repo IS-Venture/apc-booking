@@ -332,7 +332,7 @@ function QuickView({ peek, artist, canEdit, canCollect, pending, tz, onClose, on
       <dl className="mt-2.5 ml-[18px] space-y-0.5 text-[12.5px]">
         <div className="flex gap-2"><dt className="text-muted"><T>Estado</T></dt><dd>{x.statusLabel}{x.payment !== "none" && x.payment !== "due" && ` · ${te("paymentBadge", x.payment)}`}</dd></div>
         {x.phone && <div className="flex gap-2"><dt className="text-muted"><T>Teléfono</T></dt><dd><a className="link" href={`tel:${x.phone}`}>{x.phone}</a></dd></div>}
-        {x.notes && <div className="flex gap-2"><dt className="text-muted"><T>Notas</T></dt><dd className="line-clamp-3 whitespace-pre-line">{x.notes}</dd></div>}
+        {x.notes && <div className="flex gap-2"><dt className="text-muted"><T>Notas</T></dt><dd className="line-clamp-3 whitespace-pre-line"><T>{x.notes}</T></dd></div>}
       </dl>
       {x.dueCents > 0 && x.status !== "cancelled" && (
         <div className={clsx("mt-3 rounded-[10px] px-3 py-2", x.payment === "due" ? "bg-bad/10 text-bad" : "bg-fill")}>
@@ -558,6 +558,11 @@ function DayView(p: ViewProps) {
                 if (e <= s) return null;
                 const h = handlers(x);
                 const long = e - s >= 90;
+                const heightPx = Math.max(ROW_PX - 2, yOf(e) - yOf(s) - 2);
+                // how many text lines fit: what does not fit ends in "…" instead of being cut off
+                const lines = Math.max(1, Math.floor((heightPx - 6) / 15));
+                const what = `${x.service}${x.location === "on_site" ? ` · ${tr("a domicilio")}` : ""}`;
+                const name = `${blockTitle(x)}${done(x) ? " ✓" : ""}`;
                 return (
                   <a
                     key={x.id}
@@ -567,19 +572,27 @@ function DayView(p: ViewProps) {
                     data-pay={x.payment}
                     data-bridal={x.bridal || undefined}
                     className={clsx(
-                      "appt-c absolute select-none overflow-hidden rounded-md py-1 pr-1.5 pl-2.5 text-[11.5px] leading-[1.3] hover:z-10",
+                      "appt-c absolute select-none overflow-hidden rounded-md pr-1 pl-2.5 text-[11.5px] leading-[15px] hover:z-10",
+                      lines > 1 ? "py-[3px]" : "flex items-center",
                       LANE[laneOf(x, mine)],
                       x.status === "cancelled" && "opacity-70",
                       p.moving?.id === x.id && "z-10 ring-2! ring-accent!",
                     )}
-                    style={{ ...h.style, ...apptVars(a.color), top: yOf(s) + 1, height: Math.max(ROW_PX - 2, yOf(e) - yOf(s) - 2) }}
-                    title={`${blockTitle(x)} · ${x.subtitle}`}
+                    style={{ ...h.style, ...apptVars(a.color), top: yOf(s) + 1, height: heightPx }}
+                    title={`${hm(s)} – ${hm(e)} · ${blockTitle(x)} · ${x.subtitle}`}
                   >
-                    <div className="truncate tabular-nums">
-                      {hm(s)}{long ? ` – ${hm(e)}` : ""}{x.status === "held" ? ` · ${tr("apartada")}` : ""}
+                    {/* first line: the time (or everything, on a short block) with the payment pill in the top right */}
+                    <div className="flex min-w-0 items-center gap-1">
+                      {/* the time always shows in full; what follows it gets the "…" */}
+                      <span className="shrink-0 tabular-nums">{hm(s)}{long ? ` – ${hm(e)}` : ""}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {lines > 1 ? (x.status === "held" ? `· ${tr("apartada")}` : "") : <><b>{name}</b> · {what}</>}
+                      </span>
+                      <PayPill x={x} />
                     </div>
-                    <div className="truncate font-semibold">{blockTitle(x)}{done(x) ? " ✓" : ""}</div>
-                    <div className="flex min-w-0 items-center gap-1"><span className="truncate">{x.service}{x.location === "on_site" ? ` · ${tr("a domicilio")}` : ""}</span><PayPill x={x} /></div>
+                    {lines >= 3 && <div className="truncate font-semibold">{name}</div>}
+                    {lines >= 3 && <div className="truncate">{what}</div>}
+                    {lines === 2 && <div className="truncate"><b>{name}</b> · {what}</div>}
                   </a>
                 );
               })}

@@ -8,6 +8,10 @@ import { isStripePayment } from "./payments/origin";
 
 export type { PaymentBadge };
 
+/** A service's name in the staff member's language, as a select column (English falls back to Spanish). */
+export const serviceNameIn = (locale: "es" | "en") =>
+  locale === "en" ? sql<string | null>`coalesce(${services.nameEn}, ${services.nameEs})` : sql<string | null>`${services.nameEs}`;
+
 /**
  * Appointments, time off and hours for the calendar. Columns: the active artists, plus any inactive
  * artist who still has appointments in the range (so nothing booked disappears when she leaves).

@@ -8,7 +8,7 @@ import { isAnaPaula } from "../availability/bridal";
 import { tierFor } from "../pricing/quote";
 import { getSettings } from "../settings";
 import { alertStaff } from "../notifications/email";
-import { notifyClient } from "../notifications/notify";
+import { noticeLocale, notifyClient } from "../notifications/notify";
 import { addTask } from "../tasks";
 import { fmtDate, fmtFor } from "../format";
 import { asLocale, type Locale } from "../i18n";
@@ -65,7 +65,7 @@ export async function submitInquiry(ex: Executor, f: InquiryForm) {
   // otherwise staff assign the artists first (an "any artist" bride, additional socials)
   const ready = (await inquiryDay(ex, inq, s)).issues.length === 0;
   if (ready) await generateQuote(ex, inq.id, null);
-  const lang = asLocale(client.language);
+  const lang = await noticeLocale(ex, "inquiry_received", asLocale(client.language));
   const date = fmtDate(f.weddingDate);
   await addTask(ex, {
     kind: "new_inquiry", title: ready ? `Nueva novia: ${client.fullName} (${date}). Revisa y envía la cotización.` : `Nueva novia: ${client.fullName} (${date}). Asigna las artistas y genera la cotización.`,

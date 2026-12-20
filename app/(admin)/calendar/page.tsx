@@ -52,13 +52,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     .filter((x) => !sp.category || x.category === sp.category || (sp.category === "bridal" && x.a.bridalBookingId))
     .filter((x) => !sp.bridal || x.a.bridalBookingId)
     .filter((x) => !sp.due || x.payment === "due")
-    .map((x) => ({
+    .map((x) => ({ x, service: (x.serviceName ? pick(locale, x.serviceName, x.serviceNameEn) : null) ?? tr(x.a.bridalBookingId ? "Novia" : "Bloque") }))
+    .map(({ x, service }) => ({
       id: x.a.id, artistId: x.a.artistId, start: x.a.startsAt.toISOString(), end: x.a.endsAt.toISOString(),
       title: x.clientName ?? tr(x.a.bridalBookingId ? "Boda" : "Sin cliente"),
-      service: (x.serviceName ? pick(locale, x.serviceName, x.serviceNameEn) : null) ?? tr(x.a.bridalBookingId ? "Novia" : "Bloque"),
+      service,
       statusLabel: te("appointmentStatus", x.a.status), notes: x.a.notes, phone: x.clientPhone, instagram: x.clientInstagram,
       location: x.a.location, address: x.a.address,
-      subtitle: [x.serviceName ?? tr(x.a.bridalBookingId ? "Novia" : "Bloque"), te("appointmentStatus", x.a.status), x.payment === "due" ? te("paymentBadge", "due") : null].filter(Boolean).join(" · "),
+      subtitle: [service, te("appointmentStatus", x.a.status), x.payment === "due" ? te("paymentBadge", "due") : null].filter(Boolean).join(" · "),
       status: x.a.status, payment: x.payment, bridal: !!x.a.bridalBookingId, dueCents: x.dueCents,
     }));
   const blocks = data.off.map((o) => ({ artistId: o.artistId, start: o.startsAt.toISOString(), end: o.endsAt.toISOString(), label: o.reason || tr({ time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" }[o.kind] || o.kind) }));

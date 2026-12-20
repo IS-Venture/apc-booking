@@ -5,7 +5,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { db } from "../db";
-import { authTokens, staffPasswords, staffUsers, type Role } from "@/db/schema";
+import { authTokens, staffPasswords, staffUsers, type Role, type StaffTheme } from "@/db/schema";
 import { can, effectivePermissions, type Permission } from "./permissions";
 import { dummyHash, hashPassword, verifyPassword } from "./password";
 import { clearFailures, isLimited, recordAttempt } from "./rate-limit";
@@ -20,7 +20,7 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export type Staff = { id: string; name: string; email: string; role: Role; artistId: string | null; language: "es" | "en"; permissions: Permission[] };
+export type Staff = { id: string; name: string; email: string; role: Role; artistId: string | null; language: "es" | "en"; theme: StaffTheme; permissions: Permission[] };
 
 export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -153,7 +153,7 @@ async function setSessionCookie(id: string, sessionVersion: number) {
 }
 
 function toStaff(u: typeof staffUsers.$inferSelect): Staff {
-  return { id: u.id, name: u.name, email: u.email, role: u.role, artistId: u.artistId, language: u.language === "en" ? "en" : "es", permissions: effectivePermissions(u.role, u.permissions) };
+  return { id: u.id, name: u.name, email: u.email, role: u.role, artistId: u.artistId, language: u.language === "en" ? "en" : "es", theme: u.theme === "light" || u.theme === "dark" ? u.theme : "system", permissions: effectivePermissions(u.role, u.permissions) };
 }
 
 export async function getStaff(): Promise<Staff | null> {

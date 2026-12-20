@@ -54,7 +54,7 @@ export function Composer({ id, draft, draftAi, mode, quickReplies, canReply, clo
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={thread} id="thread" className="space-y-1 py-4 lg:flex-1 lg:overflow-y-auto lg:px-6">
+      <div ref={thread} id="thread" className={`chat-${channel} rounded-xl px-2.5 py-3 sm:px-4 lg:flex-1 lg:overflow-y-auto lg:rounded-none lg:px-8`}>
         {children}
         {canReply && draft && !usedDraft && (
           <div className="mt-3 max-w-[88%] rounded-2xl border border-novia/25 bg-novia/[0.06] p-3.5" data-testid="draft">

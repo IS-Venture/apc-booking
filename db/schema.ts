@@ -32,6 +32,8 @@ export const artists = pgTable("artists", {
   ...stamps,
 });
 
+export type StaffTheme = "system" | "light" | "dark";
+
 export const staffUsers = pgTable("staff_users", {
   id: id(),
   email: text("email").notNull(),
@@ -42,6 +44,8 @@ export const staffUsers = pgTable("staff_users", {
   lastLoginAt: ts("last_login_at"),
   /** Language of the staff app for this person (0005_staff_language.sql). */
   language: text("language").$type<"es" | "en">().notNull().default("es"),
+  /** Look of the staff app for this person: follows the device, or always light or dark (0020_staff_theme.sql). */
+  theme: text("theme").$type<StaffTheme>().notNull().default("system"),
   /** Own access list of an admin/quoter user; null = the role's defaults (0016_staff_permissions.sql, lib/auth/permissions.ts). */
   permissions: text("permissions").array(),
   /** Bumped on password change or deactivation: older session cookies stop working (0018). */

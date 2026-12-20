@@ -20,12 +20,13 @@ import { replyMode, waitingMinutes, windowClosesAt, windowOpen } from "@/lib/mes
 import { aiConfigured } from "@/lib/ai/client";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { serviceNameIn } from "@/lib/calendar";
 
 export default async function ConversationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id } = await params;
   const sp = await searchParams;
   const staff = await requireStaff("inbox");
-  const { tr, te, fd, fdt, dur } = await getStaffI18n();
+  const { tr, te, fd, fdt, dur, locale } = await getStaffI18n();
   const d = await asStaff(staff.id, async (tx) => {
     const [c] = await tx.select().from(conversations).where(eq(conversations.id, id));
     if (!c) return null;
@@ -35,7 +36,7 @@ export default async function ConversationPage({ params, searchParams }: { param
       msgs: await tx.select({ m: messages, author: staffUsers.name }).from(messages).leftJoin(staffUsers, eq(staffUsers.id, messages.authorId)).where(eq(messages.conversationId, id)).orderBy(asc(messages.createdAt)).limit(300),
       qr: await tx.select().from(quickReplies).orderBy(asc(quickReplies.sort)),
       staffList: await tx.select({ id: staffUsers.id, name: staffUsers.name }).from(staffUsers).where(and(eq(staffUsers.active, true), ne(staffUsers.role, "artist"))),
-      upcoming: c.clientId ? await tx.select({ a: appointments, s: services.nameEs }).from(appointments).leftJoin(services, eq(services.id, appointments.serviceId))
+      upcoming: c.clientId ? await tx.select({ a: appointments, s: serviceNameIn(locale) }).from(appointments).leftJoin(services, eq(services.id, appointments.serviceId))
         .where(and(eq(appointments.clientId, c.clientId), gte(appointments.startsAt, new Date()), ne(appointments.status, "cancelled"))).orderBy(asc(appointments.startsAt)).limit(5) : [],
       inquiries: c.clientId ? (await tx.select({ i: bridalInquiries, artist: artists.name }).from(bridalInquiries).leftJoin(artists, eq(artists.id, bridalInquiries.artistId))
         .where(eq(bridalInquiries.clientId, c.clientId)).orderBy(desc(bridalInquiries.createdAt))).map((r) => ({ ...r.i, artistName: r.artist })) : [],
@@ -113,23 +114,56 @@ export default async function ConversationPage({ params, searchParams }: { param
           <Composer key={c.draftGeneratedAt?.toISOString() ?? "none"} id={c.id} draft={c.draftBody ?? ""} draftAi={aiConfigured()} mode={mode} canReply={canReply} channel={c.channel}
             quickReplies={d.qr.map((q) => ({ title: q.title, body: q.bodyEs }))} closesAt={closes ? fdt(closes, "HH:mm 'del' d MMM") : apiOk ? "" : null}>
             {d.msgs.map(({ m, author }, i) => {
-              const prev = d.msgs[i - 1]?.m.createdAt;
-              const newDay = !prev || dayKey(prev) !== dayKey(m.createdAt);
+              const prev = d.msgs[i - 1]?.m;
+              const next = d.msgs[i + 1]?.m;
+              const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
+              // messages from the same side within a few minutes form a group, as in WhatsApp and Instagram
+              const joins = (x: typeof m | undefined, y: typeof m) => !!x && x.direction === y.direction && y.direction !== "note" && Math.abs(+y.createdAt - +x.createdAt) < 5 * 60_000 && dayKey(x.createdAt) === dayKey(y.createdAt);
+              const first = !joins(prev, m);
+              const last = !joins(next, m) || (next && dayKey(next.createdAt) !== dayKey(m.createdAt));
               const mine = m.direction !== "in";
+              const wa = c.channel === "whatsapp";
+              const time = fdt(m.createdAt, "HH:mm");
+              const extra = [author, m.sentVia === "app" ? tr("desde el teléfono") : m.sentVia === "external" ? tr("fuera de la app") : null, m.aiDraft ? tr("borrador IA") : null].filter(Boolean).join(" · ");
+              const waiting = m.id === lastIn && waitingMin !== null;
               return (
-                <div key={m.id}>
-                  {newDay && <div className="pt-2 pb-1.5 text-center text-xs font-medium text-muted">{dayKey(m.createdAt) === today ? <T>Hoy</T> : fd(m.createdAt, "EEEE d 'de' MMMM")} {fdt(m.createdAt, "HH:mm")}</div>}
-                  <div className={clsx("flex flex-col", mine ? "items-end" : "items-start")}>
-                    <div className={clsx("max-w-[75%] rounded-[18px] px-3.5 py-2 text-[14px] leading-snug", m.direction === "in" ? "bg-fill" : m.direction === "note" ? "border border-dashed border-warn/50 bg-warn/5" : "bg-primary text-white")}>
-                      {m.direction === "note" && <div className="mb-0.5 text-[11px] font-semibold text-warn"><T>Nota interna</T></div>}
-                      <div className="whitespace-pre-wrap">{m.direction === "note" && !author ? <T>{m.body ?? ""}</T> : m.body}</div>
-                      {m.attachments.map((a, j) => <div key={j} className="text-xs opacity-80">[{a.type === "story_mention" ? <T>Te mencionó en su historia</T> : a.type}] {a.url && <a className="underline" href={a.url} target="_blank"><T>ver</T></a>}</div>)}
+                <div key={m.id} className={clsx(first ? "mt-2.5" : "mt-0.5", newDay && "mt-0")}>
+                  {newDay && (
+                    <div className="flex justify-center pt-1 pb-2.5">
+                      <span className="chat-day rounded-lg px-2.5 py-1 text-[12px] font-medium">{dayKey(m.createdAt) === today ? <T>Hoy</T> : fd(m.createdAt, "EEEE d 'de' MMMM")}</span>
                     </div>
-                    <div className="mt-0.5 mb-1.5 px-2 text-[11px] text-muted">
-                      {fdt(m.createdAt, "HH:mm")}{author ? ` · ${author}` : ""}{m.sentVia === "app" ? <T> · desde el teléfono</T> : m.sentVia === "external" ? <T> · fuera de la app</T> : ""}{m.aiDraft ? <T> · borrador IA</T> : ""}
-                      {m.id === lastIn && waitingMin !== null && <span className="font-semibold text-bad"> · {tr("espera hace {time}", { time: dur(waitingMin) })}</span>}
+                  )}
+                  {m.direction === "note" ? (
+                    <div className="flex justify-center">
+                      <div className="max-w-[85%] rounded-xl border border-dashed border-warn/50 bg-[#fff8db] px-3.5 py-2 text-[13.5px] leading-snug text-ink [overflow-wrap:anywhere] dark:bg-[#2b2410]">
+                        <div className="mb-0.5 text-[11px] font-semibold text-warn"><T>Nota interna</T> · {time}{author ? ` · ${author}` : ""}</div>
+                        <div className="whitespace-pre-wrap">{!author ? <T>{m.body ?? ""}</T> : linkify(m.body ?? "")}</div>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className={clsx("flex flex-col", mine ? "items-end" : "items-start")}>
+                      <div className={clsx(
+                        "relative max-w-[82%] text-[14.5px] leading-[1.38] [overflow-wrap:anywhere] sm:max-w-[68%]",
+                        mine ? "bub-out" : "bub-in",
+                        wa ? clsx("rounded-[8px] px-2.5 pt-1.5 pb-1.5", first && "bub-tail", first && (mine ? "rounded-tr-none" : "rounded-tl-none"))
+                          : clsx("rounded-[20px] px-3.5 py-2", mine ? clsx(!first && "rounded-tr-[5px]", !last && "rounded-br-[5px]") : clsx(!first && "rounded-tl-[5px]", !last && "rounded-bl-[5px]")),
+                      )}>
+                        <span className="whitespace-pre-wrap">{linkify(m.body ?? "")}</span>
+                        {m.attachments.map((a, j) => <div key={j} className="text-xs opacity-80">[{a.type === "story_mention" ? <T>Te mencionó en su historia</T> : a.type}] {a.url && <a href={a.url} target="_blank" rel="noopener"><T>ver</T></a>}</div>)}
+                        {wa && <>
+                          {/* room for the time on the last line, then the time in the corner */}
+                          <span aria-hidden className="inline-block w-11" />
+                          <span className="bub-meta absolute right-2 bottom-1 text-[11px] leading-none tabular-nums">{time}</span>
+                        </>}
+                      </div>
+                      {(last && (!wa || extra)) || waiting ? (
+                        <div className="mt-1 mb-0.5 px-1.5 text-[11px] text-muted">
+                          {[!wa ? time : null, extra || null].filter(Boolean).join(" · ")}
+                          {waiting && <span className="font-semibold text-bad">{!wa || extra ? " · " : ""}{tr("espera hace {time}", { time: dur(waitingMin!) })}</span>}
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -210,4 +244,10 @@ export default async function ConversationPage({ params, searchParams }: { param
       </div>
     </>
   );
+}
+
+/** Web addresses in a message become links (they open in a new tab); everything else stays text. */
+function linkify(text: string): React.ReactNode[] {
+  return text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g).map((part, i) =>
+    i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part);
 }

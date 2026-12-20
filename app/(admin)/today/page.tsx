@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/client";
 import { doneTask } from "./actions";
 import { NoticeList } from "./notices";
 import { pendingNotices } from "@/lib/notifications/notices";
-import { paymentBadges, paymentStates } from "@/lib/calendar";
+import { paymentBadges, paymentStates, serviceNameIn } from "@/lib/calendar";
 import { getSettings } from "@/lib/settings";
 import { dayBounds, todayLocal, addDays, zonedDateTime, timeToMinutes, minutesToTime, localTime } from "@/lib/time";
 import { groupTodos, nextAppointment, TODO_GROUPS, type TodoItem, type TodoKind, type TodoGroup } from "@/lib/today";
@@ -35,20 +35,20 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const { start, end } = dayBounds(today);
   const d = await asStaff(staff.id, async (tx) => {
     const s = await getSettings(tx);
-    const appts = await tx.select({ a: appointments, c: clients.fullName, phone: clients.phoneE164, ig: clients.instagramHandle, s: services.nameEs, artist: artists.name, color: artists.color }).from(appointments)
+    const appts = await tx.select({ a: appointments, c: clients.fullName, phone: clients.phoneE164, ig: clients.instagramHandle, s: serviceNameIn(locale), artist: artists.name, color: artists.color }).from(appointments)
       .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId)).innerJoin(artists, eq(artists.id, appointments.artistId))
       .where(and(gte(appointments.startsAt, start), lte(appointments.startsAt, end), ne(appointments.status, "cancelled")))
       .orderBy(asc(appointments.startsAt));
     const todays = appts;
     // tomorrow's social appointments that still have no deposit
     const tb = dayBounds(addDays(today, 1));
-    const tomorrow = await tx.select({ a: appointments, c: clients.fullName, s: services.nameEs }).from(appointments)
+    const tomorrow = await tx.select({ a: appointments, c: clients.fullName, s: serviceNameIn(locale) }).from(appointments)
       .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId))
       .where(and(gte(appointments.startsAt, tb.start), lte(appointments.startsAt, tb.end), inArray(appointments.status, ["held", "confirmed"]), isNull(appointments.bridalBookingId)))
       .orderBy(asc(appointments.startsAt));
     const tBadges = await paymentBadges(tx, tomorrow.map(({ a }) => a));
     // services done in the last 60 days whose price was not fully collected
-    const done = can(staff, "payments.view") ? await tx.select({ a: appointments, c: clients.fullName, s: services.nameEs }).from(appointments)
+    const done = can(staff, "payments.view") ? await tx.select({ a: appointments, c: clients.fullName, s: serviceNameIn(locale) }).from(appointments)
       .leftJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId))
       .where(and(eq(appointments.status, "completed"), isNull(appointments.bridalBookingId), gt(appointments.priceCents, 0), gte(appointments.startsAt, dayBounds(addDays(today, -60)).start), lte(appointments.startsAt, end)))
       .orderBy(asc(appointments.startsAt)) : [];

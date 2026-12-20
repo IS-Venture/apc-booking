@@ -52,7 +52,7 @@ export default async function AdminLayout({ children, modal }: { children: React
   const assistant = aiConfigured() ? (await asStaff(staff.id, (tx) => getSettings(tx)))["ai.assistant_mode"] : "off";
   return (
     <StaffLangProvider locale={L}>
-    <div lang={L} className="staff flex min-h-screen">
+    <div lang={L} data-theme={staff.theme} className="staff flex min-h-screen">
       <SidebarShell initialCollapsed={collapsed}>
         <Link href="/" aria-label="APC Studio" className="flex items-center gap-2 px-2 text-ink group-data-[collapsed=true]/side:justify-center group-data-[collapsed=true]/side:px-0">
           <span aria-hidden className="inline-flex size-7 items-center justify-center rounded-lg bg-[linear-gradient(160deg,#3a3a3c,#1d1d1f)] text-[10px] font-bold tracking-wide text-white">APC</span>

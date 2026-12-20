@@ -150,7 +150,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
             <div className={row2}><span className={key}><T>Artista</T></span><span className="appt-c rounded-[6px] px-1.5 py-0.5 text-xs font-semibold shadow-none!" style={apptVars(row.artist?.color ?? "#8e8e93")}>{row.artist?.name}</span></div>
             <div className={row2}><span className={key}><T>Lugar</T></span><span>{te("location", a.location)}{a.address ? ` · ${a.address}` : ""}</span></div>
             <div className={row2}><span className={key}><T>Precio</T></span><span>{money(a.priceCents)}</span></div>
-            <div className={row2}><span className={key}><T>Notas</T></span><span className="min-w-0 whitespace-pre-wrap">{a.notes || "—"}</span></div>
+            <div className={row2}><span className={key}><T>Notas</T></span><span className="min-w-0 whitespace-pre-wrap">{a.notes ? tr(a.notes) : "—"}</span></div>
           </Card>
 
           {canEdit && (
@@ -158,7 +158,7 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
               <form action={updateAppt} className="space-y-3">
                 <input type="hidden" name="id" value={a.id} />
                 <input type="hidden" name="clientId" value={a.clientId ?? ""} />
-                <ApptFields showClient={false} artists={data.artists.filter((x) => x.active || x.id === a.artistId)} services={data.services.map((x) => ({ id: x.id, name: x.nameEs, durationMin: x.durationMin }))}
+                <ApptFields showClient={false} artists={data.artists.filter((x) => x.active || x.id === a.artistId)} services={data.services.map((x) => ({ id: x.id, name: pick(locale, x.nameEs, x.nameEn), durationMin: x.durationMin }))}
                   values={{ artistId: a.artistId, serviceId: a.serviceId ?? "", date: localDate(a.startsAt), time: localTime(a.startsAt), durationMin: minutes, location: a.location, address: a.address ?? "", notes: a.notes ?? "", price: centsToInput(a.priceCents) }} />
                 <label className="block"><span className="label"><T>Motivo del cambio de fecha (opcional)</T></span>
                   <input name="changeReason" maxLength={500} className="input" placeholder={tr("Se guarda en el historial si cambias la fecha, la hora o la artista")} />

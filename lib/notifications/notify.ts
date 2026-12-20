@@ -70,6 +70,20 @@ export async function notifyClient(ex: Executor, key: string, client: Client | n
   return { ok: true, via: "pending", noticeId: n.id };
 }
 
+/**
+ * The language a notice goes out in: the client's, unless the studio left that template's English
+ * text empty (Ajustes allows it: "empty = the Spanish text"). Then the whole notice is Spanish, so
+ * the Spanish template never gets English dates, service names or policy filled in.
+ * Callers format their vars with this language, not the client's.
+ */
+export async function noticeLocale(ex: Executor, key: string, wanted: Locale): Promise<Locale> {
+  if (wanted === "es") return "es";
+  const rows = await ex.select().from(messageTemplates).where(and(inArray(messageTemplates.key, [`wa_${key}`, key]), eq(messageTemplates.active, true)));
+  const blank = (x: string | null) => !x?.trim();
+  const english = rows.every((t) => !blank(t.bodyEn) && (blank(t.subjectEs) || !blank(t.subjectEn)));
+  return rows.length && english ? wanted : "es";
+}
+
 /** Chat text of a notice: the WhatsApp version of the template (wa_<key>) when there is one, else the email body. */
 export async function chatText(ex: Executor, key: string, vars: Vars, locale: Locale): Promise<string | null> {
   const rows = await ex.select().from(messageTemplates).where(and(inArray(messageTemplates.key, [`wa_${key}`, key]), eq(messageTemplates.active, true)));

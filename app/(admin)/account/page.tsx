@@ -8,6 +8,7 @@ import { apptVars } from "@/lib/colors";
 import { PageHeader, Flash } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { T, StaffLangSwitch } from "@/components/staff-lang";
+import { StaffThemeSwitch } from "@/components/staff-theme";
 import { getStaffI18n } from "@/lib/staff-locale";
 import { savePassword, deletePassword, signOutHere } from "./actions";
 
@@ -46,6 +47,13 @@ export default async function Account({ searchParams }: { searchParams: Promise<
               <div className="text-xs text-muted"><T>Solo cambia lo que ves tú. Las clientas reciben los mensajes en su propio idioma.</T></div>
             </div>
             <StaffLangSwitch />
+          </div>
+          <div id="apariencia" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="text-[14px]"><T>Apariencia</T></div>
+              <div className="text-xs text-muted"><T>Claro, oscuro o como tu dispositivo. Solo cambia lo que ves tú.</T></div>
+            </div>
+            <StaffThemeSwitch value={staff.theme} />
           </div>
           <div className="flex items-center gap-4 px-4 py-2.5">
             <div className="flex-1 text-[14px]"><T>Correo para entrar</T></div>

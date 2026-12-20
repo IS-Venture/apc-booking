@@ -101,7 +101,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
               return (
                 <div key={x.id} className="grid grid-cols-[1fr_7.5rem] items-center gap-2 sm:grid-cols-[1fr_140px]">
                   <span className="text-sm">{pick(locale, x.nameEs, x.nameEn)}<span className="block text-xs text-muted">{tr("General: {amount}", { amount: money(general, x.currency) })}</span></span>
-                  <input name={`price_${x.id}`} inputMode="decimal" defaultValue={own ? String(own.priceCents / 100) : ""} placeholder={String(general / 100)} className="input" aria-label={tr("Precio de {service}", { service: x.nameEs })} />
+                  <input name={`price_${x.id}`} inputMode="decimal" defaultValue={own ? String(own.priceCents / 100) : ""} placeholder={String(general / 100)} className="input" aria-label={tr("Precio de {service}", { service: pick(locale, x.nameEs, x.nameEn) })} />
                 </div>
               );
             })}

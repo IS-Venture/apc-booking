@@ -350,7 +350,7 @@ A new look for the staff app only, from the "Apple style" mockups. **The client 
   - finds clients, their appointments and brides by name, phone or @, with the staff member's own access (RLS and permissions);
   - the first row is the next thing to do (her next appointment, or the bride's next step);
   - it also jumps to pages and "Nueva cita".
-- **Dark mode** follows the device setting, in the staff app only.
+- **Light or dark**: each staff member picks Automático (follows the device), Claro or Oscuro in Ajustes → Apariencia or Mi cuenta; saved in `staff_users.theme` (0020, changed only through `app.set_staff_theme`, which touches the caller's own row). Staff app only.
 - **Inbox** on wide screens (≥1280 px) has three columns: the conversation list (with the same filter), the conversation, and the client panel.
 
 **Test:** As Ines, open Hoy and the Calendario in day and week view; press ⌘K and type "sof"; open a conversation on a wide window; switch the computer to dark mode; open the app on a phone.
@@ -381,6 +381,11 @@ A new look for the staff app only, from the "Apple style" mockups. **The client 
 - Everything clickable in the staff app shows the hand cursor (Tailwind v4 leaves buttons with the arrow), and segmented controls such as the language switch highlight on hover. The client pages are unchanged.
 - **Cita → Historial** is one timeline, newest first: created (by whom, or online by the client), rescheduled, deposit or balance requested, payments received (method, date, who recorded it or Stripe), and payment corrections. Staff who can record payments (owner and admin by default) can **Corregir** a payment recorded by hand: change the amount, method, date, reference or notes (optional reason), or delete one recorded by mistake (reason required). Each correction keeps the old and new values in `payment_changes` (0019, append-only, readable by whoever sees payments) and in the audit log; the installment's paid amount and status are worked out again and nothing is sent to the client. Card and SPEI payments that came through Stripe cannot be changed here (refunds are done in Stripe). Artists see the appointment's history without payments.
 - **Cita** header tile: the time no longer wraps in English (AM/PM sits small under it).
+- **Chat** (Inbox) looks like the app it came from: WhatsApp threads on the beige wallpaper with green outgoing bubbles, a tail on the first bubble of a group and the time inside the bubble; Instagram threads with grey incoming and blue-purple outgoing pills. Messages from the same side within 5 minutes are grouped, days get a centred pill, internal notes are yellow and centred. Long words and links wrap inside the bubble instead of widening the page, and links open in a new tab. Dark mode uses each app's dark colours.
+- **Calendario** day cards show as many lines as the slot fits and end a line with "…" instead of cutting text off; the payment badge (Anticipo, Pagado, Por cobrar…) sits at the top right of each card. Hover shows the full time range, client, service and status.
+- Checked on 20 December 2026, after the chat, calendar card, theme and translation changes: unit 233 passed, integration 122 passed (including payment corrections and the English-template fallback), end to end 12 of 12, typecheck and lint clean; the production build was not rerun. An English pass over every staff page (as Ines) found no staff text left in Spanish besides data (client names, messages, studio texts written only in Spanish, copies of sent emails).
+- **Translations**: fixed the staff texts still shown in Spanish in English (Inbox "Esperando" filter, "Siguiente cita" on Hoy, the quote check note, the wedding note "Boda (principal) · … · hora por confirmar"); service names follow the staff language on Hoy, client, chat, calendar tooltips and the appointment form (Captura rápida keeps the Spanish names that the paper agendas use). The staff-i18n test now also checks texts picked from label maps (`<T>{LABEL[k]}</T>`, `<T>{a ? "x" : "y"}</T>`), and `<T>` keeps the spaces around a text.
+- **Client notices in one language**: when a template's English text is empty in Ajustes, an English-speaking client now gets the whole notice in Spanish (Spanish date, service and policy) instead of a Spanish text with English dates and an English policy. `noticeLocale()` in lib/notifications/notify.ts decides it per template; the template editor says so under "Texto (inglés)".
 - Still different from the mockups: the Inbox's "Más corto" draft button has no backend yet, so it is not shown. Ajustes shows no "cosas por revisar" count: the app has no list of missing settings yet.
 
 ---
@@ -449,7 +454,7 @@ Checked for the staff redesign (19 December 2026):
 - **An artist leaving**: Ajustes → her page → Dar de baja lists her upcoming appointments, moves them all to another artist (clashes, time off, missing skill and weddings she already works stay listed), and only then deactivates her. Deactivating also switches off her artist login and her iCal feed. The calendar keeps an inactive artist's column on days where she still has appointments.
 - **Instagram → WhatsApp linking needs the code**: if the client deletes the "Ref …" text before sending, or writes from another number, the WhatsApp chat starts as a new record. Join them with "Unir fichas" on the conversation or the client page.
 - **Chat notices sent automatically** (switch "Avisos por chat", on by default) are the same fixed texts the emails had; AI drafts are still never sent on their own.
-- **Staff dark mode** follows the device setting; there is no switch in the app yet. The login page keeps the old look.
+- **Staff dark mode** is chosen per staff member (Automático, Claro or Oscuro). The login page keeps the old look and follows the device.
 - **Emails are sent inside database transactions** in a few jobs. A rare failure after sending could send a reminder twice; it never loses one.
 
 ---

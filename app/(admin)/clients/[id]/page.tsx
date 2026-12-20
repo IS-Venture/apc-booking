@@ -14,19 +14,20 @@ import { saveClient, mergeClient } from "../actions";
 import { money } from "@/lib/format";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { serviceNameIn } from "@/lib/calendar";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
   const { id } = await params;
   const sp = await searchParams;
   const staff = await requireStaff("clients");
-  const { tr, te, fd, fdt } = await getStaffI18n();
+  const { tr, te, fd, fdt, locale } = await getStaffI18n();
   const d = await asStaff(staff.id, async (tx) => {
     const [c] = await tx.select().from(clients).where(eq(clients.id, id));
     if (!c) return null;
     const q = (sp.dup ?? "").trim();
     return {
       c,
-      appts: await tx.select({ a: appointments, s: services.nameEs, artist: artists.name, color: artists.color }).from(appointments)
+      appts: await tx.select({ a: appointments, s: serviceNameIn(locale), artist: artists.name, color: artists.color }).from(appointments)
         .leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
         .where(eq(appointments.clientId, id)).orderBy(desc(appointments.startsAt)).limit(100),
       inquiries: (await tx.select({ i: bridalInquiries, artist: artists.name }).from(bridalInquiries).leftJoin(artists, eq(artists.id, bridalInquiries.artistId))
