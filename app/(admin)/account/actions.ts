@@ -1,5 +1,6 @@
 "use server";
-import { requireStaff, checkPassword, hasPassword, refreshSession, removePassword, storePassword } from "@/lib/auth/session";
+import { requireStaff, checkPassword, hasPassword, logout, refreshSession, removePassword, storePassword } from "@/lib/auth/session";
+import { redirect } from "next/navigation";
 import { passwordProblem } from "@/lib/auth/password";
 import { isLimited, recordAttempt } from "@/lib/auth/rate-limit";
 import { clientIp } from "@/lib/auth/session";
@@ -35,4 +36,10 @@ export async function deletePassword() {
   const staff = await requireStaff();
   await removePassword(staff.id);
   back(PAGE, { ok: "Contraseña quitada. Entra con el enlace al correo." });
+}
+
+/** Signs out from this device (the "Cerrar sesión" button on Mi cuenta). */
+export async function signOutHere() {
+  await logout();
+  redirect("/login");
 }
