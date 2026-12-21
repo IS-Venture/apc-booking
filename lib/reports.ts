@@ -12,11 +12,11 @@ export async function loadReport(tx: Tx, from: string, to: string, today: string
   const q = async <T extends Row>(tx: Tx, s: ReturnType<typeof sql>) => (await tx.execute(s)) as unknown as T[];
   return {
     revenue: await q<{ method: string; n: number; total: number }>(tx, sql`select method, count(*)::int n, sum(amount_cents)::int total from payments where received_at >= ${a} and received_at < ${b} group by 1 order by 3 desc`),
-    byService: await q<{ name: string; n: number; done: number; noshow: number; cancelled: number; value: number }>(tx, sql`
-      select coalesce(s.name_es, case when a.bridal_booking_id is not null then 'Boda' else 'Bloque libre' end) name, count(*)::int n,
+    byService: await q<{ name: string; name_en: string | null; n: number; done: number; noshow: number; cancelled: number; value: number }>(tx, sql`
+      select coalesce(s.name_es, case when a.bridal_booking_id is not null then 'Boda' else 'Bloque libre' end) name, max(s.name_en) name_en, count(*)::int n,
         count(*) filter (where a.status in ('completed','confirmed'))::int done, count(*) filter (where a.status='no_show')::int noshow,
         count(*) filter (where a.status='cancelled')::int cancelled, coalesce(sum(a.price_cents) filter (where a.status in ('completed','confirmed')),0)::int value
-      from appointments a left join services s on s.id=a.service_id where a.starts_at >= ${a} and a.starts_at < ${b} group by 1 order by 2 desc`),
+      from appointments a left join services s on s.id=a.service_id where a.starts_at >= ${a} and a.starts_at < ${b} group by 1 order by 3 desc`),
     byArtist: await q<{ name: string; color: string; n: number; hours: number }>(tx, sql`
       select ar.name, ar.color, count(*)::int n, round(sum(extract(epoch from (a.ends_at-a.starts_at))/3600)::numeric,1)::float hours
       from appointments a join artists ar on ar.id=a.artist_id where a.starts_at >= ${a} and a.starts_at < ${b} and a.status in ('confirmed','completed') group by 1, 2 order by 4 desc`),

@@ -260,7 +260,8 @@ Everything a client sees works in Spanish and English, and so does the staff app
   - staff download either one: "PDF en español" / "PDF en inglés" in the quote editor (a dot marks her language), and a small link for the other language under the big PDF buttons on the bride page;
   - the editor has an "Español | Inglés" switch above the lines. The English side marks each text that has no English (orange field, count on the switch) and says where to write it: here for this quote, or in Ajustes for the next ones;
   - a text with no English is shown in Spanish on the English page and PDF. A new quote gets its English from Ajustes, and an Ajustes field left empty stays empty in English, so the editor can flag it;
-  - quotes made before this change: an English quote keeps its English text, a Spanish one has no English until it is written or "Recalcular nueva versión" is used.
+  - quotes made before this change got the other language too (migration 0023, run `pnpm db:migrate`): every text the app wrote itself (package, socials, hair, travel, hotel, extras, descriptions, terms). A text typed or edited by hand is left as it is, so check it in the editor or use "Recalcular nueva versión". The text in the bride's own language never changes.
+- The staff app shows the studio's own texts in the reader's language too: quote lines on the bride page and in the review, service names in Pagos a artistas, Reportes (and its CSV) and Captura rápida, conversation tags, payment names on the client page, and the lists in Ajustes. Messages, client notes and quick replies stay in the language they were written in.
 - **Error messages** (slot just taken, quote expired, too late to change, etc.) are shown in the visitor's language.
 - **Studio texts get an English field next to the Spanish one**. An empty English field falls back to the Spanish text. The English fields are:
   - Ajustes → Servicios: name, description;

@@ -3,14 +3,16 @@ import { useState, useTransition } from "react";
 import { bulkSave, type BulkRow, type BulkResult } from "../actions";
 import { T, useTr } from "@/components/staff-lang";
 
-type Opt = { id: string; name: string };
+/** other = the name in the other language, so pasted rows match in Spanish or English */
+type Opt = { id: string; name: string; other?: string | null };
 const EMPTY = (date: string): BulkRow => ({ date, time: "", artistId: "", serviceId: "", durationMin: "", clientName: "", phone: "", notes: "" });
 const COLS: (keyof BulkRow)[] = ["date", "time", "artistId", "serviceId", "durationMin", "clientName", "phone", "notes"];
 
 function matchByName(list: Opt[], text: string): string {
   const t = text.trim().toLowerCase();
   if (!t) return "";
-  return (list.find((o) => o.name.toLowerCase() === t) ?? list.find((o) => o.name.toLowerCase().startsWith(t)) ?? list.find((o) => o.name.toLowerCase().includes(t)))?.id ?? "";
+  const any = (ok: (name: string) => boolean) => list.find((o) => [o.name, o.other].some((n) => !!n && ok(n.toLowerCase())));
+  return (any((n) => n === t) ?? any((n) => n.startsWith(t)) ?? any((n) => n.includes(t)))?.id ?? "";
 }
 
 /** Accepts 2026-12-09, 9/12/2026, 9/12 (current year) */
@@ -74,7 +76,7 @@ export function BulkGrid({ artists, services, today }: { artists: Opt[]; service
     <div className="card overflow-x-auto p-3">
       <details className="mb-3">
         <summary className="cursor-pointer text-sm font-medium"><T>Pegar desde Excel / Google Sheets</T></summary>
-        <textarea rows={4} className="input mt-2 font-mono text-xs" placeholder={"9/12/2026\t10:00\tCarla\tMaquillaje social\t\tMaría López\t33 1234 5678\tboda civil"}
+        <textarea rows={4} className="input mt-2 font-mono text-xs" placeholder={["9/12/2026", "10:00", "Carla", tr("Maquillaje social"), "", "María López", "33 1234 5678", tr("boda civil")].join("\t")}
           onPaste={(e) => { e.preventDefault(); importText(e.clipboardData.getData("text")); }} aria-label={tr("Pegar filas")} />
         <p className="text-xs text-muted"><T>Pega aquí las filas copiadas; se agregan a la tabla para revisarlas antes de guardar. Artista y servicio se reconocen por nombre.</T></p>
       </details>

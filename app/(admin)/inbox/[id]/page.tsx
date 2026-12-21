@@ -205,12 +205,12 @@ export default async function ConversationPage({ params, searchParams }: { param
               <form action={updateConversation} className="space-y-2.5"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="tags" value="" />
                 <div className="flex flex-wrap gap-1.5">{d.s["inbox.tags"].map((tg) => (
                   <label key={tg} className="cursor-pointer rounded-[6px] bg-fill px-2 py-0.5 text-xs font-semibold text-ink/80 has-checked:bg-primary/12 has-checked:text-primary">
-                    <input type="checkbox" name="tags" value={tg} defaultChecked={c.tags.includes(tg)} className="sr-only" />{tg}
+                    <input type="checkbox" name="tags" value={tg} defaultChecked={c.tags.includes(tg)} className="sr-only" /><T>{tg}</T>
                   </label>
                 ))}</div>
                 <SubmitButton className="btn-sm"><T>Guardar etiquetas</T></SubmitButton>
               </form>
-            ) : <div className="flex flex-wrap gap-1.5">{c.tags.length ? c.tags.map((tg) => <Badge key={tg}>{tg}</Badge>) : <span className="text-sm text-muted">—</span>}</div>}
+            ) : <div className="flex flex-wrap gap-1.5">{c.tags.length ? c.tags.map((tg) => <Badge key={tg}><T>{tg}</T></Badge>) : <span className="text-sm text-muted">—</span>}</div>}
           </Card>
           {d.notices.length > 0 && (
             <Card title="Avisos por enviar">

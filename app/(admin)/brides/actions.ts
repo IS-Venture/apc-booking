@@ -1,4 +1,5 @@
 "use server";
+import { trStaff } from "@/lib/staff-i18n";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -37,7 +38,8 @@ export async function updateInquiry(fd: FormData) {
         hairFor: (HAIR_FOR as string[]).includes(str(fd, "hairFor")) ? (str(fd, "hairFor") as HairFor) : before.hairFor,
         hairSocials: str(fd, "hairInterest") === "no" || str(fd, "hairFor") === "bride" ? 0 : Math.max(0, int(fd, "hairSocials", 0)),
         notes: str(fd, "notes") || null,
-        nextAction: str(fd, "nextAction") || null,
+        // the box shows an automatic action in the reader's language: left as it was, the stored (Spanish) text stays
+        nextAction: before.nextAction && str(fd, "nextAction") === trStaff(before.nextAction, "en") ? before.nextAction : str(fd, "nextAction") || null,
         nextActionAt: str(fd, "nextActionAt") ? new Date(`${str(fd, "nextActionAt")}T15:00:00Z`) : null,
         assignedTo: str(fd, "assignedTo") || null,
       };

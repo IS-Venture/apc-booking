@@ -11,11 +11,13 @@ import { saveEntity, deleteEntity } from "../../actions";
 import { money, centsToInput } from "@/lib/format";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import type { Locale } from "@/lib/i18n";
 import { ColorField } from "@/components/color-field";
 import { ARTIST_SWATCHES } from "@/lib/colors";
 import { settingsHref, TOPIC_OF_ENTITY } from "../../topics";
 
 type Row = Record<string, unknown> & { id: string };
+type Tr = (text: string) => string;
 
 export default async function EntityPage({ params, searchParams }: { params: Promise<{ entity: string }>; searchParams: Promise<Record<string, string>> }) {
   const { entity } = await params;
@@ -26,7 +28,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
   if (key === "staff_users") redirect("/settings/users");
   const def = ENTITIES[key];
   const staff = await requireStaff(def.perm);
-  const { tr } = await getStaffI18n();
+  const { tr, locale } = await getStaffI18n();
   // labels, help and option names are written in Spanish in lib/admin/entities.ts
   const fields = (def.fields as FieldDef[]).map((f) => ({ ...f, label: tr(f.label), help: f.help && tr(f.help), options: f.options?.map((o) => ({ ...o, label: tr(o.label) })) }));
 
@@ -38,7 +40,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
     for (const f of fields.filter((f) => f.type === "ref")) {
       const rt = ENTITIES[f.ref!.entity as EntityKey].table as unknown as PgTable & Record<string, never>;
       const rr = (await tx.select().from(rt)) as Row[];
-      refs[f.key] = rr.map((r) => ({ id: r.id, label: String(r[f.ref!.label]) })).sort((a, b) => a.label.localeCompare(b.label));
+      refs[f.key] = rr.map((r) => ({ id: r.id, label: String(inLang(r, f.ref!.label, locale)) })).sort((a, b) => a.label.localeCompare(b.label));
     }
     return { rows, refs };
   });
@@ -50,7 +52,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
       <PageHeader title={def.title} subtitle={"description" in def ? def.description : undefined /* PageHeader translates both */} actions={<Link href={settingsHref(TOPIC_OF_ENTITY[key])} className="btn"><T>← Ajustes</T></Link>} />
       <Flash sp={sp} />
       <Card title="Agregar" className="mb-4">
-        <EntityForm entity={key} fields={fields} refs={refs} ret={ret} />
+        <EntityForm tr={tr} entity={key} fields={fields} refs={refs} ret={ret} />
       </Card>
       <div className="card overflow-x-auto">
         <table className="table">
@@ -60,7 +62,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                {listFields.map((f) => <td key={f.key}>{display(f, r[f.key], refs)}</td>)}
+                {listFields.map((f) => <td key={f.key}>{display(f, f.translated ? tr(String(r[f.key] ?? "")) : inLang(r, f.key, locale), refs)}</td>)}
                 <td className="text-right">
                   <details className="group">
                     <summary className="btn btn-sm cursor-pointer list-none"><T>Editar</T></summary>
@@ -75,7 +77,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
                             <SubmitButton className="btn-danger btn-sm" confirm="¿Borrar este registro?"><T>Borrar</T></SubmitButton>
                           </form>
                         </div>
-                        <EntityForm entity={key} fields={fields} refs={refs} ret={ret} row={r} />
+                        <EntityForm tr={tr} entity={key} fields={fields} refs={refs} ret={ret} row={r} />
                         <a href={ret} className="link mt-3 inline-block text-xs"><T>Cerrar</T></a>
                       </div>
                     </div>
@@ -89,6 +91,12 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
       </div>
     </>
   );
+}
+
+/** A studio text (nameEs, includesEs…) in the staff member's language: its English (nameEn…) when there is one. */
+function inLang(r: Row, key: string, locale: Locale) {
+  const en = locale === "en" && key.endsWith("Es") ? r[`${key.slice(0, -2)}En`] : null;
+  return typeof en === "string" && en.trim() ? en : r[key];
 }
 
 function display(f: FieldDef, v: unknown, refs: Record<string, { id: string; label: string }[]>) {
@@ -107,7 +115,7 @@ function display(f: FieldDef, v: unknown, refs: Record<string, { id: string; lab
   }
 }
 
-function EntityForm({ entity, fields, refs, ret, row }: { entity: string; fields: FieldDef[]; refs: Record<string, { id: string; label: string }[]>; ret: string; row?: Row }) {
+function EntityForm({ tr, entity, fields, refs, ret, row }: { tr: Tr; entity: string; fields: FieldDef[]; refs: Record<string, { id: string; label: string }[]>; ret: string; row?: Row }) {
   return (
     <form action={saveEntity} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <input type="hidden" name="_entity" value={entity} />
@@ -119,7 +127,7 @@ function EntityForm({ entity, fields, refs, ret, row }: { entity: string; fields
         return (
           <label key={f.key} className={`block ${wide}`}>
             <span className="label">{f.label}{f.required && " *"}</span>
-            {input(f, v, refs, !row)}
+            {input(f, v, refs, !row, tr)}
             {f.help && <span className="mt-1 block text-[11px] text-muted">{f.help}</span>}
           </label>
         );
@@ -131,7 +139,7 @@ function EntityForm({ entity, fields, refs, ret, row }: { entity: string; fields
   );
 }
 
-function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label: string }[]>, isNew: boolean) {
+function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label: string }[]>, isNew: boolean, tr: Tr) {
   const name = f.key;
   switch (f.type) {
     case "textarea": return <textarea name={name} defaultValue={(v as string) ?? ""} rows={4} className="input" required={f.required} />;
@@ -162,7 +170,7 @@ function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label
       </select>
     );
     case "ranges": return <input name={name} defaultValue={formatRanges(v)} className="input" placeholder="11-01:01-15, 03-15:05-31" />;
-    case "tags": return <input name={name} defaultValue={((v as string[]) ?? []).join(", ")} className="input" placeholder="novia, pagos" />;
+    case "tags": return <input name={name} defaultValue={((v as string[]) ?? []).join(", ")} className="input" placeholder={tr("novia, pagos")} />;
     default: return <input name={name} defaultValue={(v as string) ?? ""} className="input" required={f.required} />;
   }
 }

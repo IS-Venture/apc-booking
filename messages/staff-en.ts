@@ -319,6 +319,10 @@ export const STAFF_EN: Record<string, string> = {
   "Citas": "Appointments",
   "Última": "Last",
   "novia": "bride",
+  // default conversation tags (Ajustes → inbox.tags)
+  "social": "event makeup",
+  "pregunta de precio": "price question",
+  "otro": "other",
   "Sin resultados.": "No results.",
   "Aún no hay clientas.": "No clients yet.",
   // inbox
@@ -911,6 +915,16 @@ export const STAFF_EN: Record<string, string> = {
   "Recordatorio de pago": "Payment reminder",
   "Cita confirmada": "Appointment confirmed",
   "Cita cancelada": "Appointment cancelled",
+  // names of the message templates the app creates (db/seed.ts)
+  "Enlace de acceso (staff)": "Sign-in link (staff)",
+  "Restablecer contraseña (staff)": "Reset password (staff)",
+  "WhatsApp: seguimiento de cotización": "WhatsApp: quote follow-up",
+  "WhatsApp: recordatorio de saldo": "WhatsApp: balance reminder",
+  "WhatsApp: recordatorio de cita": "WhatsApp: appointment reminder",
+  "WhatsApp: fecha ocupada, ofrecer otra opción": "WhatsApp: date taken, offer another option",
+  "Maquillaje social": "Event makeup",
+  "boda civil": "civil wedding",
+  "novia, pagos": "bride, payments",
   "Cita reprogramada": "Appointment rescheduled",
   // artist prices and photos (online booking)
   "Precio inválido": "Invalid price",
@@ -1267,6 +1281,8 @@ export const STAFF_EN: Record<string, string> = {
   "Aparece debajo de la línea de peinado en la cotización.": "Shown under the hair line on the quote.",
   "Peinado: qué incluye (inglés)": "Hair: what it includes (English)",
   "Novia en el estudio": "Bride in the studio",
+  "Novia en Guadalajara (fuera del estudio)": "Bride in Guadalajara (outside the studio)",
+  "Novia en otra ciudad (más traslado)": "Bride in another city (plus travel)",
   "Vacío = su precio en Guadalajara, o el del paquete de su nivel.": "Empty = her Guadalajara price, or her level's package price.",
   "Novia en Guadalajara": "Bride in Guadalajara",
   "Fuera del estudio, sin traslado. Vacío = precio del paquete de su nivel.": "Outside the studio, no travel. Empty = her level's package price.",

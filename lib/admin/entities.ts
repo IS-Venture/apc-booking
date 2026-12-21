@@ -9,6 +9,8 @@ export type FieldType = "text" | "textarea" | "int" | "money" | "bool" | "time" 
 export type FieldDef = {
   key: string; label: string; type: FieldType; required?: boolean; help?: string;
   options?: { value: string; label: string }[]; ref?: { entity: string; label: string }; nullable?: boolean; list?: boolean;
+  /** a name the app itself created: the list shows it in the staff member's language */
+  translated?: boolean;
 };
 export type EntityDef = {
   title: string; description?: string; table: unknown; perm: Permission; fields: FieldDef[];
@@ -183,7 +185,7 @@ export const ENTITIES = {
     description: "Correos y textos de WhatsApp. Usa {{name}}, {{date}}, {{amount}}, etc. No cambies la clave.",
     fields: [
       { key: "key", label: "Clave", type: "text", required: true, list: true },
-      { key: "name", label: "Nombre", type: "text", required: true, list: true },
+      { key: "name", label: "Nombre", type: "text", required: true, list: true, translated: true },
       { key: "channel", label: "Canal", type: "select", options: [{ value: "email", label: "Correo" }, { value: "whatsapp", label: "WhatsApp" }], list: true },
       { key: "subjectEs", label: "Asunto", type: "text", nullable: true },
       { key: "bodyEs", label: "Texto", type: "textarea", required: true },
