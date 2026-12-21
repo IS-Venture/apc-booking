@@ -4,6 +4,7 @@ import { submitKeepingValues } from "@/components/keep-values";
 import { submitBridalForm, type FormState } from "./actions";
 import { fmt, type PublicDict } from "@/messages/public";
 import { StepHeader, StepSummary, validateWithin } from "@/components/form-steps";
+import { clock } from "@/lib/clock";
 import { hairRuleFor, hairSocialsOptions, type HairFor, type HairRule, type SocialArtistRule } from "@/lib/availability/bridal";
 
 type Spot = { available: boolean; fewSpots: boolean };
@@ -18,6 +19,9 @@ type ArtistCard = Card & { id: string; name: string; color: string; photoUrl: st
 type Dest = { id: string; name: string; atStudio: boolean; requiresTravel: boolean };
 type Helper = { id: string; name: string; price: string };
 type HairInfo = { price: string; socialPrice: string; included: number; includes: string | null; rule: HairRule };
+
+/** Times she can choose to be ready by: every half hour from 6:00 to 21:00. */
+const READY_TIMES = Array.from({ length: 31 }, (_, i) => `${String(6 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
@@ -151,16 +155,19 @@ export function BridalForm(p: {
           </label>
           {dest === "other" && <label><span className="label">{t.which}</span><input name="destinationOther" className="input" /></label>}
           <label><span className="label">{t.venue}</span><input name="venue" className="input" /></label>
-          <label className="min-w-0"><span className="label">{t.readyBy}</span><input type="time" name="readyByTime" className="input" /><span className="mt-1 block text-[11px] text-muted">{t.readyByHelp}</span></label>
+          <label className="min-w-0"><span className="label">{t.readyBy}</span>
+            <select name="readyByTime" className="input"><option value="">{t.readyByUnknown}</option>{READY_TIMES.map((v) => <option key={v} value={v}>{clock(v, p.locale)}</option>)}</select>
+          </label>
           {place !== "studio" && (
-            <fieldset className="sm:col-span-2">
-              <legend className="label">{t.socials}</legend>
-              <p className="text-[11px] text-muted">{fmt(t.socialsHelp, rule)}</p>
+            <div className="mt-4 border-t border-line pt-6 sm:col-span-2"><fieldset>
+              <legend><h3 className="text-2xl">{t.socials}</h3></legend>
+              {freeHelpers.length > 0 && rule.min > 1 && <p className="mt-2 text-sm font-medium">{fmt(t.socialsMin, { min: rule.min })}</p>}
+              <p className="mt-1 text-sm text-muted">{fmt(t.socialsHelp, { max: rule.max })}</p>
               {freeHelpers.length ? (
-                <div className="mt-2 space-y-2">
+                <div className="mt-4 space-y-3">
                   {freeHelpers.map((h) => (
-                    <label key={h.id} className="flex items-center justify-between gap-3 rounded-md border border-line p-2 text-sm">
-                      <span className="min-w-0"><span className="font-medium">{h.name}</span> <span className="text-muted">· {fmt(t.perSocial, { price: h.price })}</span></span>
+                    <label key={h.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-3 text-base">
+                      <span className="min-w-0"><span className="block font-medium">{h.name}</span> <span className="block text-sm text-muted">{fmt(t.perSocial, { price: h.price })}</span></span>
                       <select name={`social_${h.id}`} defaultValue="0" className="input w-auto" aria-label={`${t.socials}: ${h.name}`}>
                         <option value="0">{t.socialsNone}</option>
                         {counts.map((n) => <option key={n} value={n}>{n}</option>)}
@@ -169,8 +176,9 @@ export function BridalForm(p: {
                   ))}
                 </div>
               ) : <p className="mt-1 text-sm text-muted">{t.noHelpers}</p>}
-            </fieldset>
+            </fieldset></div>
           )}
+          <h3 className="mt-4 border-t border-line pt-6 text-2xl sm:col-span-2">{t.hairTitle}</h3>
           <label className="sm:col-span-2"><span className="label">{t.hair}</span>
             <select name="hairInterest" value={hairWanted} onChange={(e) => setHairWanted(e.target.value)} className="input">{p.hair.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select>
             {p.hairInfo && <span className="mt-1 block text-[11px] text-muted">{fmt(t.hairPackage, { price: p.hairInfo.price })} {p.hairInfo.includes ?? fmt(t.hairIncludes, { n: p.hairInfo.included })} {fmt(t.hairExtra, { price: p.hairInfo.socialPrice })}</span>}
