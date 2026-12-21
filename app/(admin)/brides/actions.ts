@@ -15,6 +15,7 @@ import { getSettings } from "@/lib/settings";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { todayLocal } from "@/lib/time";
 import { audit } from "@/lib/audit";
+import { HAIR_FOR, type HairFor } from "@/lib/availability/bridal";
 
 const inqPath = (id: string) => `/brides/${id}`;
 const qPath = (inq: string, q: string) => `/brides/${inq}/quotes/${q}`;
@@ -33,7 +34,8 @@ export async function updateInquiry(fd: FormData) {
         readyByTime: str(fd, "readyByTime") || null,
         extraSocials: Math.max(0, int(fd, "extraSocials", 0)),
         hairInterest: (str(fd, "hairInterest") || "no") as "yes" | "unsure" | "no",
-        hairSocials: str(fd, "hairInterest") === "no" ? 0 : Math.max(0, int(fd, "hairSocials", 0)),
+        hairFor: (HAIR_FOR as string[]).includes(str(fd, "hairFor")) ? (str(fd, "hairFor") as HairFor) : before.hairFor,
+        hairSocials: str(fd, "hairInterest") === "no" || str(fd, "hairFor") === "bride" ? 0 : Math.max(0, int(fd, "hairSocials", 0)),
         notes: str(fd, "notes") || null,
         nextAction: str(fd, "nextAction") || null,
         nextActionAt: str(fd, "nextActionAt") ? new Date(`${str(fd, "nextActionAt")}T15:00:00Z`) : null,
@@ -59,6 +61,15 @@ export async function assignArtists(fd: FormData) {
   try {
     clashes = await asStaff(staff.id, async (tx) => {
       const before = await tx.select().from(bridalInquiries).where(eq(bridalInquiries.id, id));
+      // the hairstylist's row also says whose hair she does and for how many guests
+      if (before[0] && before[0].hairInterest !== "no" && (HAIR_FOR as string[]).includes(str(fd, "hairFor"))) {
+        const hairFor = str(fd, "hairFor") as HairFor;
+        const hairSocials = hairFor === "bride" ? 0 : fd.has("hairSocials") ? Math.max(0, int(fd, "hairSocials", 0)) : before[0].hairSocials;
+        if (hairFor !== before[0].hairFor || hairSocials !== before[0].hairSocials) {
+          await tx.update(bridalInquiries).set({ hairFor, hairSocials }).where(eq(bridalInquiries.id, id));
+          await audit(tx, staff.id, "inquiry.update", "bridal_inquiries", id, { hairFor: before[0].hairFor, hairSocials: before[0].hairSocials }, { hairFor, hairSocials });
+        }
+      }
       // each picker sends an artist and how many socials she does (same order); empty pickers are left out
       const ids = fd.getAll("socialId").map(String);
       const counts = fd.getAll("socialCount").map((x) => Math.max(0, Math.floor(Number(x) || 0)));
@@ -143,6 +154,8 @@ export async function saveQuote(fd: FormData) {
         map = (id: string) => copy.lineMap[id] ?? "";
       }
       const ids = fd.getAll("lineId").map(String);
+      // the English texts: a field the form does not send (e.g. the assistant changing one line) is kept as it is
+      const en = (k: string) => (fd.has(k) ? { v: str(fd, k).trim() || null } : null);
       for (const [n, oldId] of ids.entries()) {
         const lid = map(oldId);
         if (!lid) continue;
@@ -150,18 +163,30 @@ export async function saveQuote(fd: FormData) {
         let unit = parseMoneyToCents(str(fd, `unit_${oldId}`));
         const kind = str(fd, `kind_${oldId}`) as LineKind;
         if (kind === "discount") unit = -Math.abs(unit);
+        const labelEn = en(`label_en_${oldId}`);
+        const descEn = en(`desc_en_${oldId}`);
         await tx.update(quoteLines).set({
-          sort: n, kind, labelEs: str(fd, `label_${oldId}`) || "Concepto", description: str(fd, `desc_${oldId}`).trim() || null, qty: Math.max(0, int(fd, `qty_${oldId}`, 1)), unitCents: unit,
+          sort: n, kind, labelEs: str(fd, `label_${oldId}`) || str(fd, `label_en_${oldId}`) || "Concepto", description: str(fd, `desc_${oldId}`).trim() || null, qty: Math.max(0, int(fd, `qty_${oldId}`, 1)), unitCents: unit,
+          ...(labelEn ? { labelEn: labelEn.v } : {}), ...(descEn ? { descriptionEn: descEn.v } : {}),
           optional: bool(fd, `opt_${oldId}`), selected: bool(fd, `opt_${oldId}`) ? bool(fd, `sel_${oldId}`) : true,
         }).where(and(eq(quoteLines.id, lid), eq(quoteLines.quoteId, target)));
       }
-      if (str(fd, "new_label")) {
-        const kind = (str(fd, "new_kind") || "other") as LineKind;
-        let unit = parseMoneyToCents(str(fd, "new_unit"));
+      // new lines: any number of rows ("newRow" = each row's number; its fields end in _<number>),
+      // plus the single unnumbered row the assistant sends (new_label, new_qty…). Rows without a concept are skipped.
+      const added = [...fd.getAll("newRow").map((k) => `_${String(k).replace(/\D/g, "")}`), ""];
+      for (const [n, sfx] of added.entries()) {
+        // a line typed only in English gets the same text as its Spanish one
+        const label = str(fd, `new_label${sfx}`) || str(fd, `new_label_en${sfx}`);
+        if (!label) continue;
+        const kind = (str(fd, `new_kind${sfx}`) || "other") as LineKind;
+        let unit = parseMoneyToCents(str(fd, `new_unit${sfx}`));
         if (kind === "discount") unit = -Math.abs(unit);
-        await tx.insert(quoteLines).values({ quoteId: target, sort: ids.length, kind, labelEs: str(fd, "new_label"), description: str(fd, "new_desc").trim() || null, qty: Math.max(1, int(fd, "new_qty", 1)), unitCents: unit, optional: bool(fd, "new_opt"), selected: !bool(fd, "new_opt") || bool(fd, "new_sel") });
+        const optional = bool(fd, `new_opt${sfx}`);
+        await tx.insert(quoteLines).values({ quoteId: target, sort: ids.length + n, kind, labelEs: label, description: str(fd, `new_desc${sfx}`).trim() || null, labelEn: str(fd, `new_label_en${sfx}`).trim() || null, descriptionEn: str(fd, `new_desc_en${sfx}`).trim() || null, qty: Math.max(1, int(fd, `new_qty${sfx}`, 1)), unitCents: unit, optional, selected: !optional || bool(fd, `new_sel${sfx}`) });
       }
-      await tx.update(quotes).set({ notesEs: str(fd, "notesEs") || null, termsEs: str(fd, "termsEs") || null, validUntil: str(fd, "validUntil") || null, status: "draft", aiCheck: null }).where(eq(quotes.id, target));
+      const notesEn = en("notesEn");
+      const termsEn = en("termsEn");
+      await tx.update(quotes).set({ notesEs: str(fd, "notesEs") || null, termsEs: str(fd, "termsEs") || null, ...(notesEn ? { notesEn: notesEn.v } : {}), ...(termsEn ? { termsEn: termsEn.v } : {}), validUntil: str(fd, "validUntil") || null, status: "draft", aiCheck: null }).where(eq(quotes.id, target));
       await recomputeQuote(tx, target);
     });
   } catch (e) {
@@ -174,19 +199,22 @@ export async function saveQuote(fd: FormData) {
 export async function sendQuoteAction(fd: FormData) {
   const inq = str(fd, "inquiryId");
   const qid = str(fd, "quoteId");
+  // the bride's page marks a quote as sent to share its PDF from there: back to her page
+  const to = str(fd, "ret") === "bride" ? inqPath(inq) : qPath(inq, qid);
   const staff = await requireStaff("quotes");
   let via: string | null = null;
   try {
     via = (await asStaff(staff.id, (tx) => sendQuote(tx, qid, staff.id, { email: bool(fd, "email") }))).notice?.via ?? null;
   } catch (e) {
     if (isRedirect(e)) throw e;
-    back(qPath(inq, qid), { error: friendlyError(e) });
+    back(to, { error: friendlyError(e) });
   }
   revalidatePath("/brides");
-  back(qPath(inq, qid), {
+  back(to, {
     ok: via === "email" ? "Cotización enviada por correo. Comparte también el enlace por WhatsApp."
       : via === "chat_api" ? "Cotización enviada por WhatsApp/Instagram."
       : via === "pending" ? "Cotización lista. El mensaje para la clienta quedó en Hoy → Avisos por enviar (envíalo desde el teléfono)."
+      : str(fd, "ret") === "bride" ? "Cotización marcada como enviada. Ya puedes compartir el PDF."
       : "Cotización marcada como enviada. Comparte el enlace.",
   });
 }

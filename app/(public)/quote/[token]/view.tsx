@@ -23,6 +23,9 @@ export function QuoteView(p: {
   const total = useMemo(() => p.lines.reduce((s, l) => s + (counts(l) ? l.qty * l.unitCents : 0), 0), [p.lines, sel]); // eslint-disable-line react-hooks/exhaustive-deps
   const deposit = Math.min(total, p.deposit.type === "fixed" ? p.deposit.value : Math.round((total * p.deposit.value) / 100));
   const canAccept = p.status === "sent";
+  // optional lines can be tried on any version (staff preview a draft the same way the bride sees it);
+  // only an accepted quote keeps them fixed, as she chose them. Nothing is saved until she accepts.
+  const canToggle = p.status !== "accepted";
   const hasOptional = p.lines.some((l) => l.optional);
   const sections = quoteSections(p.lines, counts);
   return (
@@ -42,7 +45,7 @@ export function QuoteView(p: {
             {sec.lines.map((l) => l.optional ? (
               <label key={l.id} className="flex cursor-pointer items-baseline justify-between gap-4 py-1.5 pl-8 pr-5 text-sm">
                 <span className="flex items-center gap-2">
-                  <input type="checkbox" name="optional" value={l.id} checked={!!sel[l.id]} disabled={!canAccept} onChange={(e) => setSel((s) => ({ ...s, [l.id]: e.target.checked }))} />
+                  <input type="checkbox" name="optional" value={l.id} checked={!!sel[l.id]} disabled={!canToggle} onChange={(e) => setSel((s) => ({ ...s, [l.id]: e.target.checked }))} />
                   <span>{l.label}{l.qty > 1 && <span className="text-muted"> × {l.qty}</span>} <span className="text-xs text-muted">· {L.optionalTag}</span>{l.description && <span className="block whitespace-pre-line text-xs text-muted">{l.description}</span>}</span>
                 </span>
                 <span className={sel[l.id] ? "text-muted" : "text-muted line-through"}>{lineAmount(l, p.currency)}</span>

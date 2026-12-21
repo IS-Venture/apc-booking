@@ -42,10 +42,11 @@ export function checkQuoteRules(i: QuoteCheckInput): QuoteIssue[] {
     if (changed.length) out.push({ severity: "warning", message: `Las artistas asignadas cambiaron (${changed.join(", ")}): genera una nueva versión para que la cotización las nombre.` });
   }
   const socials = i.lines.filter((l) => l.kind === "socials").reduce((s, l) => s + l.qty, 0);
-  if (i.inquiry.extraSocials > 0 && socials !== i.inquiry.extraSocials) out.push({ severity: "warning", message: `La novia pidió ${i.inquiry.extraSocials} socials y la cotización tiene ${socials}.` });
+  if (i.inquiry.extraSocials > 0 && socials !== i.inquiry.extraSocials) out.push({ severity: "warning", message: `La novia pidió ${i.inquiry.extraSocials} sociales y la cotización tiene ${socials}.` });
   if (i.inquiry.hairInterest === "yes" && !i.lines.some((l) => l.kind === "hair")) out.push({ severity: "warning", message: "La novia quiere peinado y no hay línea de peinado." });
   if (i.inquiry.requiresTravel && !i.lines.some((l) => l.kind === "travel")) out.push({ severity: "warning", message: "El destino requiere traslado y no hay línea de traslado." });
   if (i.quote.flags.includes("travel_manual")) out.push({ severity: "warning", message: "El traslado debe cotizarse a mano (destino sin tarifa)." });
+  if (i.quote.flags.includes("hair_manual") && i.lines.some((l) => l.kind === "hair" && l.unitCents === 0)) out.push({ severity: "warning", message: "Peinado solo de sociales: escribe el precio de los peinados." });
   if (i.quote.flags.includes("ready_time_unknown")) out.push({ severity: "info", message: "Falta la hora de estar lista: el hospedaje no se calculó." });
   for (const l of i.lines) {
     if (l.unitCents === 0 && l.kind !== "discount") out.push({ severity: "warning", message: `“${l.labelEs}” está en $0.` });

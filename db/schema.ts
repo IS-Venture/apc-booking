@@ -277,6 +277,8 @@ export const bridalInquiries = pgTable("bridal_inquiries", {
   hairInterest: text("hair_interest").$type<"yes" | "unsure" | "no">().notNull().default("no"),
   /** guests who want hair besides the bride (0015) */
   hairSocials: integer("hair_socials").notNull().default(0),
+  /** whose hair: bride and guests, only the bride, only the guests (0021) */
+  hairFor: text("hair_for").$type<"both" | "bride" | "guests">().notNull().default("both"),
   travelNotes: text("travel_notes"),
   howFound: text("how_found"),
   answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default({}),
@@ -317,9 +319,11 @@ export const quotes = pgTable("quotes", {
   currency: text("currency").notNull().default("MXN"),
   subtotalCents: integer("subtotal_cents").notNull().default(0),
   totalCents: integer("total_cents").notNull().default(0),
-  // notes, terms and line labels are written in the quote's language (column names predate English)
+  // notes and terms in Spanish and English, like the line texts (0022); the PDF and the bride's page pick one
   notesEs: text("notes_es"),
   termsEs: text("terms_es"),
+  notesEn: text("notes_en"),
+  termsEn: text("terms_en"),
   language: text("language").$type<"es" | "en">().notNull().default("es"),
   flags: jsonb("flags").$type<string[]>().notNull().default([]),
   aiCheck: jsonb("ai_check").$type<{ issues: { severity: string; message: string }[]; checkedAt: string } | null>(),
@@ -345,6 +349,9 @@ export const quoteLines = pgTable("quote_lines", {
   selected: boolean("selected").notNull().default(true),
   /** lighter text under the label, e.g. what the package includes (0011) */
   description: text("description"),
+  /** the same texts in English; null = not written in English, the Spanish is shown (0022) */
+  labelEn: text("label_en"),
+  descriptionEn: text("description_en"),
   sourceRuleId: text("source_rule_id"),
   /** the artist who does this line: her commission is a percent of it (0015); null = no artist */
   artistId: uuid("artist_id"),

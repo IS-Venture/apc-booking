@@ -3,7 +3,7 @@ import { loadQuote } from "@/lib/bridal/quotes";
 import { getStaff } from "@/lib/auth/session";
 import { getSettings } from "@/lib/settings";
 import { renderQuotePdf } from "@/lib/pdf/quote";
-import { t, asLocale, isLocale } from "@/lib/i18n";
+import { t, asLocale, isLocale, pick } from "@/lib/i18n";
 import { messages } from "@/messages/public";
 
 export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -14,7 +14,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   // same rule as the quote page: a draft is only for staff
   if (d.q.status === "draft" && !(await getStaff())) return new Response("Not found", { status: 404 });
   const s = await getSettings(db);
-  // the document follows the quote's language unless the link asks for another one
+  // the document follows the quote's language unless the link asks for another one (?lang=es / ?lang=en):
+  // all of it, the line texts, notes and terms included
   const asked = new URL(req.url).searchParams.get("lang");
   const lang = isLocale(asked) ? asked : asLocale(d.q.language);
   let pdf: Buffer;
@@ -26,9 +27,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
       quoteDate: d.q.sentAt ?? d.q.createdAt, version: d.q.version, statusLabel: d.q.status === "sent" ? null : t("quoteStatus", d.q.status, lang),
       client: d.client?.fullName ?? "", phone: d.client?.phoneE164 ?? null, venue: d.inq.venue, city: d.dest?.name ?? d.inq.destinationOther,
       weddingDate: d.inq.weddingDate, artists: d.artist?.name ?? t("option", d.inq.option, lang),
-      currency: d.q.currency, lines: d.lines,
+      currency: d.q.currency, lines: d.lines.map((l) => ({ ...l, labelEs: pick(lang, l.labelEs, l.labelEn), description: pick(lang, l.description, l.descriptionEn) })),
       deposit: d.inq.option === "ana_paula" ? s["payments.deposit_ana_paula"] : s["payments.deposit_team"], balanceMonths: s["payments.balance_months_before"],
-      validUntil: d.q.validUntil, notes: d.q.notesEs, terms: d.q.termsEs, locale: lang,
+      validUntil: d.q.validUntil, notes: pick(lang, d.q.notesEs, d.q.notesEn), terms: pick(lang, d.q.termsEs, d.q.termsEn), locale: lang,
     });
   } catch (e) {
     // without this the tab opens blank (an empty 500), which looks like the button did nothing

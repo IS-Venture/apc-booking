@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { destinations, packages } from "@/db/schema";
 import { submitInquiry, InquiryArtistError } from "@/lib/bridal/inquiry";
-import { hairSocialsAllowed, socialCountAllowed } from "@/lib/availability/bridal";
+import { HAIR_FOR, hairGuests, hairRuleFor, hairSocialsAllowed, socialCountAllowed, type HairFor } from "@/lib/availability/bridal";
 import { hairRuleOf, socialRule } from "@/lib/bridal/service";
 import { normalizeEmail, normalizePhone } from "@/lib/clients/normalize";
 import { todayLocal } from "@/lib/time";
@@ -46,15 +46,18 @@ export async function submitBridalForm(_prev: FormState, fd: FormData): Promise<
   const socials = picks.reduce((x, y) => x + y.n, 0);
   if (socials > s["bridal.max_extra_socials"]) return { error: e.socialsRule };
   const hairInterest = (["yes", "unsure", "no"].includes(g("hairInterest")) ? g("hairInterest") : "no") as "yes" | "unsure" | "no";
-  const hairSocials = hairInterest === "no" ? 0 : Math.max(0, Math.round(Number(g("hairSocials")) || 0));
+  const hairFor: HairFor = (HAIR_FOR as string[]).includes(g("hairFor")) ? (g("hairFor") as HairFor) : "both";
+  const hairSocials = hairInterest === "no" ? 0 : hairGuests(hairFor, Math.round(Number(g("hairSocials")) || 0));
   const [teamPkg] = await db.select().from(packages).where(and(eq(packages.option, "team"), eq(packages.active, true))).limit(1);
-  if (hairSocials > s["bridal.max_extra_socials"] || !hairSocialsAllowed(hairSocials, hairRuleOf(s, teamPkg))) return { error: e.hairRule };
+  if (hairSocials > s["bridal.max_extra_socials"] || !hairSocialsAllowed(hairSocials, hairRuleFor(hairRuleOf(s, teamPkg), hairFor))) return { error: e.hairRule };
+  // hair for her guests only needs at least one guest
+  if (hairInterest !== "no" && hairFor === "guests" && hairSocials < 1) return { error: e.hairGuestsRule };
   try {
     await db.transaction((tx) => submitInquiry(tx, {
       fullName: g("fullName"), phone: g("phone"), instagram: g("instagram"), email: g("email"), weddingDate: date, artistId: artist === "any" ? null : artist,
       destinationId: destId, destinationOther: g("destinationOther"), venue: g("venue"),
       readyByTime: /^\d{2}:\d{2}$/.test(g("readyByTime")) ? g("readyByTime") : null, extraSocials: socials, socials: picks,
-      hairInterest, hairSocials, howFound: g("howFound"), notes: g("notes"), language,
+      hairInterest, hairFor, hairSocials, howFound: g("howFound"), notes: g("notes"), language,
     }));
   } catch (err) {
     if (err instanceof InquiryArtistError) return { error: e.chooseArtist };

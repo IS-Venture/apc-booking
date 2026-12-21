@@ -146,6 +146,8 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 - The quote is grouped in sections with a subtotal each: **Servicios** (package, socials, hair), **Gastos de viaje / Travel fees** (location fee, hotel, and travel expenses such as "Viáticos de asistente (José)", checked bag, meals) and **Extras**, then discounts. Optional lines sit in their section with a checkbox. A line can carry a description in lighter text under it (the bridal makeup line gets what the artist's service includes); staff can edit it in the quote editor. The same grouping appears on the bride's page, the PDF and the staff editor. Each quote extra has an "Apartado en la cotización" field (Ajustes → Extras de cotización) to put it under Gastos de viaje or Extras; a line's type "Viáticos" puts a hand-added line under Gastos de viaje.
 - An unknown destination flags "travel to price manually".
 - The editor saves the whole line table. A sent quote is never edited in place: saving changes to it creates a new draft version (or use "Copiar como nueva versión"). The bride keeps seeing the sent version until the new one is sent; after that, her old link opens the newest version.
+- The bride's page puts her name large at the top (stage, wedding date, place, artist), then the steps from Solicitud to Boda. The quote comes first: its total in large type, the ways to hand it to her as large buttons (**Compartir PDF**: the phone's share sheet sends the file itself to WhatsApp or Instagram, shown only where the browser can share files; **Copiar mensaje**: a message in her language with the PDF download link and the online quote, the main button where files can't be shared; **Descargar PDF**), then its lines. A draft shows "Marcar como enviada para compartir el PDF" instead (it asks first if guest hair is still at $0), and an orange notice when guest hair has no price yet. Then the wedding details as tiles, the team as cards (what each artist does and for whom), payments. On the right: the next step (red when late, orange when due today) with "Escribirle por WhatsApp", "Hecho" (clears it) and "Posponer o cambiar"; contact; that day's availability. On phones the next step comes first.
+- The quote editor shows each section as a card. A line has its concept and amount in large type and its type, description, quantity, unit price and "Siempre incluida / Opcional · marcada / Opcional · sin marcar" below. Totals follow every keystroke. Each section has "Agregar línea" (several lines per save); the trash button asks "¿Quitar esta línea?" before removing a saved line. A bar at the bottom counts unsaved changes, with Descartar and Guardar cambios; while something is unsaved, sending and the review are disabled so a quote never goes out without the changes on screen.
 - Public quote page with the studio's colors: optional lines she can toggle with a live total, terms, payment schedule, Accept, and a PDF.
 - Accept re-checks that the quote is still valid and the bride's artist still free, creates the deposit and balance, and opens the deposit payment.
 - Expired quotes move to Perdida if the setting says so. Follow-up tasks after X days without an answer.
@@ -253,11 +255,19 @@ Everything a client sees works in Spanish and English, and so does the staff app
   - every link carries `?lang=en`, so the page opens in English;
   - the AI draft in the inbox, and the rule-based draft when AI is off;
   - the WhatsApp texts on the bride page.
+- **Every quote is kept in both languages.** Each line has a Spanish and an English text (concept and description), and the quote has notes and terms in both. This means:
+  - the bride's page and the PDF show one language in full, following `?lang=` (her own language by default);
+  - staff download either one: "PDF en español" / "PDF en inglés" in the quote editor (a dot marks her language), and a small link for the other language under the big PDF buttons on the bride page;
+  - the editor has an "Español | Inglés" switch above the lines. The English side marks each text that has no English (orange field, count on the switch) and says where to write it: here for this quote, or in Ajustes for the next ones;
+  - a text with no English is shown in Spanish on the English page and PDF. A new quote gets its English from Ajustes, and an Ajustes field left empty stays empty in English, so the editor can flag it;
+  - quotes made before this change: an English quote keeps its English text, a Spanish one has no English until it is written or "Recalcular nueva versión" is used.
 - **Error messages** (slot just taken, quote expired, too late to change, etc.) are shown in the visitor's language.
 - **Studio texts get an English field next to the Spanish one**. An empty English field falls back to the Spanish text. The English fields are:
   - Ajustes → Servicios: name, description;
-  - Paquetes de novia: name, includes;
-  - Extras Ana Paula: name;
+  - Paquetes de novia: name, includes, hair includes;
+  - Precios de novia por artista: includes;
+  - Extras de cotización: concept;
+  - Paquete en el estudio (Reglas y políticas): includes;
   - Plantillas de mensajes: subject, body;
   - Reglas y políticas: cancellation policy, bridal intro text, quote terms, bank details, "How did you hear about us" options.
 - The demo data has English versions of every email template, service, package and extra.
@@ -267,6 +277,7 @@ Everything a client sees works in Spanish and English, and so does the staff app
 2. Ajustes → Correos enviados shows the English cancellation email, and its link ends in `?lang=en`.
 3. Click **Español** at the top: the page switches, and the choice is remembered on the next page.
 4. With an English browser (or `/bridal`), fill in the bride form. As staff, open her: she has the **Inglés** badge, and her draft quote reads "Additional guest makeup", "Bridal hair"… Send it, then open "Vista de la novia" and the PDF: both are in English.
+5. In the quote editor, click "PDF en español": the whole PDF is in Spanish (lines, notes, terms, footer). "PDF en inglés" is all English. Switch the editor to **Inglés**, clear the English of a line, and the count and the orange field show it is missing.
 
 **Staff app in English**
 - Every staff member chooses **Español | English** at the top of the sidebar (in the top bar on a phone). The choice is saved on their user, so it follows them to any device, and the login page uses it after they sign out.
@@ -309,6 +320,7 @@ There is no "APC team" option any more. Every bride is tied to one artist, becau
   - Every option shows whether the artist is free, booked, at her limit, or in **another bride's pending quote** that day, and whether she already has another role on this wedding.
   - **One artist does one thing** per wedding: the bride's makeup, additional socials or hair. Saving the same artist in two roles is refused.
   - **Hair:** when the bride wants hair (yes or not sure), a free hair artist is picked as soon as she sends the form (one without another bride's pending quote first); staff can change her. The quote waits until a hair artist is set (or Peinado is "No"). If hair was optional and the bride leaves it out, the hair artist is not booked.
+  - **Whose hair** (bride form "¿Para quién es el peinado?", the hairstylist's row on her page, and "Editar datos de la boda"): **Novia + sociales** (the bridal hair package and the guests beyond it), **Solo novia** (the package only, no guests) or **Solo sociales** (no bridal package; the guest hair lines go on the quote at $0 with the flag "Peinado solo de sociales: escribe el precio a mano", and the main hairstylist shares the guests with additional ones when there are more than she does). The data row, the hairstylist picker and the team cards say whom each hairstylist does ("Peinado · novia + 3 sociales", "Peinadora adicional · 5 sociales").
   - **The quote names the artists:** "Maquillaje social adicional con Daniela y Fernanda", "Peinado novia con Héctor" (English: "Additional guest makeup with Daniela and Fernanda", "Bridal hair with Héctor"). If staff change the artists after the quote was made, the check before sending warns to make a new version.
   - "Generar cotización" stays disabled while an artist is missing or not free; sending a quote in that state is refused, and the quote check flags it.
 - **Blocking:** nothing is blocked before payment. Same-day open quotes that use the same artists are shown as "cotización pendiente" on the bride's page, the availability card and the AI quote check. When the deposit is paid:

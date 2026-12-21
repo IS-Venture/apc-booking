@@ -87,7 +87,7 @@ describe("quote check (rules)", () => {
     expect(msgs).toMatch(/paquete/);
     expect(msgs).toMatch(/ya no está libre/);
     expect(msgs).toMatch(/vigencia/);
-    expect(msgs).toMatch(/pidió 2 socials/);
+    expect(msgs).toMatch(/pidió 2 sociales/);
     expect(msgs).toMatch(/peinado/);
     expect(msgs).toMatch(/positivo/);
   });
