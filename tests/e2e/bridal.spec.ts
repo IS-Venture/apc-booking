@@ -11,6 +11,8 @@ test("bride inquiry → quote → accept → deposit → booked", async ({ page,
   // one step at a time: artist, then the wedding, then her details
   await page.locator("label:has-text('Carla')").first().click();
   await page.selectOption("select[name=destinationId]", { index: 1 });
+  await page.selectOption("select[name=readyByTime]", "14:30");
+  await expect(page.getByText("mínimo de 5 maquillajes sociales")).toBeVisible();
   await page.locator("select[name^=social_]").first().selectOption("5"); // she picks an artist for 5 extra socials
   await page.selectOption("select[name=hairInterest]", "yes");
   await page.selectOption("select[name=hairFor]", "bride"); // hair for her only: no guests question
@@ -35,6 +37,7 @@ test("bride inquiry → quote → accept → deposit → booked", async ({ page,
   await page.goto("/brides");
   await page.getByText(name).first().click();
   await expect(page.locator("main")).toContainText("solo novia"); // whose hair, on her page
+  await expect(page.locator("main")).toContainText("14:30"); // the time she must be ready
   await page.getByRole("button", { name: "Guardar artistas" }).click(); // her social artist and the hairstylist are prefilled
   // her artists were all free, so a draft already exists: make a new version from it
   const generate = page.getByRole("button", { name: /Generar cotización|Recalcular nueva versión/ });
