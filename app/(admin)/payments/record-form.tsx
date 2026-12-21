@@ -4,10 +4,11 @@ import { todayLocal } from "@/lib/time";
 import { T, Opt } from "@/components/staff-lang";
 
 /** Manual payment (cash, the studio's card terminal or a transfer straight to its bank) with an optional receipt. */
-export function RecordPaymentForm({ installments, ret }: { installments: { id: string; label: string }[]; ret: string }) {
+/** `open` starts it unfolded (the calendar's "Cobrar" button links here with ?cobrar=1). */
+export function RecordPaymentForm({ installments, ret, open = false }: { installments: { id: string; label: string }[]; ret: string; open?: boolean }) {
   if (!installments.length) return null;
   return (
-    <details className="rounded-md border border-line p-3">
+    <details open={open} className="rounded-md border border-line p-3">
       <summary className="cursor-pointer text-sm font-medium"><T>Registrar pago manual</T></summary>
       <form action={recordManualPayment} className="mt-3 grid gap-2">
         <input type="hidden" name="_return" value={ret} />

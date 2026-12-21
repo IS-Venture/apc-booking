@@ -11,6 +11,8 @@ import { saveEntity, deleteEntity } from "../../actions";
 import { money, centsToInput } from "@/lib/format";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { ColorField } from "@/components/color-field";
+import { ARTIST_SWATCHES } from "@/lib/colors";
 import { settingsHref, TOPIC_OF_ENTITY } from "../../topics";
 
 type Row = Record<string, unknown> & { id: string };
@@ -62,7 +64,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
                 <td className="text-right">
                   <details className="group">
                     <summary className="btn btn-sm cursor-pointer list-none"><T>Editar</T></summary>
-                    <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-ink/30 p-6 group-open:flex">
+                    <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-black/30 p-6 group-open:flex">
                       <div className="card w-full max-w-2xl p-5 text-left">
                         <div className="mb-3 flex items-center justify-between">
                           <h3 className="text-xl"><T>Editar</T></h3>
@@ -135,9 +137,9 @@ function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label
     case "textarea": return <textarea name={name} defaultValue={(v as string) ?? ""} rows={4} className="input" required={f.required} />;
     case "int": return <input name={name} type="number" step="1" defaultValue={v === null || v === undefined ? "" : String(v)} className="input" required={f.required} />;
     case "money": return <input name={name} inputMode="decimal" defaultValue={centsToInput(v as number)} className="input" placeholder={f.nullable ? "" : "0"} />;
-    case "bool": return <input name={name} type="checkbox" defaultChecked={isNew ? f.key === "active" || f.key === "offered" : !!v} className="mt-1 size-4 accent-ink" />;
+    case "bool": return <input name={name} type="checkbox" defaultChecked={isNew ? f.key === "active" || f.key === "offered" : !!v} className="mt-1 size-4 accent-primary" />;
     case "time": return <input name={name} type="time" defaultValue={v ? String(v).slice(0, 5) : ""} className="input" />;
-    case "color": return <input name={name} type="color" defaultValue={(v as string) ?? "#a47e5b"} className="h-8 w-16 rounded border border-line" />;
+    case "color": return <ColorField name={name} defaultValue={(v as string) ?? ARTIST_SWATCHES[0]} />;
     case "select": return (
       <select name={name} defaultValue={(v as string) ?? (f.nullable ? "" : f.options?.[0]?.value)} className="input">
         {f.nullable && <option value="">—</option>}
@@ -148,7 +150,7 @@ function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label
       <div className="flex flex-wrap gap-3 pt-1">
         {f.options?.map((o) => (
           <label key={o.value} className="flex items-center gap-1.5 text-sm">
-            <input type="checkbox" name={name} value={o.value} defaultChecked={(v as string[] | undefined)?.includes(o.value)} className="accent-ink" />{o.label}
+            <input type="checkbox" name={name} value={o.value} defaultChecked={(v as string[] | undefined)?.includes(o.value)} className="accent-primary" />{o.label}
           </label>
         ))}
       </div>

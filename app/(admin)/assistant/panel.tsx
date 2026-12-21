@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type Anthropic from "@anthropic-ai/sdk";
 import { T, useTr } from "@/components/staff-lang";
+import { Icon } from "@/components/icons";
 import type { AssistantMode, ChatItem, ProposalCard } from "@/lib/assistant/types";
 import type { AskResult } from "@/lib/assistant/ask";
 import { acceptProposal } from "./actions";
@@ -132,48 +133,80 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
   return (
     <>
       {!open && (
-        <button type="button" onClick={() => setOpen(true)} className="btn btn-primary fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 rounded-full px-4 py-2.5 shadow-lg print:hidden">
-          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M4 4.5h12v8H8.5L5 15.5v-3H4z" /></svg>
+        <button type="button" onClick={() => setOpen(true)}
+          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 inline-flex h-10 items-center gap-2 rounded-full bg-surface/85 pr-4 pl-1.5 text-[13px] font-semibold text-ink shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_6px_20px_rgb(0_0_0/0.14)] backdrop-blur-xl transition hover:bg-surface hover:shadow-[0_0_0_0.5px_rgb(0_0_0/0.14),0_8px_26px_rgb(0_0_0/0.18)] lg:bottom-5 lg:right-5 dark:shadow-[0_0_0_0.5px_rgb(255_255_255/0.14),0_6px_20px_rgb(0_0_0/0.5)] print:hidden">
+          <Glyph className="size-7" />
           <T>Asistente</T>
         </button>
       )}
       {open && (
-        <section aria-label={tr("Asistente")} className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line bg-paper shadow-2xl sm:w-[420px] print:hidden">
-          <header className="flex items-center gap-2 border-b border-line bg-white px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <div className="font-medium"><T>Asistente</T></div>
-              <div className="text-xs text-muted">{tr(mode === "on" ? "Propone cambios; tú decides si se aplican" : "Solo consultas")}</div>
+        <section aria-label={tr("Asistente")}
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-paper sm:inset-auto sm:top-3 sm:right-3 sm:bottom-3 sm:w-[420px] sm:rounded-[18px] sm:bg-paper/90 sm:shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_24px_60px_rgb(0_0_0/0.22)] sm:backdrop-blur-2xl dark:sm:shadow-[0_0_0_0.5px_rgb(255_255_255/0.12),0_24px_60px_rgb(0_0_0/0.6)] print:hidden">
+          <header className="flex items-center gap-2.5 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
+            <Glyph className="size-8" />
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="text-[15px] font-semibold"><T>Asistente</T></div>
+              <div className="truncate text-xs text-muted">{tr(mode === "on" ? "Propone cambios; tú decides si se aplican" : "Solo consultas")}</div>
             </div>
-            {chat.items.length > 0 && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => save(EMPTY)}><T>Nueva conversación</T></button>}
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(false)} aria-label={tr("Cerrar")}>✕</button>
+            {chat.items.length > 0 && (
+              <button type="button" disabled={busy} onClick={() => save(EMPTY)} title={tr("Nueva conversación")} aria-label={tr("Nueva conversación")}
+                className="inline-flex size-7 items-center justify-center rounded-full bg-fill text-muted transition hover:bg-ink/10 hover:text-ink disabled:opacity-50"><Icon name="plus" size={14} stroke={2.4} /></button>
+            )}
+            <button type="button" onClick={() => setOpen(false)} aria-label={tr("Cerrar")}
+              className="inline-flex size-7 items-center justify-center rounded-full bg-fill text-muted transition hover:bg-ink/10 hover:text-ink"><Icon name="close" size={13} stroke={2.4} /></button>
           </header>
-          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          <div className="flex-1 space-y-2.5 overflow-y-auto px-4 pt-1 pb-4">
             {chat.items.length === 0 && (
-              <div className="space-y-2 text-sm text-muted">
-                <p><T>Pregunta por citas, clientas, precios o números del estudio.</T></p>
-                <div className="flex flex-col items-start gap-1.5">
-                  {examples.map((e) => <button key={e} type="button" className="btn btn-sm text-left whitespace-normal" onClick={() => ask(tr(e))}>{tr(e)}</button>)}
+              <div className="space-y-3">
+                <p className="px-1 pt-2 text-[13px] text-muted"><T>Pregunta por citas, clientas, precios o números del estudio.</T></p>
+                <div className="overflow-hidden rounded-xl bg-surface shadow-[var(--shadow-card)]">
+                  {examples.map((e) => (
+                    <button key={e} type="button" onClick={() => ask(tr(e))}
+                      className="flex w-full items-center gap-2.5 border-b border-line/60 px-3.5 py-2.5 text-left text-[13px] transition last:border-0 hover:bg-fill">
+                      <span className="flex-1">{tr(e)}</span><Icon name="right" size={13} className="text-muted" />
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
             {chat.items.map((i, n) => (
-              i.type === "user" ? <div key={n} className="ml-8 rounded-lg bg-ink px-3 py-2 text-sm whitespace-pre-wrap text-white">{i.text}</div>
-              : i.type === "assistant" ? <div key={n} className="mr-4 text-sm leading-relaxed whitespace-pre-wrap">{i.text}</div>
-              : i.type === "error" ? <div key={n} className="rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-sm text-bad">{i.text}</div>
+              i.type === "user" ? <div key={n} className="ml-auto w-fit max-w-[85%] rounded-[18px] rounded-br-md bg-primary px-3.5 py-2 text-[14px] leading-snug whitespace-pre-wrap text-white">{i.text}</div>
+              : i.type === "assistant" ? <div key={n} className="w-fit max-w-[92%] rounded-[18px] rounded-bl-md bg-surface px-3.5 py-2 text-[14px] leading-relaxed whitespace-pre-wrap shadow-[var(--shadow-card)]">{i.text}</div>
+              : i.type === "error" ? <div key={n} role="alert" className="flex gap-2 rounded-xl bg-bad/10 px-3 py-2 text-[13px] text-bad"><Icon name="excl" size={15} className="mt-px shrink-0" /><span>{i.text}</span></div>
               : <Proposal key={i.card.id} item={i} onDecide={decide} />
             ))}
-            {live && <div className="mr-4 text-sm leading-relaxed whitespace-pre-wrap">{live}</div>}
-            {busy && !live && <div className="text-sm text-muted">{status ?? tr("Pensando…")}</div>}
+            {live && <div className="w-fit max-w-[92%] rounded-[18px] rounded-bl-md bg-surface px-3.5 py-2 text-[14px] leading-relaxed whitespace-pre-wrap shadow-[var(--shadow-card)]">{live}</div>}
+            {busy && !live && (
+              status ? <div className="px-1 text-[13px] text-muted">{status}</div>
+              : <div role="status" aria-label={tr("Pensando…")} className="flex w-fit gap-1 rounded-[18px] rounded-bl-md bg-surface px-3.5 py-3 shadow-[var(--shadow-card)]">
+                  {[0, 1, 2].map((d) => <span key={d} className="size-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d * 0.15}s` }} />)}
+                </div>
+            )}
             <div ref={end} />
           </div>
-          <form className="flex items-end gap-2 border-t border-line bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-            <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={4000} className="input resize-none" placeholder={tr("Escribe tu pregunta…")}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text); } }} />
-            <button className="btn btn-primary" disabled={busy || !text.trim()}><T>Enviar</T></button>
+          <form className="px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
+            <div className="flex items-end gap-1.5 rounded-[20px] bg-surface py-1 pr-1 pl-3.5 shadow-[var(--shadow-control)] focus-within:ring-2 focus-within:ring-primary/40">
+              <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={4000} aria-label={tr("Escribe tu pregunta…")} placeholder={tr("Escribe tu pregunta…")}
+                className="max-h-36 min-h-8 flex-1 resize-none border-0 bg-transparent py-1.5 text-[14px] leading-5 outline-none [field-sizing:content] placeholder:text-muted"
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text); } }} />
+              <button disabled={busy || !text.trim()} aria-label={tr("Enviar")} title={tr("Enviar")}
+                className="mb-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-white transition hover:bg-[color-mix(in_oklab,var(--color-primary)_86%,black)] disabled:bg-fill disabled:text-muted">
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 16V4M5 9l5-5 5 5" /></svg>
+              </button>
+            </div>
           </form>
         </section>
       )}
     </>
+  );
+}
+
+/** The assistant's round badge: a speech bubble with a spark, on the app's blue-to-indigo gradient. */
+function Glyph({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[linear-gradient(150deg,#0a84ff,#5e5ce6)] text-white ${className ?? ""}`}>
+      <svg width="55%" height="55%" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4.5h12v8H8.5L5 15.5v-3H4z" /><path d="M10 6.6l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6z" fill="currentColor" strokeWidth="0.8" /></svg>
+    </span>
   );
 }
 
@@ -187,10 +220,10 @@ function Proposal({ item, onDecide }: { item: Extract<ChatItem, { type: "proposa
     onDecide(card, r.ok ? "applied" : "failed", r.message);
   });
   return (
-    <div className="card p-3 text-sm">
-      <div className="mb-2 text-xs font-medium tracking-wide text-accent"><T>Propuesta de cambio</T></div>
-      <div className="mb-2 font-medium">{card.view.title}</div>
-      <dl className="space-y-1.5">
+    <div className="rounded-xl bg-surface p-3.5 text-[13px] shadow-[var(--shadow-card)]">
+      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-accent"><Icon name="gear" size={13} /><T>Propuesta de cambio</T></div>
+      <div className="mb-2 text-[14px] font-semibold">{card.view.title}</div>
+      <dl className="space-y-1.5 rounded-lg bg-fill/60 px-3 py-2">
         {card.view.lines.map((l) => (
           <div key={l.label}>
             <dt className="text-xs text-muted">{l.label}</dt>
@@ -198,15 +231,15 @@ function Proposal({ item, onDecide }: { item: Extract<ChatItem, { type: "proposa
           </div>
         ))}
       </dl>
-      {card.view.warnings.length > 0 && <ul className="mt-2 space-y-1 rounded-md bg-warn/10 px-2.5 py-2 text-xs text-warn">{card.view.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+      {card.view.warnings.length > 0 && <ul className="mt-2 space-y-1 rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{card.view.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
       {item.state === "pending" ? (
         <div className="mt-3 space-y-2">
           {card.view.canNotify && (
-            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="size-4 accent-ink" /><T>Avisar a la clienta del cambio</T></label>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="size-4 accent-primary" /><T>Avisar a la clienta del cambio</T></label>
           )}
           <div className="flex gap-2">
-            <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={accept}>{tr(pending ? "Aplicando…" : "Aceptar")}</button>
-            <button type="button" className="btn btn-sm" disabled={pending} onClick={() => onDecide(card, "rejected")}><T>Rechazar</T></button>
+            <button type="button" className="btn btn-primary btn-sm flex-1" disabled={pending} onClick={accept}>{tr(pending ? "Aplicando…" : "Aceptar")}</button>
+            <button type="button" className="btn btn-sm flex-1" disabled={pending} onClick={() => onDecide(card, "rejected")}><T>Rechazar</T></button>
           </div>
         </div>
       ) : (

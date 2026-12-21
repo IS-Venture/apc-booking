@@ -2,12 +2,20 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NavLink } from "./nav-link";
+import clsx from "clsx";
+import { NavLink, isActive } from "./nav-link";
 import { StaffLangSwitch, useTr } from "@/components/staff-lang";
+import { Icon, type IconName } from "@/components/icons";
 
-type Item = { href: string; label: string; count?: number };
+type Item = { href: string; label: string; icon: IconName; count?: number; alert?: number };
 
-/** Phones and tablets: a top bar with the current section and a menu button that opens the full navigation as a drawer. */
+/** The sections that get their own tab at the bottom of the screen on phones; the rest live under "Más". */
+const TABS = ["/today", "/calendar", "/inbox", "/payments"];
+
+/**
+ * Phones and tablets: a slim top bar, a tab bar at the bottom for the four busiest sections,
+ * and "Más", which opens the full navigation as a drawer.
+ */
 export function MobileNav({ items, name, role, signOut }: { items: Item[]; name: string; role: string; signOut: () => Promise<void> }) {
   const { tr } = useTr();
   const path = usePathname();
@@ -16,8 +24,11 @@ export function MobileNav({ items, name, role, signOut }: { items: Item[]; name:
   const open = openOn === path;
   const setOpen = (v: boolean) => setOpenOn(v ? path : null);
   const hrefs = items.map((i) => i.href);
-  const current = items.filter((i) => path === i.href || path.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
-  const pending = items.reduce((n, i) => n + (i.count ?? 0), 0);
+  const current = items.find((i) => isActive(path, i.href, hrefs));
+  const tabs = TABS.map((h) => items.find((i) => i.href === h)).filter((i): i is Item => !!i);
+  const rest = items.filter((i) => !tabs.includes(i));
+  const restActive = !!current && rest.includes(current);
+  const restAlert = rest.reduce((n, i) => n + (i.alert ?? 0), 0);
 
   useEffect(() => {
     if (!open) return;
@@ -30,38 +41,65 @@ export function MobileNav({ items, name, role, signOut }: { items: Item[]; name:
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-paper/95 px-2 backdrop-blur lg:hidden">
-        <button type="button" onClick={() => setOpen(true)} aria-label={tr("Menú")} aria-expanded={open} className="relative inline-flex size-11 items-center justify-center rounded-md hover:bg-sand">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M3 5.5h14M3 10h14M3 14.5h14" /></svg>
-          {pending > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-accent" />}
+      <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-line bg-paper/85 px-3 backdrop-blur-xl lg:hidden">
+        <Link href="/" className="flex items-center gap-2 text-ink">
+          <span aria-hidden className="inline-flex size-6 items-center justify-center rounded-md bg-[linear-gradient(160deg,#3a3a3c,#1d1d1f)] text-[8px] font-bold text-white">APC</span>
+          <span className="text-[15px] font-bold tracking-tight">{current ? tr(current.label) : "APC Studio"}</span>
+        </Link>
+        <button type="button" data-search-open aria-label={tr("Buscar")} className="ml-auto inline-flex size-10 items-center justify-center rounded-full text-primary hover:bg-fill">
+          <Icon name="search" size={19} />
         </button>
-        <Link href="/" className="serif text-xl leading-none">APC Studio</Link>
-        {current && <span className="ml-auto truncate pr-2 text-sm text-muted">{tr(current.label)}</span>}
       </header>
+
+      <nav aria-label={tr("Secciones")} className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+        {tabs.map((i) => {
+          const on = current === i;
+          return (
+            <Link key={i.href} href={i.href} aria-current={on ? "page" : undefined}
+              className={clsx("relative flex flex-1 flex-col items-center gap-0.5 pt-1.5 pb-1 text-[10px] font-medium", on ? "text-primary" : "text-muted")}>
+              <Icon name={i.icon} size={23} stroke={on ? 2.2 : 1.8} />
+              {tr(i.label)}
+              {!!(i.alert || i.count) && (
+                <span className={clsx("absolute top-0.5 left-1/2 ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums text-white", i.alert ? "bg-bad" : "bg-muted")}>
+                  {i.alert || i.count}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+        <button type="button" onClick={() => setOpen(true)} aria-expanded={open}
+          className={clsx("relative flex flex-1 flex-col items-center gap-0.5 pt-1.5 pb-1 text-[10px] font-medium", restActive ? "text-primary" : "text-muted")}>
+          <Icon name="more" size={23} stroke={1.8} />
+          {tr("Más")}
+          {restAlert > 0 && <span className="absolute top-1 left-1/2 ml-2 size-2 rounded-full bg-bad" />}
+        </button>
+      </nav>
+
       <div className={`fixed inset-0 z-40 lg:hidden ${open ? "" : "pointer-events-none"}`} inert={!open}>
-        <div onClick={() => setOpen(false)} className={`absolute inset-0 bg-ink/40 transition-opacity ${open ? "opacity-100" : "opacity-0"}`} />
+        <div onClick={() => setOpen(false)} className={`absolute inset-0 bg-black/40 transition-opacity ${open ? "opacity-100" : "opacity-0"}`} />
         <nav
           aria-label={tr("Menú")}
-          className={`absolute inset-y-0 left-0 flex w-[min(82vw,300px)] flex-col bg-paper px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl transition-transform ${open ? "translate-x-0" : "-translate-x-full"}`}
+          className={`absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-2xl bg-paper px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl transition-transform ${open ? "translate-y-0" : "translate-y-full"}`}
         >
-          <div className="mb-3 flex items-center justify-between px-1">
-            <span className="serif text-2xl">APC Studio</span>
-            <button type="button" onClick={() => setOpen(false)} aria-label={tr("Cerrar")} className="inline-flex size-10 items-center justify-center rounded-md hover:bg-sand">
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M5 5l10 10M15 5L5 15" /></svg>
+          <div aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-line" />
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-lg font-bold tracking-tight">APC Studio</span>
+            <button type="button" onClick={() => setOpen(false)} aria-label={tr("Cerrar")} className="inline-flex size-9 items-center justify-center rounded-full bg-fill text-muted">
+              <Icon name="close" size={15} stroke={2.4} />
             </button>
           </div>
-          <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
+          <div className="card flex flex-col gap-0.5 overflow-y-auto p-1.5">
             {items.map((i) => (
-              <NavLink key={i.href} href={i.href} count={i.count} siblings={hrefs} onNavigate={() => setOpen(false)}>{tr(i.label)}</NavLink>
+              <NavLink key={i.href} href={i.href} icon={i.icon} count={i.count} alert={i.alert} siblings={hrefs} onNavigate={() => setOpen(false)}>{tr(i.label)}</NavLink>
             ))}
           </div>
-          <div className="mt-3 flex items-end justify-between gap-2 border-t border-line px-1 pt-3 text-xs text-muted">
+          <div className="mt-3 flex items-center justify-between gap-2 px-1 text-xs text-muted">
             <div className="min-w-0">
-              <div className="truncate font-medium text-ink">{name}</div>
+              <div className="truncate text-sm font-semibold text-ink">{name}</div>
               <div>{tr(role)}</div>
-              <form action={signOut}><button className="link mt-2 py-1 text-sm">{tr("Salir")}</button></form>
             </div>
             <StaffLangSwitch />
+            <form action={signOut}><button className="py-1 text-sm text-accent">{tr("Salir")}</button></form>
           </div>
         </nav>
       </div>

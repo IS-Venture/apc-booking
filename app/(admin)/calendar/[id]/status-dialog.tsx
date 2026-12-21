@@ -37,7 +37,7 @@ function CollectFields({ dueCents, paidCents, allowLater }: { dueCents: number |
         <div className="grid grid-cols-2 gap-2">
           {options.map((o) => (
             <label key={o.value} className={clsx("flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm", how === o.value ? "border-ink bg-sand/50" : "border-line", o.value === "later" && how === o.value && "border-bad bg-bad/5")}>
-              <input type="radio" name="collect" value={o.value} required checked={how === o.value} onChange={() => setHow(o.value)} className="accent-ink" />
+              <input type="radio" name="collect" value={o.value} required checked={how === o.value} onChange={() => setHow(o.value)} className="accent-primary" />
               {tr(o.label)}
             </label>
           ))}
@@ -56,23 +56,37 @@ function CollectFields({ dueCents, paidCents, allowLater }: { dueCents: number |
   );
 }
 
-export function StatusActions({ id, status, dueCents, paidCents, askPayment }: {
+export function StatusActions({ id, status, dueCents, paidCents, askPayment, only, variant = "buttons" }: {
   id: string; status: string; dueCents: number | null; paidCents: number;
   /** completing asks how the rest was paid (social appointment with money still owed or no price) */
   askPayment: boolean;
+  /** the statuses offered here (default: all but the current one) */
+  only?: Status[];
+  /** "seg": Apartada | Confirmada | Completada as a segmented control with the current one pressed */
+  variant?: "buttons" | "seg";
 }) {
   const { tr, te } = useTr();
   const [target, setTarget] = useState<Status | null>(null);
-  const targets = (["confirmed", "completed", "no_show", "cancelled"] as const).filter((s) => s !== status);
+  const targets = (only ?? (["confirmed", "completed", "no_show", "cancelled"] as const)).filter((s) => s !== status);
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        {targets.map((s) => (
-          <button key={s} type="button" className={clsx("btn", s === "cancelled" && "btn-danger", s === "completed" && "btn-primary")} onClick={() => setTarget(s)}>
-            {te("appointmentStatus", s)}
-          </button>
-        ))}
-      </div>
+      {variant === "seg" ? (
+        <div className="seg" role="group" aria-label={tr("Estado")}>
+          {status === "held" && <span aria-pressed="true">{te("appointmentStatus", "held")}</span>}
+          {(["confirmed", "completed"] as const).map((s) => s === status
+            ? <span key={s} aria-pressed="true">{te("appointmentStatus", s)}</span>
+            : <button key={s} type="button" aria-pressed="false" onClick={() => setTarget(s)}>{te("appointmentStatus", s)}</button>)}
+          {(status === "no_show" || status === "cancelled") && <span aria-pressed="true" className="text-bad!">{te("appointmentStatus", status)}</span>}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {targets.map((s) => (
+            <button key={s} type="button" className={clsx("btn", s === "cancelled" && "btn-danger", s === "completed" && "btn-primary")} onClick={() => setTarget(s)}>
+              {s === "cancelled" && only ? <T>Cancelar cita</T> : te("appointmentStatus", s)}
+            </button>
+          ))}
+        </div>
+      )}
       <Modal open={!!target} onClose={() => setTarget(null)}>
         {target && (
           <form action={setApptStatus}>

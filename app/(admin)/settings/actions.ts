@@ -180,8 +180,10 @@ export async function addTimeOff(fd: FormData) {
   try {
     const startDate = str(fd, "start_date");
     const endDate = str(fd, "end_date") || startDate;
-    const startsAt = zonedDateTime(startDate, str(fd, "start_time") || "00:00");
-    const endsAt = zonedDateTime(endDate, str(fd, "end_time") || "24:00");
+    // "Todo el día" (Mis bloqueos) ignores any times left in the hidden fields
+    const allDay = str(fd, "all_day") === "on";
+    const startsAt = zonedDateTime(startDate, (!allDay && str(fd, "start_time")) || "00:00");
+    const endsAt = zonedDateTime(endDate, (!allDay && str(fd, "end_time")) || "24:00");
     if (endsAt <= startsAt) throw new Error("El fin debe ser después del inicio");
     await asStaff(staff.id, (tx) => tx.insert(timeOff).values({ artistId, startsAt, endsAt, kind: str(fd, "kind") || "time_off", reason: str(fd, "reason") || null }));
   } catch (e) {

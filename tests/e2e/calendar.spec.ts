@@ -9,10 +9,15 @@ function wednesday(min: number) {
 
 async function createAppt(page: Page, date: string, time: string, name: string) {
   await page.goto(`/calendar/new?date=${date}&time=${time}`);
+  // Nueva cita: a free block, confirmed without a deposit, nothing sent to the client
+  await page.getByText("Bloque libre (sin servicio)").click();
+  await page.getByText("Confirmar sin anticipo").click();
+  await page.locator("label", { hasText: "Mandarle la confirmación" }).click();
   await page.selectOption("select[name=artistId]", { label: "Itzel" });
+  await page.locator("summary", { hasText: "Más opciones" }).click();
   await page.fill("input[name=durationMin]", "30");
   await page.fill("input[name=clientName]", name);
-  await page.getByRole("button", { name: "Crear cita" }).click();
+  await page.getByRole("button", { name: "Agendar" }).click();
   await page.waitForURL(/\/calendar\/[0-9a-f-]{36}\?ok=/);
 }
 

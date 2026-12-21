@@ -188,7 +188,7 @@ export const ENTITIES = {
       { key: "subjectEs", label: "Asunto", type: "text", nullable: true },
       { key: "bodyEs", label: "Texto", type: "textarea", required: true },
       { key: "subjectEn", label: "Asunto (inglés)", type: "text", nullable: true, help: "Para clientas con idioma inglés. Vacío = se usa el texto en español." },
-      { key: "bodyEn", label: "Texto (inglés)", type: "textarea", nullable: true },
+      { key: "bodyEn", label: "Texto (inglés)", type: "textarea", nullable: true, help: "Vacío = las clientas con idioma inglés reciben este aviso completo en español (fechas incluidas)." },
       { key: "active", label: "Activa", type: "bool", list: true },
     ],
   },

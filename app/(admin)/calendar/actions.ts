@@ -1,15 +1,16 @@
 "use server";
-import { and, eq, ne } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth/session";
 import { asStaff } from "@/lib/db";
-import { appointments } from "@/db/schema";
-import { calendarVersion, createAppointment, editAppointment, moveAppointment, setAppointmentStatus } from "@/lib/calendar";
+import { appointments, clients } from "@/db/schema";
+import { calendarVersion, clientMatches, createAppointment, editAppointment, moveAppointment, setAppointmentStatus } from "@/lib/calendar";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
-import { BALANCE_COLLECTION, collectAppointmentBalance, requestAppointmentDeposit, sendRescheduleNotice, type BalanceCollection } from "@/lib/payments/service";
+import { BALANCE_COLLECTION, collectAppointmentBalance, requestAppointmentDeposit, sendAppointmentConfirmation, sendRescheduleNotice, type BalanceCollection } from "@/lib/payments/service";
+import { staffDaySlots, type StaffDayArtist } from "@/lib/booking";
 import { can } from "@/lib/auth/permissions";
 import { parseMoneyToCents } from "@/lib/format";
 import { audit } from "@/lib/audit";
@@ -50,36 +51,97 @@ async function clientFromForm(tx: Parameters<Parameters<typeof asStaff>[1]>[0], 
   return c.id;
 }
 
+/**
+ * Creates the appointment from the Nueva cita form. `payment` (the new form) is "hold" (Apartada,
+ * with a deposit link) or "confirm"; `notify` sends the link or the confirmation to the client,
+ * only because staff left that switch on. Without `payment` it reads the older status/requestDeposit fields.
+ */
+async function createFromForm(staffId: string, fd: FormData): Promise<string> {
+  const payment = str(fd, "payment");
+  const status = payment ? (payment === "hold" ? "held" : "confirmed") : ((str(fd, "status") || "confirmed") as "confirmed" | "held");
+  const deposit = payment ? payment === "hold" : bool(fd, "requestDeposit");
+  const send = payment ? bool(fd, "notify") : true;
+  const price = str(fd, "price");
+  return asStaff(staffId, async (tx) => {
+    const clientId = await clientFromForm(tx, fd);
+    const appt = await createAppointment(tx, {
+      artistId: str(fd, "artistId"),
+      serviceId: strOrNull(fd, "serviceId"),
+      clientId,
+      startsAt: zonedDateTime(str(fd, "date"), str(fd, "time")),
+      durationMin: int(fd, "durationMin", 0) || undefined,
+      status,
+      location: (str(fd, "location") || "studio") as "studio" | "on_site",
+      address: strOrNull(fd, "address"),
+      notes: strOrNull(fd, "notes"),
+      source: str(fd, "source") || "staff",
+      createdBy: staffId,
+      priceCents: price ? parseMoneyToCents(price) : null,
+    });
+    if (deposit) await requestAppointmentDeposit(tx, appt.id, { send: send && !!clientId });
+    else if (payment && send && clientId) await sendAppointmentConfirmation(tx, appt.id);
+    return appt.id;
+  });
+}
+
+function checkNewAppt(fd: FormData) {
+  if (!str(fd, "artistId") || !str(fd, "time")) throw new Error("Elige una artista y una hora");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str(fd, "date"))) throw new Error("Elige la fecha");
+}
+
+/** Nueva cita (page and pop-up): errors come back to the form, so nothing typed is lost; on success it opens the appointment. */
+export async function createApptForm(_prev: { error?: string } | null, fd: FormData): Promise<{ error?: string }> {
+  const staff = await requireStaff("calendar.edit");
+  let id = "";
+  try {
+    checkNewAppt(fd);
+    id = await createFromForm(staff.id, fd);
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    return { error: friendlyError(e) };
+  }
+  revalidatePath("/calendar");
+  redirect(`/calendar/${id}?ok=Cita%20creada`);
+}
+
+/** The older form fields (status, requestDeposit), kept for the assistant's "Crear cita" action. */
 export async function createAppt(fd: FormData) {
   const staff = await requireStaff("calendar.edit");
   const ret = `/calendar/new?${new URLSearchParams({ artist: str(fd, "artistId"), date: str(fd, "date"), time: str(fd, "time") })}`;
   let id = "";
   try {
-    const row = await asStaff(staff.id, async (tx) => {
-      const clientId = await clientFromForm(tx, fd);
-      const appt = await createAppointment(tx, {
-        artistId: str(fd, "artistId"),
-        serviceId: strOrNull(fd, "serviceId"),
-        clientId,
-        startsAt: zonedDateTime(str(fd, "date"), str(fd, "time")),
-        durationMin: int(fd, "durationMin", 0) || undefined,
-        status: (str(fd, "status") || "confirmed") as "confirmed" | "held",
-        location: (str(fd, "location") || "studio") as "studio" | "on_site",
-        address: strOrNull(fd, "address"),
-        notes: strOrNull(fd, "notes"),
-        source: str(fd, "source") || "staff",
-        createdBy: staff.id,
-        priceCents: str(fd, "price") ? Math.round(Number(str(fd, "price")) * 100) : null,
-      });
-      if (bool(fd, "requestDeposit")) await requestAppointmentDeposit(tx, appt.id, { send: true });
-      return appt;
-    });
-    id = row.id;
+    id = await createFromForm(staff.id, fd);
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(ret, { error: friendlyError(e) });
   }
+  revalidatePath("/calendar");
   redirect(`/calendar/${id}?ok=Cita%20creada`);
+}
+
+/** Each artist's free times on a day, for the Nueva cita form. */
+export async function newApptSlots(date: string, serviceId: string, durationMin: number): Promise<StaffDayArtist[]> {
+  const staff = await requireStaff("calendar.edit");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+  const svc = /^[0-9a-f-]{36}$/.test(serviceId) ? serviceId : null;
+  return asStaff(staff.id, (tx) => staffDaySlots(tx, { date, serviceId: svc, durationMin: Math.min(Math.max(0, Math.round(durationMin) || 0), 24 * 60) }));
+}
+
+export type ApptClientHit = { id: string; name: string; phone: string | null; instagram: string | null; visits: number; last: string | null };
+
+/** Client search for the Nueva cita form, with her number of past visits. */
+export async function findClientsForAppt(q: string): Promise<ApptClientHit[]> {
+  const staff = await requireStaff("calendar.edit");
+  const text = q.trim().slice(0, 80);
+  if (text.length < 2) return [];
+  return asStaff(staff.id, async (tx) => {
+    const rows = await tx.select({
+      id: clients.id, name: clients.fullName, phone: clients.phoneE164, instagram: clients.instagramHandle,
+      visits: sql<number>`(select count(*) from appointments a where a.client_id = "clients"."id" and a.status = 'completed')::int`,
+      last: sql<string | null>`(select max(a.starts_at) from appointments a where a.client_id = "clients"."id" and a.status = 'completed')`,
+    }).from(clients).where(clientMatches(text)).orderBy(desc(clients.updatedAt)).limit(6);
+    return rows.map((r) => ({ ...r, last: r.last ? new Date(r.last).toISOString() : null }));
+  });
 }
 
 export async function updateAppt(fd: FormData) {

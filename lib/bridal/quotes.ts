@@ -7,7 +7,7 @@ import { getSettings } from "../settings";
 import { bridalSchedule } from "../payments/schedule";
 import { createInstallments, payUrl } from "../payments/service";
 import { recomputeQuote, inquiryDay, issueText } from "./service";
-import { notifyClient } from "../notifications/notify";
+import { noticeLocale, notifyClient } from "../notifications/notify";
 import { appUrl } from "../actions-shared";
 import { fmtFor } from "../format";
 import { todayLocal } from "../time";
@@ -46,7 +46,7 @@ export async function sendQuote(ex: Executor, quoteId: string, staffId: string |
   // "Nueva novia: … revisa y envía la cotización" is done once a quote goes out
   await completeTasksFor(ex, "inquiry", d.inq.id, ["new_inquiry"]);
   await ex.update(bridalInquiries).set({ nextAction: "Seguimiento a la cotización", nextActionAt: new Date(Date.now() + (s["quotes.followup_days"][0] ?? 3) * 86_400_000) }).where(eq(bridalInquiries.id, d.inq.id));
-  const lang = asLocale(q.language);
+  const lang = await noticeLocale(ex, "quote_sent", asLocale(q.language));
   const notice = opts.email ? await notifyClient(ex, "quote_sent", d.client, { name: d.client?.fullName, wedding_date: fmtFor(d.inq.weddingDate, "short", lang), quote_url: quoteUrl(q.publicToken, lang), valid_until: q.validUntil ? fmtFor(q.validUntil, "short", lang) : "" }, lang) : null;
   await audit(ex, staffId, "quote.send", "quotes", quoteId, null, { version: q.version });
   return Object.assign(q, { notice });

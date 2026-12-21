@@ -36,16 +36,17 @@ export function T({ children, v }: { children: string; v?: Vars }) {
   return <>{trStaff(children, locale, v)}</>;
 }
 
-export function StaffLangSwitch() {
+/** Español / English as a segmented control; `wide` fills the row (sidebar). */
+export function StaffLangSwitch({ wide = false }: { wide?: boolean }) {
   const locale = useContext(Ctx);
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
-    <div role="group" aria-label={trStaff("Idioma", locale)} aria-busy={pending} className="mt-2 inline-flex overflow-hidden rounded-full border border-line text-[11px]">
+    <div role="group" aria-label={trStaff("Idioma", locale)} aria-busy={pending} className={`seg text-[11px] ${wide ? "flex" : "inline-flex"}`}>
       {(["es", "en"] as const).map((l) => (
         <button key={l} type="button" lang={l} aria-pressed={l === locale} disabled={pending}
           onClick={() => l !== locale && start(async () => { await setStaffLanguage(l); router.refresh(); })}
-          className={`px-2 py-0.5 ${l === locale ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
+          className={wide ? "flex-1" : undefined}>
           {l === "es" ? "Español" : "English"}
         </button>
       ))}

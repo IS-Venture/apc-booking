@@ -101,7 +101,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
               return (
                 <div key={x.id} className="grid grid-cols-[1fr_7.5rem] items-center gap-2 sm:grid-cols-[1fr_140px]">
                   <span className="text-sm">{pick(locale, x.nameEs, x.nameEn)}<span className="block text-xs text-muted">{tr("General: {amount}", { amount: money(general, x.currency) })}</span></span>
-                  <input name={`price_${x.id}`} inputMode="decimal" defaultValue={own ? String(own.priceCents / 100) : ""} placeholder={String(general / 100)} className="input" aria-label={tr("Precio de {service}", { service: x.nameEs })} />
+                  <input name={`price_${x.id}`} inputMode="decimal" defaultValue={own ? String(own.priceCents / 100) : ""} placeholder={String(general / 100)} className="input" aria-label={tr("Precio de {service}", { service: pick(locale, x.nameEs, x.nameEn) })} />
                 </div>
               );
             })}
@@ -115,7 +115,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
             <Card title="Novias" id="novias">
               <form action={saveArtistBridal} className="space-y-3">
                 <input type="hidden" name="artistId" value={id} />
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="offered" defaultChecked={bridal?.offered ?? false} className="size-4 accent-ink" /> <T>Se ofrece a las novias (con su foto y precio en el formulario)</T></label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="offered" defaultChecked={bridal?.offered ?? false} className="size-4 accent-primary" /> <T>Se ofrece a las novias (con su foto y precio en el formulario)</T></label>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {priceField("studioPriceCents", "Novia en el estudio", fallback(pkg?.studioPriceCents))}
                   {priceField("priceCents", "Novia en Guadalajara (fuera del estudio)", pkg?.basePriceCents ?? null)}
@@ -162,7 +162,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
                 <p className="text-xs text-muted"><T>Se muestra a las clientas al elegir artista en la página de reservas. JPG, PNG o WebP, hasta 4 MB; mejor cuadrada.</T></p>
                 <form action={saveArtistPhotoAction} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="artistId" value={id} />
-                  <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required className="max-w-full min-w-0 text-sm file:mr-2 file:rounded-md file:border file:border-line file:bg-white file:px-2.5 file:py-1 file:text-sm file:font-medium" aria-label={tr("Foto")} />
+                  <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required className="max-w-full min-w-0 text-sm file:mr-2 file:rounded-md file:border file:border-line file:bg-surface file:px-2.5 file:py-1 file:text-sm file:font-medium" aria-label={tr("Foto")} />
                   <SubmitButton className="btn-sm btn-primary">Subir foto</SubmitButton>
                 </form>
                 {photo && (
@@ -234,7 +234,7 @@ export default async function ArtistSettings({ params, searchParams }: { params:
                       <Field label="Motivo (opcional)" hint={tr("Queda en el historial de cada cita.")}>
                         <input name="reason" maxLength={500} className="input" placeholder={tr("Ej. dejó el estudio")} />
                       </Field>
-                      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="notify" className="size-4 accent-ink" /> <T>Avisar a las clientas del cambio de artista (no a las novias)</T></label>
+                      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="notify" className="size-4 accent-primary" /> <T>Avisar a las clientas del cambio de artista (no a las novias)</T></label>
                       <p className="text-xs text-muted"><T>Misma fecha, hora y precio. Las que chocan con la agenda o las ausencias de la otra artista se quedan en la lista para que elijas otra o las cambies una por una.</T></p>
                       <SubmitButton className="btn-primary" pendingText="Moviendo…" confirm="¿Pasar sus citas próximas a la artista elegida?">Mover citas</SubmitButton>
                     </form>

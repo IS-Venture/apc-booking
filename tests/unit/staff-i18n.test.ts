@@ -62,9 +62,22 @@ function staffTexts(): Map<string, string> {
       if (ts.isBinaryExpression(e) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(e.operatorToken.kind)) return branches(e.right, leaf);
       return [];
     };
+    const values = (o: ts.ObjectLiteralExpression) => o.properties.flatMap((p) => (ts.isPropertyAssignment(p) && lit(p.initializer) !== null ? [lit(p.initializer)!] : []));
+    // const LABEL = { a: "Uno", b: "Dos" } in this file, for <T>{LABEL[k]}</T>
+    const maps = new Map<string, ts.ObjectLiteralExpression>();
+    const findMaps = (n: ts.Node) => {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isObjectLiteralExpression(n.initializer)) maps.set(n.name.text, n.initializer);
+      ts.forEachChild(n, findMaps);
+    };
+    findMaps(sf);
     const objectValues = (e: ts.Node | undefined): string[] => {
-      if (e && ts.isElementAccessExpression(e) && ts.isObjectLiteralExpression(e.expression))
-        return e.expression.properties.flatMap((p) => (ts.isPropertyAssignment(p) && lit(p.initializer) !== null ? [lit(p.initializer)!] : []));
+      if (e && ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) return objectValues(e.left);
+      if (e && ts.isElementAccessExpression(e) && ts.isObjectLiteralExpression(e.expression)) return values(e.expression);
+      return [];
+    };
+    const mapValues = (e: ts.Node | undefined): string[] => {
+      if (e && ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) return mapValues(e.left);
+      if (e && ts.isElementAccessExpression(e) && ts.isIdentifier(e.expression) && maps.has(e.expression.text)) return values(maps.get(e.expression.text)!);
       return [];
     };
     const visit = (n: ts.Node) => {
@@ -73,7 +86,11 @@ function staffTexts(): Map<string, string> {
         if (tag === "T" || tag === "Opt")
           for (const c of n.children) {
             if (ts.isJsxText(c)) add(c.text, loc(c));
-            else if (ts.isJsxExpression(c) && lit(c.expression) !== null) add(lit(c.expression)!, loc(c));
+            else if (ts.isJsxExpression(c)) {
+              // <T>{x ? "En curso" : "Siguiente cita"}</T>, <T>{{ a: "Uno", b: "Dos" }[k]}</T>
+              for (const v of branches(c.expression)) add(v, loc(c));
+              for (const v of [...objectValues(c.expression), ...mapValues(c.expression)]) add(v, loc(c));
+            }
           }
         if (staffUi && /^(Badge|Empty|SubmitButton)$/.test(tag)) for (const c of n.children) if (ts.isJsxText(c)) add(c.text, loc(c));
       }

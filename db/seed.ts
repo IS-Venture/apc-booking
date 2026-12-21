@@ -80,13 +80,13 @@ async function main() {
 
   // ── artists (fake names) ──
   const artistRows = await db.insert(s.artists).values(([
-    { name: "Ana Paula", level: "ana_paula", skills: ["makeup"], color: "#1f1a17", sort: 0 },
-    { name: "Carla", level: "senior", skills: ["makeup", "brows"], color: "#a47e5b", sort: 1 },
-    { name: "Daniela", level: "senior", skills: ["makeup"], color: "#7a8b6f", sort: 2 },
-    { name: "Fernanda", level: "team", skills: ["makeup"], color: "#b5838d", sort: 3 },
-    { name: "Gabriela", level: "team", skills: ["makeup", "brows"], color: "#6d6875", sort: 4 },
-    { name: "Héctor", level: "team", skills: ["hair"], color: "#457b9d", sort: 5 },
-    { name: "Itzel", level: "team", skills: ["hair"], color: "#e76f51", sort: 6 },
+    { name: "Ana Paula", level: "ana_paula", skills: ["makeup"], color: "#af52de", sort: 0 },
+    { name: "Carla", level: "senior", skills: ["makeup", "brows"], color: "#ff9500", sort: 1 },
+    { name: "Daniela", level: "senior", skills: ["makeup"], color: "#00c7be", sort: 2 },
+    { name: "Fernanda", level: "team", skills: ["makeup"], color: "#f0509f", sort: 3 },
+    { name: "Gabriela", level: "team", skills: ["makeup", "brows"], color: "#32ade6", sort: 4 },
+    { name: "Héctor", level: "team", skills: ["hair"], color: "#34c759", sort: 5 },
+    { name: "Itzel", level: "team", skills: ["hair"], color: "#ffcc00", sort: 6 },
   ] satisfies (typeof s.artists.$inferInsert)[])).returning();
   const A = Object.fromEntries(artistRows.map((a) => [a.name, a]));
 

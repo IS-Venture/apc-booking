@@ -40,6 +40,26 @@ describe("English-speaking clients", () => {
     expect(mail.bodyText).toMatch(/[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}/); // "Wednesday, March 10"
   });
 
+  it("when the studio left a template's English empty, the English client gets it all in Spanish (no English dates in a Spanish text)", async () => {
+    const svc = await serviceId("Maquillaje social");
+    const date = nextWeekday(3, 33);
+    const { slots } = await availableSlots(db, { serviceId: svc, date });
+    const email = `${uniq("en")}@example.com`;
+    const r = await bookOnline(db, { serviceId: svc, date, time: slots[0].time, artistId: slots[0].artistIds[0], fullName: "Emily Blank", phone: phone(), email, language: "en" });
+    const tpl = await template("appointment_cancelled");
+    await db.update(messageTemplates).set({ bodyEn: null }).where(eq(messageTemplates.key, "appointment_cancelled"));
+    try {
+      await cancelByToken(db, r.manageToken);
+    } finally {
+      await db.update(messageTemplates).set({ bodyEn: tpl.bodyEn }).where(eq(messageTemplates.key, "appointment_cancelled"));
+    }
+    const mail = await lastEmail(email);
+    expect(mail.bodyText).toContain(fixed(tpl.bodyEs));
+    expect(mail.subject).not.toBe(tpl.subjectEn);
+    expect(mail.bodyText).not.toMatch(/(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|\b(AM|PM)\b|Makeup|Event makeup/);
+    expect(mail.bodyText).not.toContain("lang=en");
+  });
+
   it("a Spanish client keeps Spanish emails and plain links", async () => {
     const svc = await serviceId("Maquillaje social");
     const date = nextWeekday(3, 37);

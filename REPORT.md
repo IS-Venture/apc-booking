@@ -320,6 +320,74 @@ There is no "APC team" option any more. Every bride is tied to one artist, becau
 
 **Test:** Open `/novias`, pick a date: Ana Paula, Carla ($22,000, incluye 2 socials), Daniela, Fernanda and "Cualquier artista del equipo" appear (Gabriela is not offered). Choose Carla, 5 socials adicionales. As Camila: open the bride → Artistas shows Carla and a suggested social artist → Guardar artistas → Generar cotización. Send it, accept and pay as the bride: Carla and the social artist have the wedding in the Calendario. Start a second bride on the same date with Carla: Carla is greyed out. Then try the date with "Cualquier artista": the bride's page shows who is free and who has a pending quote.
 
+### 16. Staff app redesign ✅ (added after the spec)
+
+A new look for the staff app only, from the "Apple style" mockups. **The client pages are unchanged**: their screenshots before and after are pixel-identical, on desktop, on a phone and in dark mode. The new look applies inside the `.staff` class of the staff layout, so `/`, `/novias`, `/book`, quotes and pay pages keep the brand look from Ajustes → Marca.
+
+**Built**
+- **Theme** (`app/globals.css`): system font and grey-white surfaces. Colours have fixed meanings: red = act now, orange = soon, green = paid or done, blue = messages and links, indigo = brides. Buttons, cards, inputs, badges and tables are restyled through the existing classes, so pages needed no changes. Tabs (`<Tabs>`) and the Día/Semana switch are segmented controls. Stat tiles have a coloured icon, and a red number only when something is wrong.
+- **Sidebar**:
+  - icons and sections (Dinero, Estudio), plus a search field (⌘K);
+  - grey counts for Inbox, Novias and Calendario (today's appointments);
+  - a **red badge only for what is late**: chats past the reply time, overdue payments (`lib/nav-badges.ts`).
+  - "Reducir menú" at the bottom (or ⌘\ / Ctrl+\) shrinks it to icons only, for more room. Names show on hover, late items keep their red badge, and the choice is remembered per browser (cookie `apc_sidebar`).
+- **Calendar**:
+  - each artist's colour tints her blocks, with text that keeps 4.5:1 contrast for any colour (`lib/colors.ts`, unit-tested);
+  - statuses: upcoming = tint, finished = paler tint with ✓, held = stripes and a dashed edge, wedding = deep indigo, money missing after the service = red ring;
+  - the legend shows real sample blocks;
+  - the quick view shows what is still owed, with **Cobrar $X**. It opens the appointment with "Registrar pago manual" already unfolded (the receipt is sent as before);
+  - Ajustes → an artist → Color offers bright swatches, and the demo seeds use them. Existing artists keep their colour until it is changed there.
+- **Hoy**:
+  - four tiles: Urgente, Por responder, Citas hoy (with the next one), Cobrado hoy;
+  - one **Para hacer** list grouped Ahora / Hoy / Mañana / Próximos días (`lib/today.ts`, unit-tested). It holds late chats, unpaid finished services, bride balances, tomorrow's appointments without a deposit, bride next steps, tasks (with a "Listo" button), draft quotes and unmatched payments;
+  - the next appointment (Cobrar and chat buttons), today's appointments as tinted rows, and the Inbox list;
+  - "Avisos por enviar" works as before.
+- **Phones**:
+  - a tab bar for Hoy, Calendario, Inbox and Pagos, with badges;
+  - "Más" opens the rest of the menu as a sheet;
+  - a search button in the top bar.
+- **⌘K / Ctrl+K search** (`components/command-palette.tsx`, `app/(admin)/search-actions.ts`):
+  - finds clients, their appointments and brides by name, phone or @, with the staff member's own access (RLS and permissions);
+  - the first row is the next thing to do (her next appointment, or the bride's next step);
+  - it also jumps to pages and "Nueva cita".
+- **Light or dark**: each staff member picks Automático (follows the device), Claro or Oscuro in Ajustes → Apariencia or Mi cuenta; saved in `staff_users.theme` (0020, changed only through `app.set_staff_theme`, which touches the caller's own row). Staff app only.
+- **Inbox** on wide screens (≥1280 px) has three columns: the conversation list (with the same filter), the conversation, and the client panel.
+
+**Test:** As Ines, open Hoy and the Calendario in day and week view; press ⌘K and type "sof"; open a conversation on a wide window; switch the computer to dark mode; open the app on a phone.
+
+**Second pass: every page matched to its mockup (20 December 2026)**
+- **Inbox**: two panes (three on wide screens). Search, status buttons with counts, channel and tag chips, and an avatar per chat. The AI draft is a card with "Usar este borrador"; the text box starts empty. "Nota interna" is a tab of the composer. The client panel holds past visits, upcoming appointments, tags, "Pasar a WhatsApp", "¿Es novia?" and "Unir".
+- **Novias**: a board with six active stages and four closed ones as chips with counts. Cards are outlined red when the next step is due and yellow when another bride has the date. Each card shows its artists' avatars and the latest quote total. Search, an artist filter and a "Por fecha" view.
+- **Bride page**: a stage stepper, a red banner when the next step is due, read-only wedding details with Editar, coloured team cards, the quote lines and payment plan, and a right column for contact, availability, next step and notes.
+- **Appointment page**: a hero card with a status switch (Apartada / Confirmada / Completada), "Cobrar saldo" in the banner, and details, history, client and payments as rows.
+- **Clientes** and **client page**: tinted avatars, Todas / Novias / Con saldo pendiente, a profile card with action circles and four number tiles, and the data form inline.
+- **Pagos**: a ring tile for this month, Por cobrar split this week / later, a red Vencido tile, and rows grouped "Esta semana" / "Más adelante".
+- **Pagos a artistas**: a week stepper, coloured tiles, an artist table with avatars and status chips (click a name to see her appointments), and earlier unpaid weeks with their own "Marcar pagado". **Exportar** downloads the week as CSV.
+- **Reportes**: Semana / Mes / Trimestre / Año, each compared with the same days of the period before (`reportPeriod` in `lib/reports.ts`, unit-tested). A custom range is under "Fechas". The tables are now bar charts, and **Exportar CSV** downloads the numbers (`lib/csv.ts`; text that starts like a spreadsheet formula is escaped).
+- **Ajustes**: a grouped list like Apple Settings (profile, coloured topic icons, artist colours); each topic opens on its own page with "‹ Ajustes" back.
+- **Mis bloqueos**: upcoming blocks with date tiles, a red warning when a block covers one of her appointments, a month calendar with dots, and a form with a "Todo el día" switch.
+- **Mi cuenta**: a profile header with her calendar colour, the language switch, the password form in rows and "Cerrar sesión".
+- Fixed along the way: the Clientes counts were always 0 (an unqualified column in a subquery), and the calendar's Filtros panel opened on its own and covered the board.
+- Checked on 20 December 2026: unit 233 passed, integration 116 passed, end to end 12 of 12 (after pointing "staff app in English" at the Clientes search box's label, since the visible placeholder is now shorter), typecheck and lint clean. The production build was not rerun. No client page imports the changed staff components, and the CSS changes are new classes or scoped to `.staff`.
+- **Nueva cita** opens as a pop-up over the page you are on (Hoy, the calendar, a client, ⌘K). It has four steps and a summary:
+  - **Clienta**: search by name, phone or @instagram, or create a new client.
+  - **Servicio**: a service or a free block, at the studio or at home (with the address).
+  - **Fecha, artista y hora**: a week strip, then each artist's free times for that day, with the price and deposit (`staffDaySlots` in `lib/booking`). "Sólo horas libres" also lists artists who are off or full, with the reason. "Otra hora" sets any artist and time by hand.
+  - **Pago**: hold and ask for the deposit, or confirm without one.
+  - The **Resumen** shows the date, client, price, deposit and place. A switch decides whether the client gets the payment link or the confirmation; it is on by default and staff turn it off when they do not want to send anything. Duration, price and source are under "Más opciones".
+  - A direct link or a refresh of `/calendar/new` shows the same form as a full page. Esc or a click outside closes the pop-up. An error keeps what was typed.
+- **Calendario**: the artist chips (and the avatars on phones) pick several artists. From "Todas", a click shows only that artist; each next click adds one; clicking a chosen one removes it, and removing the last goes back to "Todas" (`?artist=` holds a comma-separated list).
+- **Asistente**: a floating rounded panel in the app style, with message bubbles, suggestions in an inset list, a typing indicator and a round send button.
+- Everything clickable in the staff app shows the hand cursor (Tailwind v4 leaves buttons with the arrow), and segmented controls such as the language switch highlight on hover. The client pages are unchanged.
+- **Cita → Historial** is one timeline, newest first: created (by whom, or online by the client), rescheduled, deposit or balance requested, payments received (method, date, who recorded it or Stripe), and payment corrections. Staff who can record payments (owner and admin by default) can **Corregir** a payment recorded by hand: change the amount, method, date, reference or notes (optional reason), or delete one recorded by mistake (reason required). Each correction keeps the old and new values in `payment_changes` (0019, append-only, readable by whoever sees payments) and in the audit log; the installment's paid amount and status are worked out again and nothing is sent to the client. Card and SPEI payments that came through Stripe cannot be changed here (refunds are done in Stripe). Artists see the appointment's history without payments.
+- **Cita** header tile: the time no longer wraps in English (AM/PM sits small under it).
+- **Chat** (Inbox) looks like the app it came from: WhatsApp threads on the beige wallpaper with green outgoing bubbles, a tail on the first bubble of a group and the time inside the bubble; Instagram threads with grey incoming and blue-purple outgoing pills. Messages from the same side within 5 minutes are grouped, days get a centred pill, internal notes are yellow and centred. Long words and links wrap inside the bubble instead of widening the page, and links open in a new tab. Dark mode uses each app's dark colours.
+- **Calendario** day cards show as many lines as the slot fits and end a line with "…" instead of cutting text off; the payment badge (Anticipo, Pagado, Por cobrar…) sits at the top right of each card. Hover shows the full time range, client, service and status.
+- Checked on 20 December 2026, after the chat, calendar card, theme and translation changes: unit 233 passed, integration 122 passed (including payment corrections and the English-template fallback), end to end 12 of 12, typecheck and lint clean; the production build was not rerun. An English pass over every staff page (as Ines) found no staff text left in Spanish besides data (client names, messages, studio texts written only in Spanish, copies of sent emails).
+- **Translations**: fixed the staff texts still shown in Spanish in English (Inbox "Esperando" filter, "Siguiente cita" on Hoy, the quote check note, the wedding note "Boda (principal) · … · hora por confirmar"); service names follow the staff language on Hoy, client, chat, calendar tooltips and the appointment form (Captura rápida keeps the Spanish names that the paper agendas use). The staff-i18n test now also checks texts picked from label maps (`<T>{LABEL[k]}</T>`, `<T>{a ? "x" : "y"}</T>`), and `<T>` keeps the spaces around a text.
+- **Client notices in one language**: when a template's English text is empty in Ajustes, an English-speaking client now gets the whole notice in Spanish (Spanish date, service and policy) instead of a Spanish text with English dates and an English policy. `noticeLocale()` in lib/notifications/notify.ts decides it per template; the template editor says so under "Texto (inglés)".
+- Still different from the mockups: the Inbox's "Más corto" draft button has no backend yet, so it is not shown. Ajustes shows no "cosas por revisar" count: the app has no list of missing settings yet.
+
 ---
 
 ## 3. Automated tests
@@ -338,6 +406,12 @@ Problems the tests found and that were fixed along the way:
 - A double-escaping bug in the iCal feed.
 - Editing a sent quote changed it in place, and the bride's link stopped working until it was re-sent (spec rule: changes create a new version).
 - The Today screen was missing draft quotes, unmatched payments and tomorrow's appointments without a deposit.
+
+Checked for the staff redesign (19 December 2026):
+- Unit tests: 227 passed (they include the new colour and Hoy grouping tests).
+- Typecheck, lint and production build: clean.
+- Integration: 116 passed, on plain runs and with the file order shuffled (seeds 1, 7, 42, 99, 123, 2024). The earlier random failures came from tests leaving data behind for later files: an extra active owner (which let the last-owner check demote Ines), test artists and a quote extra left active. Each test now cleans up after itself. Search also no longer reads digits inside a word query as a phone number, so "Ana 2349" no longer matches a stranger whose phone contains 2349; a query of only digits and phone signs still searches phones.
+- End to end: 12 of 12 passed. "English bride" expected `quote-v1.pdf`, but a bride whose artist is free gets a draft v1 when she submits (December 11 change), so staff's "Recalcular nueva versión" makes v2. The test now expects the version the click creates.
 
 ---
 
@@ -380,6 +454,7 @@ Problems the tests found and that were fixed along the way:
 - **An artist leaving**: Ajustes → her page → Dar de baja lists her upcoming appointments, moves them all to another artist (clashes, time off, missing skill and weddings she already works stay listed), and only then deactivates her. Deactivating also switches off her artist login and her iCal feed. The calendar keeps an inactive artist's column on days where she still has appointments.
 - **Instagram → WhatsApp linking needs the code**: if the client deletes the "Ref …" text before sending, or writes from another number, the WhatsApp chat starts as a new record. Join them with "Unir fichas" on the conversation or the client page.
 - **Chat notices sent automatically** (switch "Avisos por chat", on by default) are the same fixed texts the emails had; AI drafts are still never sent on their own.
+- **Staff dark mode** is chosen per staff member (Automático, Claro or Oscuro). The login page keeps the old look and follows the device.
 - **Emails are sent inside database transactions** in a few jobs. A rare failure after sending could send a reminder twice; it never loses one.
 
 ---

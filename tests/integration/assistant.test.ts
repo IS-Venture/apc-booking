@@ -137,6 +137,8 @@ describe("assistant tools", () => {
     await accept(owner, add);
     await expect(accept(owner, add)).rejects.toThrow(/ya se aplicó/);
     expect(await db.select().from(quoteExtras).where(eq(quoteExtras.nameEs, label))).toHaveLength(1);
+    // an active travel fee would show up on every later quote (bridal tests check those lines)
+    await db.update(quoteExtras).set({ active: false }).where(eq(quoteExtras.nameEs, label));
 
     const rule = await card(owner, "propose_setting_change", { key: "quotes.validity_days", value: 21 });
     expect((await getSettings(db))["quotes.validity_days"]).not.toBe(21);

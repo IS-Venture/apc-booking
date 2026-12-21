@@ -8,7 +8,7 @@ import { todayLocal } from "../time";
 import { appUrl } from "../actions-shared";
 import { money, fmtFor } from "../format";
 import { alertStaff } from "../notifications/email";
-import { notifyClient } from "../notifications/notify";
+import { noticeLocale, notifyClient } from "../notifications/notify";
 import { getSettings } from "../settings";
 import { asLocale, pick, withLang, type Locale } from "../i18n";
 import { installmentLabel } from "./labels";
@@ -36,7 +36,7 @@ export async function sendPaymentLink(ex: Executor, installmentId: string) {
   const [i] = await ex.select().from(paymentInstallments).where(eq(paymentInstallments.id, installmentId));
   if (!i?.clientId) return;
   const [c] = await ex.select().from(clients).where(eq(clients.id, i.clientId));
-  const lang = asLocale(c?.language);
+  const lang = await noticeLocale(ex, "payment_link", asLocale(c?.language));
   await notifyClient(ex, "payment_link", c, {
     name: c?.fullName, label: installmentLabel(i, lang), amount: money(i.amountCents - i.paidCents, i.currency), pay_url: payUrl(i.publicToken, lang), due_date: fmtFor(i.dueDate, "short", lang),
   }, lang);
@@ -160,7 +160,7 @@ async function afterInstallmentChange(ex: Executor, installmentId: string, lastA
   if (!r) return;
   const { before, after } = r;
   const [c] = after.clientId ? await ex.select().from(clients).where(eq(clients.id, after.clientId)) : [];
-  const lang = asLocale(c?.language);
+  const lang = await noticeLocale(ex, "payment_received", asLocale(c?.language));
   const pm = messages(lang).pay;
   let extra = after.status === "paid" ? "" : fmt(pm.remainingOfThis, { amount: money(after.amountCents - after.paidCents, after.currency) });
 
@@ -203,7 +203,7 @@ export async function sendAppointmentConfirmation(ex: Executor, appointmentId: s
     .where(eq(appointments.id, appointmentId));
   if (!row) return null;
   const s = await getSettings(ex);
-  const lang = asLocale(row.c?.language);
+  const lang = await noticeLocale(ex, template, asLocale(row.c?.language));
   return notifyClient(ex, template, row.c, {
     name: row.c?.fullName, service: row.s ? pick(lang, row.s.nameEs, row.s.nameEn) : messages(lang).pay.appointment, artist: row.artist,
     date: fmtFor(row.a.startsAt, "dayMonth", lang), time: fmtFor(row.a.startsAt, "time", lang),
