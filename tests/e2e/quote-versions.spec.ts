@@ -22,11 +22,14 @@ test("editing a sent quote creates a new version; the old link follows it once s
   await page.getByRole("link", { name: /v1/ }).first().click();
 
   // a discount is typed as a plain amount and always stored and shown as negative
-  await page.selectOption("select[name=new_kind]", "discount");
-  await page.fill("input[name=new_label]", "Descuento prueba");
-  await page.fill("input[name=new_unit]", "1500");
+  await page.getByRole("region", { name: "Descuentos" }).getByRole("button", { name: "Agregar línea" }).click();
+  await expect(page.locator("select[name^=new_kind_]")).toHaveValue("discount");
+  await page.fill("input[name^=new_label_]", "Descuento prueba");
+  await page.fill("input[name^=new_unit_]", "1500");
+  await expect(page.getByText("1 cambio(s) sin guardar")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Marcar como enviada" })).toBeDisabled(); // not sent with unsaved changes
   await page.getByRole("button", { name: "Guardar cambios" }).click();
-  await expect(page.locator("tr", { hasText: "-$1,500" }).locator("input[name^=unit_]")).toHaveValue("-1500");
+  await expect(page.locator("[data-line]", { hasText: "-$1,500" }).locator("input[name^=unit_]")).toHaveValue("-1500");
 
   // a draft: staff preview it from the editor (page and PDF); without a session it does not exist
   const draftLink = (await page.getByRole("link", { name: "Vista de la novia" }).getAttribute("href"))!;
