@@ -95,9 +95,13 @@ describe("English-speaking clients", () => {
     const [q] = await db.select().from(quotes).where(eq(quotes.inquiryId, inquiry.id));
     expect(q.language).toBe("en");
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));
-    const labels = lines.map((l) => l.labelEs);
+    // every line in both languages: her page and PDF can be fully English or fully Spanish
+    const labels = lines.map((l) => l.labelEn ?? "");
     expect(labels).toContain("Bridal makeup with Carla (includes 2 guest makeups)");
     expect(labels.some((l) => /^Bridal hair with \w+/.test(l))).toBe(true); // names the hair artist
+    expect(lines.map((l) => l.labelEs)).toContain("Maquillaje de novia con Carla (incluye 2 sociales)");
+    expect(q.termsEn).toBeTruthy();
+    expect(q.termsEs).not.toBe(q.termsEn);
 
     await db.transaction((tx) => sendQuote(tx, q.id, null));
     const mail2 = await lastEmail(email);

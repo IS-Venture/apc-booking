@@ -9,11 +9,11 @@ import {
   assignmentIssues, bridalDay, bridalWindow, hairPlan, hairRuleFor, hairGuests, onSiteMinutes, socialArtistsNeeded, splitEvenly, suggestHairHelpers, type AssignmentIssue, type BridalArtist, type BridalAssignment, type BridalDay,
   type HairFor, type HairPlan, type HairRule, pickHairArtist,
 } from "../availability/bridal";
-import { bridalPrices, buildQuoteDraft, hotelNights, locationOf, quoteTotals, sortLines, tierFor, type BridalLocation, type PricingArtist, type PricingSettings } from "../pricing/quote";
+import { bridalPrices, buildQuoteDraftBoth, hotelNights, locationOf, quoteTotals, sortLines, tierFor, type BridalLocation, type PricingArtist, type PricingSettings } from "../pricing/quote";
 import { busyByArtist } from "../calendar";
 import { getSettings, type Settings } from "../settings";
 import { addDays, todayLocal } from "../time";
-import { asLocale, pick } from "../i18n";
+import { asLocale } from "../i18n";
 
 export const OPEN_STAGES = ["new_inquiry", "quote_drafted", "quote_sent", "accepted"] as const;
 
@@ -344,12 +344,12 @@ export async function generateQuote(ex: Executor, inquiryId: string, staffId: st
   const tier = tierFor(lead.level);
   if (inq.option !== tier) await ex.update(bridalInquiries).set({ option: tier }).where(eq(bridalInquiries.id, inq.id));
   const [pkg] = await ex.select().from(packages).where(and(eq(packages.option, tier), eq(packages.active, true))).limit(1);
-  // the quote is written in the client's language: line labels, terms and the PDF
+  // every text is written in Spanish and English; the client's language is the one her links and PDF open in
   const [cl] = await ex.select({ language: clients.language }).from(clients).where(eq(clients.id, inq.clientId));
   const lang = asLocale(cl?.language);
   const [dest] = inq.destinationId ? await ex.select().from(destinations).where(eq(destinations.id, inq.destinationId)) : [];
   const [rule] = inq.destinationId ? await ex.select().from(hotelRules).where(eq(hotelRules.destinationId, inq.destinationId)) : [];
-  const draft = buildQuoteDraft({
+  const draft = buildQuoteDraftBoth({
     inquiry: {
       option: tier, weddingDate: inq.weddingDate, destinationId: inq.destinationId, destinationOther: inq.destinationOther, readyByTime: inq.readyByTime?.slice(0, 5) ?? null,
       extraSocials: inq.extraSocials, hairInterest: inq.hairInterest, hairSocials: inq.hairSocials, hairFor: inq.hairFor,
@@ -362,14 +362,13 @@ export async function generateQuote(ex: Executor, inquiryId: string, staffId: st
     },
     seasons: await ex.select().from(seasons), travelRates: await ex.select().from(travelRates),
     hotelRule: rule ?? null, extras: await ex.select().from(quoteExtras), settings: pricingSettings(s),
-    locale: lang,
   });
   const [last] = await ex.select().from(quotes).where(eq(quotes.inquiryId, inquiryId)).orderBy(desc(quotes.version)).limit(1);
   const totals = quoteTotals(draft.lines);
   const [q] = await ex.insert(quotes).values({
     inquiryId, version: (last?.version ?? 0) + 1, status: "draft", currency: pkg?.currency ?? "MXN",
     validUntil: addDays(todayLocal(), s["quotes.validity_days"]), subtotalCents: totals.subtotalCents, totalCents: totals.totalCents,
-    termsEs: pick(lang, s["quotes.terms_es"], s["quotes.terms_en"]), language: lang, flags: draft.flags, createdBy: staffId,
+    termsEs: s["quotes.terms_es"] || null, termsEn: s["quotes.terms_en"] || null, language: lang, flags: draft.flags, createdBy: staffId,
   }).returning();
   const lines = sortLines(draft.lines);
   if (lines.length) await ex.insert(quoteLines).values(lines.map((l, i) => ({ ...l, quoteId: q.id, sort: i })));
@@ -385,7 +384,7 @@ export async function duplicateQuote(ex: Executor, quoteId: string, staffId: str
   const s = await getSettings(ex);
   const [q] = await ex.insert(quotes).values({
     inquiryId: src.inquiryId, version: last.version + 1, status: "draft", currency: src.currency, validUntil: addDays(todayLocal(), s["quotes.validity_days"]),
-    subtotalCents: src.subtotalCents, totalCents: src.totalCents, notesEs: src.notesEs, termsEs: src.termsEs, language: src.language, flags: src.flags, createdBy: staffId,
+    subtotalCents: src.subtotalCents, totalCents: src.totalCents, notesEs: src.notesEs, termsEs: src.termsEs, notesEn: src.notesEn, termsEn: src.termsEn, language: src.language, flags: src.flags, createdBy: staffId,
   }).returning();
   const lines = await ex.select().from(quoteLines).where(eq(quoteLines.quoteId, quoteId)).orderBy(asc(quoteLines.sort), asc(quoteLines.createdAt));
   // one insert per line keeps the old→new id map exact (used to apply edits made on a sent version)

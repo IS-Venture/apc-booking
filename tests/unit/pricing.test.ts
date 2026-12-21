@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { LineKind } from "@/db/schema";
 import { quoteSections, sectionOf } from "@/lib/pricing/sections";
-import { bridalIncludes, bridalPrices, tierFor, buildQuoteDraft, hotelNights, locationOf, quoteTotals, seasonForDate, sortLines, weddingSocialPrice, type PricingArtist, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage, type PricingSettings } from "@/lib/pricing/quote";
+import { bridalIncludes, bridalPrices, tierFor, buildQuoteDraft, buildQuoteDraftBoth, hotelNights, locationOf, quoteTotals, seasonForDate, sortLines, weddingSocialPrice, type PricingArtist, type PricingExtra, type PricingHotelRule, type PricingInquiry, type PricingPackage, type PricingSettings } from "@/lib/pricing/quote";
 
 const pkgAP: PricingPackage = { option: "ana_paula", nameEs: "Paquete Ana Paula", basePriceCents: 2_000_000, extraSocialPriceCents: 250_000, hairBridePriceCents: 300_000, hairSocialPriceCents: 150_000, currency: "MXN" };
 const pkgTeam: PricingPackage = { ...pkgAP, option: "team", nameEs: "Paquete Equipo", basePriceCents: 1_000_000, extraSocialPriceCents: 150_000 };
@@ -349,5 +349,29 @@ describe("bridal hair package", () => {
   });
   it("guests only with no guests: no hair line", () => {
     expect(hairFor("guests", 0).lines.some((l) => l.kind === "hair")).toBe(false);
+  });
+});
+
+describe("quote text in both languages", () => {
+  const pkg: PricingPackage = { ...pkgAP, nameEn: "Ana Paula package", includesEs: "Prueba y maquillaje", includesEn: "Trial and makeup", hairIncludesEs: "Peinado y prueba", hairIncludesEn: "Hair and trial" };
+  const both = () => buildQuoteDraftBoth({
+    inquiry: inq({ destinationId: "mid", readyByTime: "10:00", hairInterest: "yes", extraSocials: 2, hairSocials: 2 }), pkg, destination: merida, seasons: [high, low], travelRates: rates, hotelRule: hotelMid,
+    extras: extras.map((x) => (x.id === "bag" ? { ...x, nameEn: "Checked bag" } : x)), settings,
+  });
+
+  it("gives every line its Spanish and English text, with the same amounts as either language alone", () => {
+    const d = both();
+    const es = buildQuoteDraft({ inquiry: inq({ destinationId: "mid", readyByTime: "10:00", hairInterest: "yes", extraSocials: 2, hairSocials: 2 }), pkg, destination: merida, seasons: [high, low], travelRates: rates, hotelRule: hotelMid, extras: extras.map((x) => (x.id === "bag" ? { ...x, nameEn: "Checked bag" } : x)), settings });
+    expect(d.lines.map(({ labelEn: _l, descriptionEn: _d, ...l }) => l)).toEqual(es.lines);
+    const pkgLine = d.lines.find((l) => l.kind === "package")!;
+    expect(pkgLine).toMatchObject({ labelEs: "Paquete Ana Paula", labelEn: "Ana Paula package", description: "Prueba y maquillaje", descriptionEn: "Trial and makeup" });
+    expect(d.lines.find((l) => l.sourceRuleId === "extra:bag")).toMatchObject({ labelEs: "Maleta documentada", labelEn: "Checked bag" });
+    expect(d.lines.find((l) => l.kind === "hotel")!.labelEn).toMatch(/night/i);
+  });
+
+  it("leaves English empty where Ajustes has no English text (shown as missing, not as Spanish)", () => {
+    const d = both();
+    // the assistant's travel expenses have no English name: no English text rather than the Spanish one
+    expect(d.lines.find((l) => l.sourceRuleId === "extra:jose")).toMatchObject({ labelEs: "Viáticos asistente José", labelEn: null });
   });
 });

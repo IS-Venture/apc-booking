@@ -14,18 +14,21 @@ const SECTION_TITLE: Record<QuoteSection, string> = { services: "Servicios", tra
 /** the type a line added in a section starts with (staff can change it; the line then moves to that type's section) */
 const NEW_KIND: Record<QuoteSection, LineKind> = { services: "package", travel: "travel_expense", extras: "other", discounts: "discount" };
 
-export type EditorLine = { id: string; kind: LineKind; labelEs: string; description: string | null; qty: number; unitCents: number; optional: boolean; selected: boolean };
+export type EditorLine = { id: string; kind: LineKind; labelEs: string; description: string | null; labelEn: string | null; descriptionEn: string | null; qty: number; unitCents: number; optional: boolean; selected: boolean };
+type Lang = "es" | "en";
 /** always counted / optional and ticked (counted until the bride removes it) / optional and not ticked (she can add it) */
 type Incl = "always" | "on" | "off";
-type Row = { key: string; id?: string; kind: LineKind; label: string; desc: string; qty: string; unit: string; incl: Incl };
+type Row = { key: string; id?: string; kind: LineKind; label: string; desc: string; labelEn: string; descEn: string; qty: string; unit: string; incl: Incl };
 
 const toRow = (l: EditorLine): Row => ({
-  key: l.id, id: l.id, kind: l.kind, label: l.labelEs, desc: l.description ?? "", qty: String(l.qty), unit: centsToInput(l.unitCents),
+  key: l.id, id: l.id, kind: l.kind, label: l.labelEs, desc: l.description ?? "", labelEn: l.labelEn ?? "", descEn: l.descriptionEn ?? "", qty: String(l.qty), unit: centsToInput(l.unitCents),
   incl: !l.optional ? "always" : l.selected ? "on" : "off",
 });
-const same = (a: Row, b: Row) => a.kind === b.kind && a.label === b.label && a.desc === b.desc && a.qty === b.qty && a.unit === b.unit && a.incl === b.incl;
+const same = (a: Row, b: Row) => a.kind === b.kind && a.label === b.label && a.desc === b.desc && a.labelEn === b.labelEn && a.descEn === b.descEn && a.qty === b.qty && a.unit === b.unit && a.incl === b.incl;
 const cents = (s: string) => { try { return parseMoneyToCents(s); } catch { return NaN; } };
 /** what the line adds to the total, as the server stores it (a discount always subtracts) */
+/** a Spanish text with no English: the English page and PDF show the Spanish there */
+const missingEn = (r: Row) => (!!r.label.trim() && !r.labelEn.trim()) || (!!r.desc.trim() && !r.descEn.trim());
 const amountOf = (r: Row) => {
   const v = Math.max(0, Math.round(Number(r.qty) || 0)) * cents(r.unit);
   return r.kind === "discount" ? -Math.abs(v) : v;
@@ -35,43 +38,72 @@ const amountOf = (r: Row) => {
  * The line editor of a quote: lines grouped by section, each with its concept and amount large and
  * its details below; the totals follow every keystroke. The fields keep the names the save action
  * reads (label_<id>, new_label_<n>…). While something is unsaved, `aside` (sending, review) is
- * disabled so a quote is never sent without the changes on screen.
+ * disabled so a quote is never sent without the changes on screen. Every text has a Spanish and an
+ * English version (the bride's page and PDF show one language fully); the switch at the top picks
+ * which one is being edited, and both are sent with the form.
  */
-export function QuoteEditor({ action, inquiryId, quoteId, lines, currency, editable, notes, terms, validUntil, hairManual, sentNote, aside }: {
+export function QuoteEditor({ action, inquiryId, quoteId, lines, currency, editable, notes, terms, notesEn, termsEn, validUntil, quoteLang, hairManual, sentNote, aside }: {
   action: (fd: FormData) => Promise<void>; inquiryId: string; quoteId: string; lines: EditorLine[]; currency: string; editable: boolean;
-  notes: string; terms: string; validUntil: string; hairManual: boolean; sentNote: boolean; aside: React.ReactNode;
+  notes: string; terms: string; notesEn: string; termsEn: string; validUntil: string; quoteLang: Lang; hairManual: boolean; sentNote: boolean; aside: React.ReactNode;
 }) {
   const { tr, te } = useTr();
   const [initial] = useState(() => lines.map(toRow));
   const [rows, setRows] = useState<Row[]>(initial);
-  const [text, setText] = useState({ notes, terms, validUntil });
+  const start = { notes, terms, notesEn, termsEn, validUntil };
+  const [text, setText] = useState(start);
+  // which language's texts are on screen (both are always sent)
+  const [lang, setLang] = useState<Lang>("es");
   // numbers the new lines; the newest one gets the focus
   const [seq, setSeq] = useState(0);
   const set = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const add = (section: QuoteSection) => {
-    setRows((rs) => [...rs, { key: `n${seq}`, kind: NEW_KIND[section], label: "", desc: "", qty: "1", unit: "", incl: "always" }]);
+    setRows((rs) => [...rs, { key: `n${seq}`, kind: NEW_KIND[section], label: "", desc: "", labelEn: "", descEn: "", qty: "1", unit: "", incl: "always" }]);
     setSeq(seq + 1);
   };
 
   const counts = (r: Row) => r.incl !== "off";
-  const live = rows.filter((r) => r.id || r.label.trim());
+  // a new line counts once it has a concept in either language
+  const named = (r: Row) => !!(r.id || r.label.trim() || r.labelEn.trim());
+  const live = rows.filter(named);
   const subtotal = live.filter((r) => counts(r) && r.kind !== "discount").reduce((s, r) => s + (amountOf(r) || 0), 0);
   const discount = live.filter((r) => counts(r) && r.kind === "discount").reduce((s, r) => s - (amountOf(r) || 0), 0);
   const total = Math.max(0, subtotal - discount);
   const withOptional = Math.max(0, live.filter((r) => r.kind !== "discount").reduce((s, r) => s + (amountOf(r) || 0), 0) - discount);
-  const changed = rows.filter((r) => !r.id ? r.label.trim() : !same(r, initial.find((x) => x.key === r.key)!)).length
-    + (text.notes !== notes ? 1 : 0) + (text.terms !== terms ? 1 : 0) + (text.validUntil !== validUntil ? 1 : 0);
+  const changed = rows.filter((r) => !r.id ? named(r) : !same(r, initial.find((x) => x.key === r.key)!)).length
+    + (["notes", "terms", "notesEn", "termsEn", "validUntil"] as const).filter((k) => text[k] !== start[k]).length;
+  const missing = rows.filter((r) => named(r) && missingEn(r)).length
+    + (text.notes.trim() && !text.notesEn.trim() ? 1 : 0) + (text.terms.trim() && !text.termsEn.trim() ? 1 : 0);
+  const es = lang === "es";
   const unpriced = (r: Row) => hairManual && r.kind === "hair" && counts(r) && cents(r.unit) === 0;
-  const discard = () => { setRows(initial); setText({ notes, terms, validUntil }); };
+  const discard = () => { setRows(initial); setText(start); };
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <form action={action} className={clsx("min-w-0 space-y-5", editable && "pb-2")}>
         <input type="hidden" name="inquiryId" value={inquiryId} /><input type="hidden" name="quoteId" value={quoteId} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-[13px] font-medium text-muted"><T>Textos para la novia</T></span>
+          <div className="seg" role="group" aria-label={tr("Idioma de los textos")}>
+            {(["es", "en"] as const).map((l) => (
+              <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)} className="inline-flex items-center gap-1.5">
+                {l === "es" ? tr("Español") : tr("Inglés")}
+                {l === "en" && missing > 0 && <span className={clsx("rounded-full px-1.5 text-[11px] font-semibold tabular-nums", quoteLang === "en" ? "bg-warn text-white" : "bg-fill text-muted")} title={tr("Textos sin inglés")}>{missing}</span>}
+              </button>
+            ))}
+          </div>
+          {quoteLang === "en" && <span className="text-xs text-muted"><T>La novia lee en inglés.</T></span>}
+        </div>
+        {!es && (
+          <p className={clsx("rounded-2xl px-4 py-3 text-[13px]", missing > 0 ? "bg-warn/10 text-warn" : "bg-ok/10 text-ok")}>
+            {missing > 0
+              ? tr("{n} texto(s) sin inglés: en la página y el PDF en inglés salen en español. Escríbelos aquí para esta cotización, o en Ajustes (paquetes, extras de cotización, precios de novia por artista) para las próximas.", { n: missing })
+              : tr("Todos los textos tienen inglés.")}
+          </p>
+        )}
         {SECTION_ORDER.map((section) => {
           const own = rows.filter((r) => sectionOf(r.kind) === section);
           if (!own.length && !editable) return null;
-          const sub = own.filter((r) => counts(r) && (r.id || r.label.trim())).reduce((s, r) => s + (amountOf(r) || 0), 0);
+          const sub = own.filter((r) => counts(r) && named(r)).reduce((s, r) => s + (amountOf(r) || 0), 0);
           return (
             <section key={section} aria-label={tr(SECTION_TITLE[section])} className={clsx("card px-5", own.length ? "pt-4 pb-5" : "flex flex-wrap items-center justify-between gap-3 py-3.5")}>
               {own.length > 0 ? (
@@ -93,8 +125,11 @@ export function QuoteEditor({ action, inquiryId, quoteId, lines, currency, edita
                     {r.incl !== "off" && <input type="hidden" name={f("sel")} value="on" />}
                     <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 sm:flex-nowrap">
                       <input name={f("label")} value={r.label} onChange={(e) => set(r.key, { label: e.target.value })} disabled={!editable} aria-label={tr("Concepto")}
-                        placeholder={tr("Concepto (o descuento)…")} autoFocus={!r.id && r.key === `n${seq - 1}`}
-                        className="input min-w-0 basis-full py-2 text-[15px] font-medium sm:basis-0 sm:flex-1" />
+                        placeholder={tr("Concepto (o descuento)…")} autoFocus={es && !r.id && r.key === `n${seq - 1}`}
+                        className={clsx("input min-w-0 basis-full py-2 text-[15px] font-medium sm:basis-0 sm:flex-1", !es && "hidden")} />
+                      <input name={f("label_en")} value={r.labelEn} onChange={(e) => set(r.key, { labelEn: e.target.value })} disabled={!editable} aria-label={tr("Concepto en inglés")}
+                        placeholder={r.label ? tr("En inglés (vacío = «{text}»)", { text: r.label }) : tr("Concepto en inglés")} lang="en"
+                        className={clsx("input min-w-0 basis-full py-2 text-[15px] font-medium sm:basis-0 sm:flex-1", es && "hidden", r.label.trim() && !r.labelEn.trim() && "border-warn! ring-2 ring-warn/20")} />
                       <span className={clsx("min-w-0 flex-1 pt-2 sm:w-28 sm:flex-none sm:text-right text-[17px] font-semibold tabular-nums", r.kind === "discount" && "text-ok", r.incl === "off" && "text-muted line-through decoration-1")}>
                         {Number.isNaN(amount) ? "—" : money(amount, currency)}
                       </span>
@@ -108,7 +143,10 @@ export function QuoteEditor({ action, inquiryId, quoteId, lines, currency, edita
                       </select>
                       <textarea name={f("desc")} value={r.desc} onChange={(e) => set(r.key, { desc: e.target.value })} disabled={!editable} aria-label={tr("Descripción")}
                         rows={r.desc.length > 70 || r.desc.includes("\n") ? 3 : 1} placeholder={tr("Descripción para la novia (opcional)")}
-                        className="input min-w-0 flex-1 basis-64 py-1 text-xs text-muted [field-sizing:content]" />
+                        className={clsx("input min-w-0 flex-1 basis-64 py-1 text-xs text-muted [field-sizing:content]", !es && "hidden")} />
+                      <textarea name={f("desc_en")} value={r.descEn} onChange={(e) => set(r.key, { descEn: e.target.value })} disabled={!editable} aria-label={tr("Descripción en inglés")} lang="en"
+                        rows={r.desc.length > 70 || r.desc.includes("\n") ? 3 : 1} placeholder={r.desc ? tr("En inglés (vacío = «{text}»)", { text: r.desc.slice(0, 60) }) : tr("Descripción en inglés (opcional)")}
+                        className={clsx("input min-w-0 flex-1 basis-64 py-1 text-xs text-muted [field-sizing:content]", es && "hidden", r.desc.trim() && !r.descEn.trim() && "border-warn! ring-2 ring-warn/20")} />
                       <label className="flex items-center gap-1.5 text-muted"><T>Cant.</T>
                         <input name={f("qty")} type="number" min={r.id ? 0 : 1} value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} disabled={!editable} className="input w-16 py-1 text-center text-xs text-ink" />
                       </label>
@@ -137,8 +175,10 @@ export function QuoteEditor({ action, inquiryId, quoteId, lines, currency, edita
         })}
 
         <section aria-label={tr("Notas y términos")} className="card grid gap-4 p-5 sm:grid-cols-2">
-          <label><span className="label"><T>Notas para la novia</T></span><textarea name="notesEs" rows={3} value={text.notes} onChange={(e) => setText((t) => ({ ...t, notes: e.target.value }))} disabled={!editable} className="input" /></label>
-          <label><span className="label"><T>Términos</T></span><textarea name="termsEs" rows={3} value={text.terms} onChange={(e) => setText((t) => ({ ...t, terms: e.target.value }))} disabled={!editable} className="input" /></label>
+          <label className={clsx(!es && "hidden")}><span className="label"><T>Notas para la novia</T></span><textarea name="notesEs" rows={3} value={text.notes} onChange={(e) => setText((t) => ({ ...t, notes: e.target.value }))} disabled={!editable} className="input" /></label>
+          <label className={clsx(!es && "hidden")}><span className="label"><T>Términos</T></span><textarea name="termsEs" rows={3} value={text.terms} onChange={(e) => setText((t) => ({ ...t, terms: e.target.value }))} disabled={!editable} className="input" /></label>
+          <label className={clsx(es && "hidden")}><span className="label"><T>Notas para la novia (inglés)</T></span><textarea name="notesEn" rows={3} lang="en" value={text.notesEn} onChange={(e) => setText((t) => ({ ...t, notesEn: e.target.value }))} disabled={!editable} placeholder={text.notes} className={clsx("input", text.notes.trim() && !text.notesEn.trim() && "border-warn! ring-2 ring-warn/20")} /></label>
+          <label className={clsx(es && "hidden")}><span className="label"><T>Términos (inglés)</T></span><textarea name="termsEn" rows={3} lang="en" value={text.termsEn} onChange={(e) => setText((t) => ({ ...t, termsEn: e.target.value }))} disabled={!editable} placeholder={text.terms} className={clsx("input", text.terms.trim() && !text.termsEn.trim() && "border-warn! ring-2 ring-warn/20")} /></label>
           <label><span className="label"><T>Vigente hasta</T></span><input type="date" name="validUntil" value={text.validUntil} onChange={(e) => setText((t) => ({ ...t, validUntil: e.target.value }))} disabled={!editable} className="input" /></label>
         </section>
 

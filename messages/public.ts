@@ -197,7 +197,7 @@ const es = {
     balance: "Liquidación",
     validUntil: "Cotización vigente hasta el {date}.",
     balanceDue: "El monto total deberá estar liquidado {months} meses antes del evento.",
-    tagline: "BRIDAL EXPERTS · DESTINATION WEDDINGS",
+    tagline: "EXPERTAS EN NOVIAS · BODAS DE DESTINO",
     file: "cotizacion",
     shareText: "Hola {name}, te comparto tu cotización en PDF: {pdf_url}\n\nTambién puedes verla y aceptarla en línea: {quote_url}",
   },

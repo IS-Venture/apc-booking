@@ -116,14 +116,14 @@ export const WEBSITE_ACTIONS: Record<string, WebsiteAction> = {
   },
   edit_quote: {
     title: "Editar cotización", perm: "quotes", run: saveQuote,
-    description: "Edit a draft or sent quote's lines (a sent quote gets a new draft version). Keys per existing line id X: label_X, desc_X, qty_X, unit_X (pesos), kind_X, opt_X (optional true/false), sel_X (selected true/false), del_X (true = delete). A new line: new_label, new_desc, new_qty, new_unit, new_kind (package|socials|hair|travel|hotel|travel_expense|extra|discount|other), new_opt, new_sel. Also notesEs, termsEs, validUntil (YYYY-MM-DD). Only send what changes.",
-    fields: { inquiryId: { label: "Solicitud", desc: "inquiry id" }, quoteId: { label: "Cotización", desc: "quote id" }, notesEs: { label: "Notas", desc: "" }, termsEs: { label: "Términos", desc: "" }, validUntil: { label: "Vigencia", desc: "YYYY-MM-DD" } },
+    description: "Edit a draft or sent quote's lines (a sent quote gets a new draft version). Keys per existing line id X: label_X, desc_X (Spanish), label_en_X, desc_en_X (English), qty_X, unit_X (pesos), kind_X, opt_X (optional true/false), sel_X (selected true/false), del_X (true = delete). A new line: new_label, new_desc, new_label_en, new_desc_en, new_qty, new_unit, new_kind (package|socials|hair|travel|hotel|travel_expense|extra|discount|other), new_opt, new_sel. Also notesEs, termsEs, validUntil (YYYY-MM-DD). Only send what changes.",
+    fields: { inquiryId: { label: "Solicitud", desc: "inquiry id" }, quoteId: { label: "Cotización", desc: "quote id" }, notesEs: { label: "Notas", desc: "" }, termsEs: { label: "Términos", desc: "" }, notesEn: { label: "Notas (inglés)", desc: "" }, termsEn: { label: "Términos (inglés)", desc: "" }, validUntil: { label: "Vigencia", desc: "YYYY-MM-DD" } },
     prefill: async (tx, f) => {
       const [q] = await tx.select().from(quotes).where(eq(quotes.id, one(f, "quoteId")));
       if (!q) throw new Error("Cotización no encontrada");
       const lines = await tx.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id)).orderBy(asc(quoteLines.sort));
-      const out: FormFields = { inquiryId: q.inquiryId, quoteId: q.id, notesEs: q.notesEs ?? "", termsEs: q.termsEs ?? "", validUntil: q.validUntil ?? "", lineId: lines.map((l) => l.id) };
-      for (const l of lines) Object.assign(out, { [`label_${l.id}`]: l.labelEs, [`desc_${l.id}`]: l.description ?? "", [`qty_${l.id}`]: String(l.qty), [`unit_${l.id}`]: centsToInput(Math.abs(l.unitCents)),
+      const out: FormFields = { inquiryId: q.inquiryId, quoteId: q.id, notesEs: q.notesEs ?? "", termsEs: q.termsEs ?? "", notesEn: q.notesEn ?? "", termsEn: q.termsEn ?? "", validUntil: q.validUntil ?? "", lineId: lines.map((l) => l.id) };
+      for (const l of lines) Object.assign(out, { [`label_${l.id}`]: l.labelEs, [`desc_${l.id}`]: l.description ?? "", [`label_en_${l.id}`]: l.labelEn ?? "", [`desc_en_${l.id}`]: l.descriptionEn ?? "", [`qty_${l.id}`]: String(l.qty), [`unit_${l.id}`]: centsToInput(Math.abs(l.unitCents)),
         [`kind_${l.id}`]: l.kind, [`opt_${l.id}`]: on(l.optional), [`sel_${l.id}`]: on(l.selected) });
       return out;
     },

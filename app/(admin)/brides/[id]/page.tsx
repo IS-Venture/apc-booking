@@ -239,6 +239,11 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
   const h2 = "text-[22px] font-bold tracking-tight";
   const dot = (tone: "ok" | "bad" | "warn" | "none") => <span className={clsx("mt-1.5 size-2.5 shrink-0 rounded-full", tone === "ok" ? "bg-ok" : tone === "bad" ? "bg-bad" : tone === "warn" ? "bg-warn" : "bg-[#c7c7cc]")} />;
   const place = tr(day.location === "studio" ? "En el estudio" : day.location === "travel" ? "Otra ciudad" : "Guadalajara");
+  // the big buttons use her language; this one downloads the PDF in the other language
+  const otherLang = qLang === "en" ? "es" : "en";
+  const otherPdf = d.current ? (
+    <a href={`/quote/${d.current.publicToken}/pdf?lang=${otherLang}`} download className="btn btn-ghost btn-sm text-accent"><Icon name="download" size={13} />{otherLang === "es" ? <T>PDF en español</T> : <T>PDF en inglés</T>}</a>
+  ) : null;
   const bigBtn = "min-h-16 flex-1 basis-56 rounded-2xl px-4 text-[15px] font-semibold";
   return (
     <div className="mx-auto max-w-[1240px]">
@@ -358,7 +363,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
                 {shareable ? (
                   <div className="space-y-2">
                     <QuoteShareButtons pdfUrl={withLang(`/quote/${d.current.publicToken}/pdf`, d.current.language)} fileName={pdfFile} message={pdfShareText} />
-                    <div className="flex justify-end"><CopyButton text={quoteUrl(d.current.publicToken)} label="Copiar enlace" className="btn-ghost btn-sm text-accent" /></div>
+                    <div className="flex flex-wrap items-center justify-end gap-1">{otherPdf}<CopyButton text={quoteUrl(d.current.publicToken)} label="Copiar enlace" className="btn-ghost btn-sm text-accent" /></div>
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-3">
@@ -371,6 +376,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
                     <a href={withLang(`/quote/${d.current.publicToken}/pdf`, d.current.language)} download className={clsx("inline-flex flex-col items-center justify-center bg-fill text-ink hover:bg-[rgb(118_118_128/0.2)]", bigBtn)}>
                       <span><T>Descargar PDF</T></span><span className="text-xs font-normal text-muted">{pdfFile}</span>
                     </a>
+                    <div className="flex w-full justify-end">{otherPdf}</div>
                   </div>
                 )}
 

@@ -154,6 +154,8 @@ export async function saveQuote(fd: FormData) {
         map = (id: string) => copy.lineMap[id] ?? "";
       }
       const ids = fd.getAll("lineId").map(String);
+      // the English texts: a field the form does not send (e.g. the assistant changing one line) is kept as it is
+      const en = (k: string) => (fd.has(k) ? { v: str(fd, k).trim() || null } : null);
       for (const [n, oldId] of ids.entries()) {
         const lid = map(oldId);
         if (!lid) continue;
@@ -161,8 +163,11 @@ export async function saveQuote(fd: FormData) {
         let unit = parseMoneyToCents(str(fd, `unit_${oldId}`));
         const kind = str(fd, `kind_${oldId}`) as LineKind;
         if (kind === "discount") unit = -Math.abs(unit);
+        const labelEn = en(`label_en_${oldId}`);
+        const descEn = en(`desc_en_${oldId}`);
         await tx.update(quoteLines).set({
-          sort: n, kind, labelEs: str(fd, `label_${oldId}`) || "Concepto", description: str(fd, `desc_${oldId}`).trim() || null, qty: Math.max(0, int(fd, `qty_${oldId}`, 1)), unitCents: unit,
+          sort: n, kind, labelEs: str(fd, `label_${oldId}`) || str(fd, `label_en_${oldId}`) || "Concepto", description: str(fd, `desc_${oldId}`).trim() || null, qty: Math.max(0, int(fd, `qty_${oldId}`, 1)), unitCents: unit,
+          ...(labelEn ? { labelEn: labelEn.v } : {}), ...(descEn ? { descriptionEn: descEn.v } : {}),
           optional: bool(fd, `opt_${oldId}`), selected: bool(fd, `opt_${oldId}`) ? bool(fd, `sel_${oldId}`) : true,
         }).where(and(eq(quoteLines.id, lid), eq(quoteLines.quoteId, target)));
       }
@@ -170,15 +175,18 @@ export async function saveQuote(fd: FormData) {
       // plus the single unnumbered row the assistant sends (new_label, new_qty…). Rows without a concept are skipped.
       const added = [...fd.getAll("newRow").map((k) => `_${String(k).replace(/\D/g, "")}`), ""];
       for (const [n, sfx] of added.entries()) {
-        const label = str(fd, `new_label${sfx}`);
+        // a line typed only in English gets the same text as its Spanish one
+        const label = str(fd, `new_label${sfx}`) || str(fd, `new_label_en${sfx}`);
         if (!label) continue;
         const kind = (str(fd, `new_kind${sfx}`) || "other") as LineKind;
         let unit = parseMoneyToCents(str(fd, `new_unit${sfx}`));
         if (kind === "discount") unit = -Math.abs(unit);
         const optional = bool(fd, `new_opt${sfx}`);
-        await tx.insert(quoteLines).values({ quoteId: target, sort: ids.length + n, kind, labelEs: label, description: str(fd, `new_desc${sfx}`).trim() || null, qty: Math.max(1, int(fd, `new_qty${sfx}`, 1)), unitCents: unit, optional, selected: !optional || bool(fd, `new_sel${sfx}`) });
+        await tx.insert(quoteLines).values({ quoteId: target, sort: ids.length + n, kind, labelEs: label, description: str(fd, `new_desc${sfx}`).trim() || null, labelEn: str(fd, `new_label_en${sfx}`).trim() || null, descriptionEn: str(fd, `new_desc_en${sfx}`).trim() || null, qty: Math.max(1, int(fd, `new_qty${sfx}`, 1)), unitCents: unit, optional, selected: !optional || bool(fd, `new_sel${sfx}`) });
       }
-      await tx.update(quotes).set({ notesEs: str(fd, "notesEs") || null, termsEs: str(fd, "termsEs") || null, validUntil: str(fd, "validUntil") || null, status: "draft", aiCheck: null }).where(eq(quotes.id, target));
+      const notesEn = en("notesEn");
+      const termsEn = en("termsEn");
+      await tx.update(quotes).set({ notesEs: str(fd, "notesEs") || null, termsEs: str(fd, "termsEs") || null, ...(notesEn ? { notesEn: notesEn.v } : {}), ...(termsEn ? { termsEn: termsEn.v } : {}), validUntil: str(fd, "validUntil") || null, status: "draft", aiCheck: null }).where(eq(quotes.id, target));
       await recomputeQuote(tx, target);
     });
   } catch (e) {

@@ -39,6 +39,7 @@ export const ENTITIES = {
     description: "Catálogo de citas. Marca \"Reservable en línea\" para mostrarlo en la página pública.",
     fields: [
       { key: "nameEs", label: "Nombre", type: "text", required: true, list: true },
+      { key: "nameEn", label: "Nombre (inglés)", type: "text", nullable: true, help: "Para la página de reservas en inglés. Vacío = se usa el texto en español." },
       { key: "category", label: "Categoría", type: "select", options: [{ value: "social", label: "Social" }, { value: "hair", label: "Peinado" }, { value: "brows", label: "Cejas" }, { value: "bridal", label: "Novia" }, { value: "other", label: "Otro" }], list: true },
       { key: "skillRequired", label: "Requiere artista de", type: "select", options: [{ value: "makeup", label: "Maquillaje" }, { value: "hair", label: "Peinado" }, { value: "brows", label: "Cejas" }] },
       { key: "durationMin", label: "Duración (min)", type: "int", required: true, list: true },
@@ -49,7 +50,6 @@ export const ENTITIES = {
       { key: "bookableOnline", label: "Reservable en línea", type: "bool", list: true },
       { key: "maxMonthsAhead", label: "Agenda abierta (meses hacia adelante)", type: "int", nullable: true, list: true, help: "Hasta cuántos meses hacia adelante se puede reservar en línea, p. ej. 6. Vacío = los \"Días máximos de anticipación\" de Reservas en línea." },
       { key: "descriptionEs", label: "Descripción", type: "textarea", nullable: true },
-      { key: "nameEn", label: "Nombre (inglés)", type: "text", nullable: true, help: "Para la página de reservas en inglés. Vacío = se usa el texto en español." },
       { key: "descriptionEn", label: "Descripción (inglés)", type: "textarea", nullable: true },
       { key: "sort", label: "Orden", type: "int" },
       { key: "active", label: "Activo", type: "bool" },
@@ -71,6 +71,7 @@ export const ENTITIES = {
     fields: [
       { key: "option", label: "Opción", type: "select", options: OPTION, list: true },
       { key: "nameEs", label: "Nombre", type: "text", required: true, list: true },
+      { key: "nameEn", label: "Nombre (inglés)", type: "text", nullable: true, help: "Para novias que usan la página en inglés; también es el concepto de su cotización. Vacío = se usa el texto en español." },
       { key: "studioPriceCents", label: "Precio en el estudio", type: "money", nullable: true, list: true, help: "Novia que se arregla en el estudio (no incluye sociales). Vacío = el precio en Guadalajara." },
       { key: "basePriceCents", label: "Precio en Guadalajara (fuera del estudio)", type: "money", list: true },
       { key: "travelPriceCents", label: "Precio en otra ciudad", type: "money", nullable: true, list: true, help: "Destinos con \"Requiere traslado\"; el traslado se suma aparte. Vacío = el precio en Guadalajara." },
@@ -84,7 +85,6 @@ export const ENTITIES = {
       { key: "brideDurationMin", label: "Duración novia (min)", type: "int" },
       { key: "socialDurationMin", label: "Duración por social (min)", type: "int" },
       { key: "includesEs", label: "Incluye (texto para la novia)", type: "textarea", nullable: true },
-      { key: "nameEn", label: "Nombre (inglés)", type: "text", nullable: true, help: "Para novias que usan la página en inglés; también es el concepto de su cotización. Vacío = se usa el texto en español." },
       { key: "includesEn", label: "Incluye (inglés)", type: "textarea", nullable: true },
       { key: "currency", label: "Moneda", type: "select", options: [{ value: "MXN", label: "MXN" }, { value: "USD", label: "USD" }] },
       { key: "active", label: "Activo", type: "bool", list: true },

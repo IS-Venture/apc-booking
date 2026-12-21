@@ -33,7 +33,8 @@ test("editing a sent quote creates a new version; the old link follows it once s
 
   // a draft: staff preview it from the editor (page and PDF); without a session it does not exist
   const draftLink = (await page.getByRole("link", { name: "Vista de la novia" }).getAttribute("href"))!;
-  const pdfButton = page.getByRole("link", { name: /^PDF/ });
+  const pdfButton = page.getByRole("link", { name: "PDF en español" });
+  await expect(page.getByRole("link", { name: "PDF en inglés" })).toHaveAttribute("href", /lang=en/);
   const draftPdf = (await pdfButton.getAttribute("href"))!;
   const staffTab = await page.context().newPage();
   await staffTab.goto(draftLink);

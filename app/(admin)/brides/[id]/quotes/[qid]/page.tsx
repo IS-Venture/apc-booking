@@ -27,7 +27,7 @@ export default async function QuoteEditorPage({ params, searchParams }: { params
   const url = quoteUrl(q.publicToken);
   const errors = q.aiCheck?.issues.some((x) => x.severity === "error");
   // a new editor (fresh state) each time the saved quote changes, e.g. after "Guardar cambios"
-  const version = [q.id, q.status, q.notesEs, q.termsEs, q.validUntil, ...lines.map((l) => [l.id, l.kind, l.labelEs, l.description, l.qty, l.unitCents, l.optional, l.selected].join("|"))].join("~");
+  const version = [q.id, q.status, q.notesEs, q.termsEs, q.notesEn, q.termsEn, q.validUntil, ...lines.map((l) => [l.id, l.kind, l.labelEs, l.description, l.labelEn, l.descriptionEn, l.qty, l.unitCents, l.optional, l.selected].join("|"))].join("~");
   const hairManual = q.flags.includes("hair_manual");
   const subtitle = [
     fd(inq.weddingDate, "EEE d MMM yyyy"), d.dest?.name ?? inq.destinationOther ?? tr("destino por definir"), d.artist?.name ?? tr("artista por asignar"),
@@ -84,7 +84,11 @@ export default async function QuoteEditorPage({ params, searchParams }: { params
         </div>
         <div className="flex flex-wrap gap-2">
           <a className="btn min-h-9 px-4" href={withLang(`/quote/${q.publicToken}`, q.language)} target="_blank"><T>Vista de la novia</T></a>
-          <a className="btn min-h-9 px-4" href={withLang(`/quote/${q.publicToken}/pdf`, q.language)} download><Icon name="download" size={14} />PDF{q.language === "en" ? <T> (inglés)</T> : ""}</a>
+          {(["es", "en"] as const).map((l) => (
+            <a key={l} className="btn min-h-9 px-4" href={`/quote/${q.publicToken}/pdf?lang=${l}`} download title={tr(l === q.language ? "En el idioma de la novia" : "En el otro idioma")}>
+              <Icon name="download" size={14} />{l === "es" ? <T>PDF en español</T> : <T>PDF en inglés</T>}{l === q.language && <span className="size-1.5 rounded-full bg-primary" />}
+            </a>
+          ))}
         </div>
       </header>
       <Flash sp={sp} />
@@ -99,8 +103,8 @@ export default async function QuoteEditorPage({ params, searchParams }: { params
         </div>
       )}
       <QuoteEditor key={version} action={saveQuote} inquiryId={id} quoteId={q.id} currency={q.currency} editable={editable} hairManual={hairManual} sentNote={q.status === "sent"}
-        lines={lines.map((l) => ({ id: l.id, kind: l.kind, labelEs: l.labelEs, description: l.description, qty: l.qty, unitCents: l.unitCents, optional: l.optional, selected: l.selected }))}
-        notes={q.notesEs ?? ""} terms={q.termsEs ?? ""} validUntil={q.validUntil ?? ""} aside={aside} />
+        lines={lines.map((l) => ({ id: l.id, kind: l.kind, labelEs: l.labelEs, description: l.description, labelEn: l.labelEn, descriptionEn: l.descriptionEn, qty: l.qty, unitCents: l.unitCents, optional: l.optional, selected: l.selected }))}
+        notes={q.notesEs ?? ""} terms={q.termsEs ?? ""} notesEn={q.notesEn ?? ""} termsEn={q.termsEn ?? ""} quoteLang={q.language === "en" ? "en" : "es"} validUntil={q.validUntil ?? ""} aside={aside} />
     </div>
   );
 }

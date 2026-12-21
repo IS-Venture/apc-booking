@@ -255,11 +255,19 @@ Everything a client sees works in Spanish and English, and so does the staff app
   - every link carries `?lang=en`, so the page opens in English;
   - the AI draft in the inbox, and the rule-based draft when AI is off;
   - the WhatsApp texts on the bride page.
+- **Every quote is kept in both languages.** Each line has a Spanish and an English text (concept and description), and the quote has notes and terms in both. This means:
+  - the bride's page and the PDF show one language in full, following `?lang=` (her own language by default);
+  - staff download either one: "PDF en español" / "PDF en inglés" in the quote editor (a dot marks her language), and a small link for the other language under the big PDF buttons on the bride page;
+  - the editor has an "Español | Inglés" switch above the lines. The English side marks each text that has no English (orange field, count on the switch) and says where to write it: here for this quote, or in Ajustes for the next ones;
+  - a text with no English is shown in Spanish on the English page and PDF. A new quote gets its English from Ajustes, and an Ajustes field left empty stays empty in English, so the editor can flag it;
+  - quotes made before this change: an English quote keeps its English text, a Spanish one has no English until it is written or "Recalcular nueva versión" is used.
 - **Error messages** (slot just taken, quote expired, too late to change, etc.) are shown in the visitor's language.
 - **Studio texts get an English field next to the Spanish one**. An empty English field falls back to the Spanish text. The English fields are:
   - Ajustes → Servicios: name, description;
-  - Paquetes de novia: name, includes;
-  - Extras Ana Paula: name;
+  - Paquetes de novia: name, includes, hair includes;
+  - Precios de novia por artista: includes;
+  - Extras de cotización: concept;
+  - Paquete en el estudio (Reglas y políticas): includes;
   - Plantillas de mensajes: subject, body;
   - Reglas y políticas: cancellation policy, bridal intro text, quote terms, bank details, "How did you hear about us" options.
 - The demo data has English versions of every email template, service, package and extra.
@@ -269,6 +277,7 @@ Everything a client sees works in Spanish and English, and so does the staff app
 2. Ajustes → Correos enviados shows the English cancellation email, and its link ends in `?lang=en`.
 3. Click **Español** at the top: the page switches, and the choice is remembered on the next page.
 4. With an English browser (or `/bridal`), fill in the bride form. As staff, open her: she has the **Inglés** badge, and her draft quote reads "Additional guest makeup", "Bridal hair"… Send it, then open "Vista de la novia" and the PDF: both are in English.
+5. In the quote editor, click "PDF en español": the whole PDF is in Spanish (lines, notes, terms, footer). "PDF en inglés" is all English. Switch the editor to **Inglés**, clear the English of a line, and the count and the orange field show it is missing.
 
 **Staff app in English**
 - Every staff member chooses **Español | English** at the top of the sidebar (in the top bar on a phone). The choice is saved on their user, so it follows them to any device, and the login page uses it after they sign out.
