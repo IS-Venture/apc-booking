@@ -15,6 +15,7 @@ import { aiConfigured } from "@/lib/ai/client";
 import { getSettings } from "@/lib/settings";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { NewLines, RemoveLineButton } from "./lines";
 
 const KINDS = ["package", "socials", "hair", "travel", "hotel", "travel_expense", "extra", "other", "discount"] as const;
 const SECTION_TITLE: Record<QuoteSection, string> = { services: "Servicios", travel: "Gastos de viaje", extras: "Extras", discounts: "Descuentos" };
@@ -62,22 +63,11 @@ export default async function QuoteEditor({ params, searchParams }: { params: Pr
                     <td className="text-right">{money(l.qty * l.unitCents, q.currency)}</td>
                     <td className="text-center"><input type="checkbox" name={`opt_${l.id}`} defaultChecked={l.optional} disabled={!editable} /></td>
                     <td className="text-center"><input type="checkbox" name={`sel_${l.id}`} defaultChecked={l.selected} disabled={!editable} /></td>
-                    {editable && <td className="text-center"><input type="checkbox" name={`del_${l.id}`} aria-label={tr("Quitar línea")} /></td>}
+                    {editable && <td className="text-center"><RemoveLineButton id={l.id} label={l.labelEs} /></td>}
                   </tr>
                   )),
                 ])}
-                {editable && (
-                  <tr className="border-t-2 border-line">
-                    <td><select name="new_kind" className="input w-full px-1">{KINDS.map((k) => <option key={k} value={k}>{te("lineKind", k)}</option>)}</select></td>
-                    <td><input name="new_label" placeholder={tr("Agregar concepto (o descuento)…")} className="input" />
-                      <textarea name="new_desc" rows={1} placeholder={tr("Descripción (opcional)")} aria-label={tr("Descripción")} className="input mt-1 text-xs text-muted" /></td>
-                    <td><input name="new_qty" type="number" min={1} defaultValue={1} className="input px-1" /></td>
-                    <td><input name="new_unit" placeholder="0.00" className="input px-1" inputMode="decimal" /></td>
-                    <td></td>
-                    <td className="text-center"><input type="checkbox" name="new_opt" /></td>
-                    <td className="text-center"><input type="checkbox" name="new_sel" defaultChecked /></td><td></td>
-                  </tr>
-                )}
+                {editable && <NewLines kinds={KINDS.map((k) => ({ value: k, label: te("lineKind", k) }))} cols={8} />}
               </tbody>
             </table>
           </div>

@@ -166,11 +166,17 @@ export async function saveQuote(fd: FormData) {
           optional: bool(fd, `opt_${oldId}`), selected: bool(fd, `opt_${oldId}`) ? bool(fd, `sel_${oldId}`) : true,
         }).where(and(eq(quoteLines.id, lid), eq(quoteLines.quoteId, target)));
       }
-      if (str(fd, "new_label")) {
-        const kind = (str(fd, "new_kind") || "other") as LineKind;
-        let unit = parseMoneyToCents(str(fd, "new_unit"));
+      // new lines: any number of rows ("newRow" = each row's number; its fields end in _<number>),
+      // plus the single unnumbered row the assistant sends (new_label, new_qty…). Rows without a concept are skipped.
+      const added = [...fd.getAll("newRow").map((k) => `_${String(k).replace(/\D/g, "")}`), ""];
+      for (const [n, sfx] of added.entries()) {
+        const label = str(fd, `new_label${sfx}`);
+        if (!label) continue;
+        const kind = (str(fd, `new_kind${sfx}`) || "other") as LineKind;
+        let unit = parseMoneyToCents(str(fd, `new_unit${sfx}`));
         if (kind === "discount") unit = -Math.abs(unit);
-        await tx.insert(quoteLines).values({ quoteId: target, sort: ids.length, kind, labelEs: str(fd, "new_label"), description: str(fd, "new_desc").trim() || null, qty: Math.max(1, int(fd, "new_qty", 1)), unitCents: unit, optional: bool(fd, "new_opt"), selected: !bool(fd, "new_opt") || bool(fd, "new_sel") });
+        const optional = bool(fd, `new_opt${sfx}`);
+        await tx.insert(quoteLines).values({ quoteId: target, sort: ids.length + n, kind, labelEs: label, description: str(fd, `new_desc${sfx}`).trim() || null, qty: Math.max(1, int(fd, `new_qty${sfx}`, 1)), unitCents: unit, optional, selected: !optional || bool(fd, `new_sel${sfx}`) });
       }
       await tx.update(quotes).set({ notesEs: str(fd, "notesEs") || null, termsEs: str(fd, "termsEs") || null, validUntil: str(fd, "validUntil") || null, status: "draft", aiCheck: null }).where(eq(quotes.id, target));
       await recomputeQuote(tx, target);

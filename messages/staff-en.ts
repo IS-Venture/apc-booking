@@ -1819,4 +1819,12 @@ export const STAFF_EN: Record<string, string> = {
   "No se pudo compartir el PDF": "Could not share the PDF",
   "Compartir PDF": "Share PDF",
   "El peinado de sociales sigue en $0. ¿Marcar como enviada de todos modos?": "Guest hair is still at $0. Mark as sent anyway?",
+  // quote editor: remove and add lines
+  "¿Quitar esta línea?": "Remove this line?",
+  "Se guardan también los demás cambios de la cotización.": "Your other changes to the quote are saved too.",
+  "Quitando…": "Removing…",
+  "Concepto (o descuento)…": "Item (or discount)…",
+  "Quitar línea nueva": "Remove new line",
+  "Agregar línea": "Add line",
+  "{n} línea(s) nueva(s): se agregan al guardar.": "{n} new line(s): added when you save.",
 };
