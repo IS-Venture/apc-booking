@@ -197,7 +197,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
       </div>
       <details className="mt-2 text-xs text-muted">
         <summary className="cursor-pointer"><T>La comisión de cada artista se cambia en su ficha de Ajustes. Pulsa una artista para ver sus citas. ¿Cómo se calcula?</T></summary>
-        <p className="mt-1"><T>Cuentan las citas confirmadas y completadas que empiezan de lunes a domingo. Las citas con precio dan el porcentaje de comisión. En cada boda la artista gana el mismo porcentaje de sus líneas en la cotización aceptada (su paquete, sus socials, su peinado), sin traslado, hospedaje ni extras. Al marcar pagado se guarda el monto de ese momento.</T></p>
+        <p className="mt-1"><T>Cuentan las citas confirmadas y completadas que empiezan de lunes a domingo. Las citas con precio dan el porcentaje de comisión. En cada boda la artista gana el mismo porcentaje de sus líneas en la cotización aceptada (su paquete, sus sociales, su peinado), sin traslado, hospedaje ni extras. Al marcar pagado se guarda el monto de ese momento.</T></p>
       </details>
 
       {earlier.length > 0 && (

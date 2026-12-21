@@ -94,7 +94,7 @@ const SERVICES: ServiceSeed[] = [
 
 const HAIR_PACKAGE = {
   hairBridePriceCents: MXN(10_400), hairSocialPriceCents: MXN(1_200), hairIncludedSocials: 4,
-  hairIncludesEs: "Incluye prueba de peinado, el peinado de la novia y 4 socials el día de la boda.",
+  hairIncludesEs: "Incluye prueba de peinado, el peinado de la novia y 4 sociales el día de la boda.",
   hairIncludesEn: "Includes a hair trial, the bride's hair and 4 guests on the wedding day.",
 };
 const PACKAGES: (Partial<typeof s.packages.$inferInsert> & { option: s.Option })[] = [

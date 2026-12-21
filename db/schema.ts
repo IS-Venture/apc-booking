@@ -277,6 +277,8 @@ export const bridalInquiries = pgTable("bridal_inquiries", {
   hairInterest: text("hair_interest").$type<"yes" | "unsure" | "no">().notNull().default("no"),
   /** guests who want hair besides the bride (0015) */
   hairSocials: integer("hair_socials").notNull().default(0),
+  /** whose hair: bride and guests, only the bride, only the guests (0021) */
+  hairFor: text("hair_for").$type<"both" | "bride" | "guests">().notNull().default("both"),
   travelNotes: text("travel_notes"),
   howFound: text("how_found"),
   answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default({}),

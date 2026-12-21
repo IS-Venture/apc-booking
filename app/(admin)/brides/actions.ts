@@ -15,6 +15,7 @@ import { getSettings } from "@/lib/settings";
 import { findOrCreateClient } from "@/lib/clients/match";
 import { todayLocal } from "@/lib/time";
 import { audit } from "@/lib/audit";
+import { HAIR_FOR, type HairFor } from "@/lib/availability/bridal";
 
 const inqPath = (id: string) => `/brides/${id}`;
 const qPath = (inq: string, q: string) => `/brides/${inq}/quotes/${q}`;
@@ -33,7 +34,8 @@ export async function updateInquiry(fd: FormData) {
         readyByTime: str(fd, "readyByTime") || null,
         extraSocials: Math.max(0, int(fd, "extraSocials", 0)),
         hairInterest: (str(fd, "hairInterest") || "no") as "yes" | "unsure" | "no",
-        hairSocials: str(fd, "hairInterest") === "no" ? 0 : Math.max(0, int(fd, "hairSocials", 0)),
+        hairFor: (HAIR_FOR as string[]).includes(str(fd, "hairFor")) ? (str(fd, "hairFor") as HairFor) : before.hairFor,
+        hairSocials: str(fd, "hairInterest") === "no" || str(fd, "hairFor") === "bride" ? 0 : Math.max(0, int(fd, "hairSocials", 0)),
         notes: str(fd, "notes") || null,
         nextAction: str(fd, "nextAction") || null,
         nextActionAt: str(fd, "nextActionAt") ? new Date(`${str(fd, "nextActionAt")}T15:00:00Z`) : null,
@@ -59,6 +61,15 @@ export async function assignArtists(fd: FormData) {
   try {
     clashes = await asStaff(staff.id, async (tx) => {
       const before = await tx.select().from(bridalInquiries).where(eq(bridalInquiries.id, id));
+      // the hairstylist's row also says whose hair she does and for how many guests
+      if (before[0] && before[0].hairInterest !== "no" && (HAIR_FOR as string[]).includes(str(fd, "hairFor"))) {
+        const hairFor = str(fd, "hairFor") as HairFor;
+        const hairSocials = hairFor === "bride" ? 0 : fd.has("hairSocials") ? Math.max(0, int(fd, "hairSocials", 0)) : before[0].hairSocials;
+        if (hairFor !== before[0].hairFor || hairSocials !== before[0].hairSocials) {
+          await tx.update(bridalInquiries).set({ hairFor, hairSocials }).where(eq(bridalInquiries.id, id));
+          await audit(tx, staff.id, "inquiry.update", "bridal_inquiries", id, { hairFor: before[0].hairFor, hairSocials: before[0].hairSocials }, { hairFor, hairSocials });
+        }
+      }
       // each picker sends an artist and how many socials she does (same order); empty pickers are left out
       const ids = fd.getAll("socialId").map(String);
       const counts = fd.getAll("socialCount").map((x) => Math.max(0, Math.floor(Number(x) || 0)));
@@ -174,19 +185,22 @@ export async function saveQuote(fd: FormData) {
 export async function sendQuoteAction(fd: FormData) {
   const inq = str(fd, "inquiryId");
   const qid = str(fd, "quoteId");
+  // the bride's page marks a quote as sent to share its PDF from there: back to her page
+  const to = str(fd, "ret") === "bride" ? inqPath(inq) : qPath(inq, qid);
   const staff = await requireStaff("quotes");
   let via: string | null = null;
   try {
     via = (await asStaff(staff.id, (tx) => sendQuote(tx, qid, staff.id, { email: bool(fd, "email") }))).notice?.via ?? null;
   } catch (e) {
     if (isRedirect(e)) throw e;
-    back(qPath(inq, qid), { error: friendlyError(e) });
+    back(to, { error: friendlyError(e) });
   }
   revalidatePath("/brides");
-  back(qPath(inq, qid), {
+  back(to, {
     ok: via === "email" ? "Cotización enviada por correo. Comparte también el enlace por WhatsApp."
       : via === "chat_api" ? "Cotización enviada por WhatsApp/Instagram."
       : via === "pending" ? "Cotización lista. El mensaje para la clienta quedó en Hoy → Avisos por enviar (envíalo desde el teléfono)."
+      : str(fd, "ret") === "bride" ? "Cotización marcada como enviada. Ya puedes compartir el PDF."
       : "Cotización marcada como enviada. Comparte el enlace.",
   });
 }

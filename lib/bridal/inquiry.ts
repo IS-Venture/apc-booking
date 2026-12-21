@@ -4,7 +4,7 @@ import type { Executor } from "../db";
 import { bridalInquiries, bridalInquiryArtists } from "@/db/schema";
 import { findOrCreateClient } from "../clients/match";
 import { generateQuote, inquiryDay, loadBridalArtists, OPEN_STAGES, fitAssignment } from "./service";
-import { isAnaPaula } from "../availability/bridal";
+import { hairGuests, isAnaPaula, type HairFor } from "../availability/bridal";
 import { tierFor } from "../pricing/quote";
 import { getSettings } from "../settings";
 import { alertStaff } from "../notifications/email";
@@ -24,6 +24,8 @@ export type InquiryForm = {
   hairInterest: "yes" | "unsure" | "no";
   /** guests who want hair besides her */
   hairSocials?: number;
+  /** whose hair: hers and her guests' (default), only hers, only her guests' */
+  hairFor?: HairFor;
   howFound?: string | null; notes?: string | null; answers?: Record<string, unknown>;
   language?: Locale;
 };
@@ -47,7 +49,7 @@ export async function submitInquiry(ex: Executor, f: InquiryForm) {
   const values = {
     clientId: client.id, weddingDate: f.weddingDate, option: tierFor(artist?.level), artistId: artist?.id ?? null, requestedArtistId: artist?.id ?? null,
     destinationId: f.destinationId || null, destinationOther: f.destinationOther || null,
-    venue: f.venue || null, readyByTime: f.readyByTime || null, extraSocials, hairInterest: f.hairInterest, hairSocials: f.hairInterest === "no" ? 0 : f.hairSocials ?? 0, howFound: f.howFound || null,
+    venue: f.venue || null, readyByTime: f.readyByTime || null, extraSocials, hairInterest: f.hairInterest, hairFor: f.hairFor ?? "both", hairSocials: f.hairInterest === "no" ? 0 : hairGuests(f.hairFor ?? "both", f.hairSocials ?? 0), howFound: f.howFound || null,
     travelNotes: f.notes || null, answers: f.answers ?? {},
   };
   const [inq] = existing
@@ -72,6 +74,6 @@ export async function submitInquiry(ex: Executor, f: InquiryForm) {
     link: `/brides/${inq.id}`, ownerType: "inquiry", ownerId: inq.id, dedupeKey: `new_inquiry:${inq.id}:${inq.updatedAt.getTime()}`,
   });
   await notifyClient(ex, "inquiry_received", client, { name: client.fullName.split(" ")[0], wedding_date: fmtFor(f.weddingDate, "short", lang) }, lang);
-  await alertStaff("Nueva solicitud de novia", `${client.fullName} · ${date} · ${artist?.name ?? "Cualquier artista"} · ${extraSocials} socials adicionales.`);
+  await alertStaff("Nueva solicitud de novia", `${client.fullName} · ${date} · ${artist?.name ?? "Cualquier artista"} · ${extraSocials} sociales adicionales.`);
   return { inquiry: inq, client, updated: !!existing };
 }

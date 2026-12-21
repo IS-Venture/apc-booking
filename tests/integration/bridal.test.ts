@@ -55,7 +55,7 @@ describe("bridal flow with a specific artist", () => {
     expect(q.status).toBe("draft");
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));
     expect(lines.find((l) => l.kind === "package")).toMatchObject({
-      labelEs: "Maquillaje de novia con Carla (incluye 2 socials)", unitCents: 2_200_000,
+      labelEs: "Maquillaje de novia con Carla (incluye 2 sociales)", unitCents: 2_200_000,
       description: "Maquillaje de novia con prueba previa, pestañas de visón y retoque durante la fiesta.", // her own text, set in Ajustes
     });
     const [i] = await db.select().from(bridalInquiries).where(eq(bridalInquiries.id, inquiry.id));
@@ -115,7 +115,7 @@ describe("any artist and additional socials: staff pick the artists before the q
   it("5 additional socials need one more artist: the quote waits until she is picked", async () => {
     const { inquiry } = await submit(daysAhead(220), "Novia Socials", "Ana Paula", { extraSocials: 5 });
     expect(await quoteOf(inquiry.id)).toBeUndefined();
-    await expect(db.transaction((tx) => generateQuote(tx, inquiry.id, null))).rejects.toThrow(/Faltan socials adicionales por asignar/);
+    await expect(db.transaction((tx) => generateQuote(tx, inquiry.id, null))).rejects.toThrow(/Faltan sociales adicionales por asignar/);
     await assign(inquiry.id, "Ana Paula", ["Gabriela"]);
     const q = await db.transaction((tx) => generateQuote(tx, inquiry.id, null));
     const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id));

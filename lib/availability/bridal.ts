@@ -52,16 +52,40 @@ export function splitEvenly(n: number, k: number): number[] {
  * to `leadMax` socials in all. Beyond that, additional hairstylists take all the extra hair socials
  * (helper.min…helper.max each) while the bride's hairstylist does only the included ones.
  */
-export type HairRule = { included: number; leadMax: number; helper: SocialArtistRule };
+export type HairRule = {
+  included: number; leadMax: number; helper: SocialArtistRule;
+  /** guests only (no bride): the main hairstylist is one of the hairstylists sharing the guests */
+  guestsOnly?: boolean;
+};
 export type HairPlan = { leadExtra: number; helpers: number[] };
 
 /** Who does the hair of `hairSocials` guests (besides the bride): extra socials of the bride's hairstylist, and each additional one's. */
 export function hairPlan(hairSocials: number, r: HairRule): HairPlan {
+  if (r.guestsOnly) {
+    const n = Math.max(0, Math.floor(hairSocials));
+    if (n <= Math.max(0, r.leadMax)) return { leadExtra: n, helpers: [] };
+    const [lead, ...helpers] = splitEvenly(n, Math.ceil(n / normalRule(r.helper).max));
+    return { leadExtra: lead, helpers };
+  }
   const included = Math.max(0, r.included);
   const extra = Math.max(0, Math.floor(hairSocials) - included);
   if (extra <= Math.max(0, r.leadMax - included)) return { leadExtra: extra, helpers: [] };
   return { leadExtra: 0, helpers: splitEvenly(extra, Math.ceil(extra / normalRule(r.helper).max)) };
 }
+
+/** Whose hair the studio does: the bride and her guests, only the bride, or only the guests. */
+export type HairFor = "both" | "bride" | "guests";
+export const HAIR_FOR: HairFor[] = ["both", "bride", "guests"];
+
+/** Guests with hair for a choice: none when only the bride. */
+export const hairGuests = (hairFor: HairFor, hairSocials: number) => (hairFor === "bride" ? 0 : Math.max(0, hairSocials));
+
+/**
+ * The hair rule for a choice. Guests only: there is no bridal hair package, so nothing is
+ * included; the main hairstylist does up to her maximum of guests, and with more the guests are
+ * shared evenly between her and as many more hairstylists as needed.
+ */
+export const hairRuleFor = (r: HairRule, hairFor: HairFor): HairRule => (hairFor === "guests" ? { ...r, included: 0, guestsOnly: true } : r);
 
 /** True when every additional hairstylist would get at least her minimum. */
 export function hairSocialsAllowed(hairSocials: number, r: HairRule): boolean {

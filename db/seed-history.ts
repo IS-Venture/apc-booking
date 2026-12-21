@@ -223,7 +223,7 @@ async function main() {
       appts.push({
         id: uuid(), clientId: bride.id, artistId: A[n].id, startsAt: wStart, endsAt: wEnd, blockedUntil: wEnd, status: past ? "completed" : "confirmed",
         location: "on_site", address: `${w.dest}`, source: "bridal", bridalBookingId: bookingId, priceCents: null,
-        notes: `Boda (${i === 0 ? "principal" : n === w.hair ? "peinado" : "social"}) · ${w.extraSocials} socials adicionales · lista a las ${w.ready}`,
+        notes: `Boda (${i === 0 ? "principal" : n === w.hair ? "peinado" : "social"}) · ${w.extraSocials} sociales adicionales · lista a las ${w.ready}`,
         createdAt: depositWhen, updatedAt: depositWhen,
       });
       addBusy(A[n].id, at(date, "05:00"), at(date, "17:00"));

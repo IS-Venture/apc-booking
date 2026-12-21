@@ -249,7 +249,7 @@ export async function saveArtistBridal(fd: FormData) {
       return Math.round(n * 100);
     };
     const included = str(fd, "includedSocials");
-    if (included !== "" && !(Number.isInteger(Number(included)) && Number(included) >= 0)) throw new Error("Socials incluidos: número inválido");
+    if (included !== "" && !(Number.isInteger(Number(included)) && Number(included) >= 0)) throw new Error("Sociales incluidos: número inválido");
     const row = { offered: fd.get("offered") === "on", priceCents: cents("priceCents"), studioPriceCents: cents("studioPriceCents"), travelPriceCents: cents("travelPriceCents"),
       socialPriceCents: cents("socialPriceCents"), includedSocials: included === "" ? null : Number(included),
       includesEs: str(fd, "includesEs").trim() || null, includesEn: str(fd, "includesEn").trim() || null };

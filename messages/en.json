@@ -68,6 +68,11 @@
     "unsure": "Not sure yet",
     "no": "No"
   },
+  "hairFor": {
+    "both": "Bride + guests",
+    "bride": "Bride only",
+    "guests": "Guests only"
+  },
   "level": {
     "ana_paula": "Ana Paula",
     "senior": "Senior",
@@ -102,7 +107,8 @@
   "flag": {
     "travel_manual": "Travel to be quoted manually",
     "ready_time_unknown": "Ready time missing (lodging not calculated)",
-    "no_package": "No active package for this option"
+    "no_package": "No active package for this option",
+    "hair_manual": "Hair for guests only: type the price by hand"
   },
   "location": {
     "studio": "Studio",

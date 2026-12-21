@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  assignmentIssues, bridalDay, bridalWindow, extraSocialsAllowed, extraSocialsOptions, hairPlan, hairSocialsAllowed, hairSocialsOptions, onSiteMinutes, pickHairArtist,
+  assignmentIssues, bridalDay, bridalWindow, extraSocialsAllowed, extraSocialsOptions, hairGuests, hairPlan, hairRuleFor, hairSocialsAllowed, hairSocialsOptions, onSiteMinutes, pickHairArtist,
   socialArtistsNeeded, socialCountAllowed, splitEvenly, suggestHairHelpers, suggestSocialArtists, type BridalArtist, type BridalDayInput,
 } from "@/lib/availability/bridal";
 import { zonedDateTime } from "@/lib/time";
@@ -198,6 +198,17 @@ describe("hair: the bride's hairstylist, then additional hairstylists", () => {
     expect(hairSocialsOptions(hr, 0, 20).map((o) => o.value)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(hairSocialsOptions(hr, 1, 20).map((o) => o.value)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11]);
     expect(hairSocialsOptions(hr, 1, 20).at(-1)).toEqual({ value: 11, helpers: 1 });
+  });
+  it("bride only: no guests; guests only: the main hairstylist is one of those sharing the guests", () => {
+    expect(hairGuests("bride", 5)).toBe(0);
+    expect(hairGuests("both", 5)).toBe(5);
+    const g = hairRuleFor(hr, "guests");
+    expect(hairRuleFor(hr, "both")).toBe(hr);
+    expect(hairPlan(7, g)).toEqual({ leadExtra: 7, helpers: [] });
+    expect(hairPlan(10, g)).toEqual({ leadExtra: 5, helpers: [5] });
+    expect(hairPlan(15, g)).toEqual({ leadExtra: 5, helpers: [5, 5] });
+    expect(hairSocialsAllowed(8, g)).toBe(false); // 4 + 4: the other hairstylist would get less than 5
+    expect(hairSocialsOptions(g, 1, 20).map((o) => o.value)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14]);
   });
   it("asks for the additional hairstylists before the quote", () => {
     const day = bridalDay(base);

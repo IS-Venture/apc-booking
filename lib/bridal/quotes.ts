@@ -16,6 +16,8 @@ import { CodedError } from "../errors";
 import { asLocale, withLang, type Locale } from "../i18n";
 
 export const quoteUrl = (token: string, locale: Locale = "es") => withLang(appUrl(`/quote/${token}`), locale);
+/** The quote as a PDF download (same random token; a draft opens only for staff). */
+export const quotePdfUrl = (token: string, locale: Locale = "es") => withLang(appUrl(`/quote/${token}/pdf`), locale);
 
 export async function loadQuote(ex: Executor, by: { id?: string; token?: string }) {
   const [q] = await ex.select().from(quotes).where(by.id ? eq(quotes.id, by.id) : eq(quotes.publicToken, by.token ?? "-"));

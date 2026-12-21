@@ -119,7 +119,7 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
               <input type="date" name="weddingDate" required className="input" />
               <select name="artistId" className="input" aria-label={tr("Artista")}><Opt value="">Cualquier artista (por asignar)</Opt>{artistList.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
               <select name="destinationId" className="input"><Opt value="">Destino…</Opt>{dests.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-              <input name="extraSocials" type="number" min={0} placeholder={tr("Socials adicionales")} className="input" />
+              <input name="extraSocials" type="number" min={0} placeholder={tr("Sociales adicionales")} className="input" />
               <SubmitButton className="btn-primary"><T>Crear</T></SubmitButton>
               <a href="/novias" target="_blank" className="link text-center text-xs"><T>Ver formulario</T></a>
             </form>
@@ -169,7 +169,7 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
                         <div className="font-semibold">{name}</div>
                         <div className="text-muted">{fd(i.weddingDate, "d MMM yyyy")} · {dest ?? i.destinationOther ?? <T>destino por definir</T>}</div>
                         <div className="text-muted">
-                          {!artist ? <span className="text-warn"><T>artista por asignar</T></span> : i.extraSocials ? tr("{n} socials", { n: i.extraSocials }) : <T>Solo novia</T>}
+                          {!artist ? <span className="text-warn"><T>artista por asignar</T></span> : i.extraSocials ? tr("{n} sociales", { n: i.extraSocials }) : <T>Solo novia</T>}
                           {total ? ` · ${money(total)}` : ""}
                         </div>
                         <div className="mt-2 flex items-end gap-1.5">

@@ -10,7 +10,7 @@ import type { ArtistLevel, LineKind, Option } from "@/db/schema";
 import { timeToMinutes } from "../time";
 import { messages, fmt } from "@/messages/public";
 import { pick, type Locale } from "../i18n";
-import { hairPlan, type SocialArtistRule } from "../availability/bridal";
+import { hairGuests, hairPlan, hairRuleFor, type HairFor, type SocialArtistRule } from "../availability/bridal";
 
 /** Where the bride gets ready: the studio, the home city (no travel) or another city (travel fees on top). */
 export type BridalLocation = "studio" | "local" | "travel";
@@ -62,6 +62,8 @@ export type PricingInquiry = {
   hairInterest: "yes" | "unsure" | "no";
   /** guests who want hair besides the bride */
   hairSocials?: number;
+  /** whose hair: the bride and guests (default), only the bride, or only the guests */
+  hairFor?: HairFor;
 };
 export type PricingSettings = {
   /** surcharge on the price per social of an additional artist at a wedding, in percent */
@@ -88,7 +90,7 @@ export type DraftLine = {
   /** the artist who does the line (her commission is a percent of it); null = nobody */
   artistId: string | null;
 };
-export type QuoteFlag = "travel_manual" | "ready_time_unknown" | "no_package";
+export type QuoteFlag = "travel_manual" | "ready_time_unknown" | "no_package" | "hair_manual";
 
 export type QuoteDraft = { lines: DraftLine[]; flags: QuoteFlag[]; nights: { before: boolean; after: boolean }; seasonId: string | null };
 
@@ -214,22 +216,29 @@ export function buildQuoteDraft(p: {
       add({ kind: "socials", labelEs: L.socials, qty: q.extraSocials, unitCents: socialUnit(null), sourceRuleId: `${src}:socials` });
     }
     // hair: the bride's hairstylist's package (with the socials it includes), her extra socials, then
-    // the additional hairstylists' socials
-    if (q.hairInterest !== "no") {
+    // the additional hairstylists' socials. Only the bride: the package alone. Only the guests: no
+    // package; the guest lines go at 0 and staff type the price (flag hair_manual).
+    const hairFor = q.hairFor ?? "both";
+    const guests = hairGuests(hairFor, q.hairSocials ?? 0);
+    if (q.hairInterest !== "no" && !(hairFor === "guests" && guests === 0)) {
       const optional = q.hairInterest === "unsure";
       const opt = { optional, selected: !optional };
       const included = pkg.hairIncludedSocials ?? 0;
       const rule = p.settings.hairRule ?? { leadMax: Number.MAX_SAFE_INTEGER, helper: { min: 1, max: Number.MAX_SAFE_INTEGER } };
-      const plan = hairPlan(q.hairSocials ?? 0, { included, leadMax: rule.leadMax, helper: rule.helper });
+      const plan = hairPlan(guests, hairRuleFor({ included, leadMax: rule.leadMax, helper: rule.helper }, hairFor));
       const [lead, ...others] = p.team?.hair ?? [];
       const by = (a: { name: string } | undefined) => (a ? [a.name] : []);
-      const hairDesc = pick(loc, pkg.hairIncludesEs?.trim() ?? "", pkg.hairIncludesEn?.trim()) || null;
-      add({ kind: "hair", labelEs: `${named(L.hairBride, by(lead))}${included > 0 ? ` ${fmt(L.hairIncludes, { n: included })}` : ""}`, description: hairDesc, qty: 1, unitCents: pkg.hairBridePriceCents, ...opt, sourceRuleId: `package:${pkg.option}:hair_bride`, artistId: lead?.id ?? null });
+      const guestUnit = hairFor === "guests" ? 0 : pkg.hairSocialPriceCents;
+      if (hairFor === "guests") flags.push("hair_manual");
+      else {
+        const hairDesc = pick(loc, pkg.hairIncludesEs?.trim() ?? "", pkg.hairIncludesEn?.trim()) || null;
+        add({ kind: "hair", labelEs: `${named(L.hairBride, by(lead))}${included > 0 ? ` ${fmt(L.hairIncludes, { n: included })}` : ""}`, description: hairDesc, qty: 1, unitCents: pkg.hairBridePriceCents, ...opt, sourceRuleId: `package:${pkg.option}:hair_bride`, artistId: lead?.id ?? null });
+      }
       if (plan.leadExtra > 0) {
-        add({ kind: "hair", labelEs: named(L.hairSocial, by(lead)), qty: plan.leadExtra, unitCents: pkg.hairSocialPriceCents, ...opt, sourceRuleId: `package:${pkg.option}:hair_social`, artistId: lead?.id ?? null });
+        add({ kind: "hair", labelEs: named(L.hairSocial, by(lead)), qty: plan.leadExtra, unitCents: guestUnit, ...opt, sourceRuleId: `package:${pkg.option}:hair_social`, artistId: lead?.id ?? null });
       }
       plan.helpers.forEach((n, i) => {
-        add({ kind: "hair", labelEs: named(L.hairSocial, by(others[i])), qty: n, unitCents: pkg.hairSocialPriceCents, ...opt, sourceRuleId: `package:${pkg.option}:hair_social:${i + 1}`, artistId: others[i]?.id ?? null });
+        add({ kind: "hair", labelEs: named(L.hairSocial, by(others[i])), qty: n, unitCents: guestUnit, ...opt, sourceRuleId: `package:${pkg.option}:hair_social:${i + 1}`, artistId: others[i]?.id ?? null });
       });
     }
   }

@@ -76,28 +76,28 @@ export const WEBSITE_ACTIONS: Record<string, WebsiteAction> = {
     description: "Enter a bridal inquiry that came by phone or in person.",
     fields: { fullName: { label: "Nombre", desc: "" }, phone: { label: "Teléfono", desc: "" }, instagram: { label: "Instagram", desc: "" }, email: { label: "Correo", desc: "" },
       weddingDate: { label: "Fecha de la boda", desc: "YYYY-MM-DD" }, destinationId: { label: "Destino", desc: "destination id; empty = Guadalajara/studio" },
-      artistId: { label: "Artista", desc: "artist she asks for; empty = any artist" }, extraSocials: { label: "Socials adicionales", desc: "number" }, howFound: { label: "Cómo nos conoció", desc: "" } },
+      artistId: { label: "Artista", desc: "artist she asks for; empty = any artist" }, extraSocials: { label: "Sociales adicionales", desc: "number" }, howFound: { label: "Cómo nos conoció", desc: "" } },
   },
   update_inquiry: {
     title: "Actualizar solicitud de novia", perm: "brides", run: updateInquiry,
     description: "Change a bridal inquiry's details (date, destination, venue, ready-by time, socials, hair, notes, next action). Only send what changes.",
     fields: { id: { label: "Solicitud", desc: "inquiry id" }, weddingDate: { label: "Fecha de la boda", desc: "YYYY-MM-DD" }, destinationId: { label: "Destino", desc: "destination id" },
-      destinationOther: { label: "Otro destino", desc: "" }, venue: { label: "Lugar", desc: "" }, readyByTime: { label: "Lista a las", desc: "HH:MM" }, extraSocials: { label: "Socials adicionales", desc: "number" },
-      hairInterest: { label: "Peinado", desc: "yes | unsure | no" }, hairSocials: { label: "Peinados de socials", desc: "number" }, notes: { label: "Notas", desc: "" },
+      destinationOther: { label: "Otro destino", desc: "" }, venue: { label: "Lugar", desc: "" }, readyByTime: { label: "Lista a las", desc: "HH:MM" }, extraSocials: { label: "Sociales adicionales", desc: "number" },
+      hairInterest: { label: "Peinado", desc: "yes | unsure | no" }, hairFor: { label: "Hace el peinado de", desc: "both (bride + guests) | bride (only the bride) | guests (only guests)" }, hairSocials: { label: "Peinados de sociales", desc: "number" }, notes: { label: "Notas", desc: "" },
       nextAction: { label: "Siguiente paso", desc: "" }, nextActionAt: { label: "Fecha del siguiente paso", desc: "YYYY-MM-DD" }, assignedTo: { label: "Responsable", desc: "staff user id" } },
     prefill: async (tx, f) => {
       const [i] = await tx.select().from(bridalInquiries).where(eq(bridalInquiries.id, one(f, "id")));
       if (!i) throw new Error("Solicitud no encontrada");
       return { id: i.id, weddingDate: i.weddingDate, destinationId: i.destinationId ?? "", destinationOther: i.destinationOther ?? "", venue: i.venue ?? "", readyByTime: i.readyByTime?.slice(0, 5) ?? "",
-        extraSocials: String(i.extraSocials), hairInterest: i.hairInterest, hairSocials: String(i.hairSocials), notes: i.notes ?? "", nextAction: i.nextAction ?? "",
+        extraSocials: String(i.extraSocials), hairInterest: i.hairInterest, hairFor: i.hairFor, hairSocials: String(i.hairSocials), notes: i.notes ?? "", nextAction: i.nextAction ?? "",
         nextActionAt: i.nextActionAt ? i.nextActionAt.toISOString().slice(0, 10) : "", assignedTo: i.assignedTo ?? "" };
     },
   },
   assign_bridal_artists: {
     title: "Asignar artistas de la boda", perm: "brides", run: assignArtists,
     description: "Pick the bride's artist (leadId), the artists for the additional socials (socialId list with socialCount list in the same order), the hairstylist (hairId) and hair helpers (hairHelperId list).",
-    fields: { id: { label: "Solicitud", desc: "inquiry id" }, leadId: { label: "Artista de la novia", desc: "artist id" }, socialId: { label: "Artistas de socials", desc: "list of artist ids" },
-      socialCount: { label: "Socials por artista", desc: "list of numbers, same order" }, hairId: { label: "Peinadora", desc: "artist id" }, hairHelperId: { label: "Peinadoras adicionales", desc: "list of artist ids" } },
+    fields: { id: { label: "Solicitud", desc: "inquiry id" }, leadId: { label: "Artista de la novia", desc: "artist id" }, socialId: { label: "Artistas de sociales", desc: "list of artist ids" },
+      socialCount: { label: "Sociales por artista", desc: "list of numbers, same order" }, hairId: { label: "Peinadora", desc: "artist id" }, hairHelperId: { label: "Peinadoras adicionales", desc: "list of artist ids" } },
   },
   set_inquiry_stage: {
     title: "Cambiar etapa de la novia", perm: "brides", run: setStage,
@@ -225,7 +225,7 @@ export const WEBSITE_ACTIONS: Record<string, WebsiteAction> = {
     description: "An artist's bridal offer: offered (true/false), priceCents (Guadalajara), studioPriceCents, travelPriceCents, socialPriceCents (all in pesos despite the names), includedSocials, includesEs, includesEn. Only send what changes.",
     fields: { artistId: { label: "Artista", desc: "artist id" }, offered: { label: "Ofrece novias", desc: "true/false" }, priceCents: { label: "Precio en Guadalajara", desc: "pesos" },
       studioPriceCents: { label: "Precio en el estudio", desc: "pesos" }, travelPriceCents: { label: "Precio en otra ciudad", desc: "pesos" }, socialPriceCents: { label: "Precio por social", desc: "pesos" },
-      includedSocials: { label: "Socials incluidos", desc: "number" }, includesEs: { label: "Qué incluye", desc: "" }, includesEn: { label: "Qué incluye (inglés)", desc: "" } },
+      includedSocials: { label: "Sociales incluidos", desc: "number" }, includesEs: { label: "Qué incluye", desc: "" }, includesEn: { label: "Qué incluye (inglés)", desc: "" } },
     prefill: async (tx, f) => {
       const id = one(f, "artistId");
       const [a] = await tx.select({ id: artists.id }).from(artists).where(eq(artists.id, id));

@@ -10,11 +10,12 @@
   "channel": { "whatsapp": "WhatsApp", "instagram": "Instagram" },
   "option": { "ana_paula": "Ana Paula", "team": "Artista del equipo" },
   "hair": { "yes": "Sí", "unsure": "Aún no sé", "no": "No" },
+  "hairFor": { "both": "Novia + sociales", "bride": "Solo novia", "guests": "Solo sociales" },
   "level": { "ana_paula": "Ana Paula", "senior": "Senior", "team": "Equipo" },
   "method": { "card": "Tarjeta", "spei": "SPEI", "cash": "Efectivo", "terminal": "Terminal (tarjeta)", "external_transfer": "Transferencia a cuenta del estudio", "other": "Otro" },
   "category": { "social": "Social", "hair": "Peinado", "brows": "Cejas", "bridal": "Novia", "other": "Otro" },
-  "lineKind": { "package": "Paquete", "socials": "Socials", "hair": "Peinado", "travel": "Traslado", "hotel": "Hospedaje", "travel_expense": "Viáticos", "extra": "Extra", "discount": "Descuento", "other": "Otro" },
-  "flag": { "travel_manual": "Traslado por cotizar manualmente", "ready_time_unknown": "Falta la hora de estar lista (hospedaje sin calcular)", "no_package": "No hay paquete activo para esta opción" },
+  "lineKind": { "package": "Paquete", "socials": "Sociales", "hair": "Peinado", "travel": "Traslado", "hotel": "Hospedaje", "travel_expense": "Viáticos", "extra": "Extra", "discount": "Descuento", "other": "Otro" },
+  "flag": { "travel_manual": "Traslado por cotizar manualmente", "ready_time_unknown": "Falta la hora de estar lista (hospedaje sin calcular)", "no_package": "No hay paquete activo para esta opción", "hair_manual": "Peinado solo de sociales: escribe el precio a mano" },
   "location": { "studio": "En estudio", "on_site": "A domicilio" },
   "source": { "staff": "Staff", "online": "En línea", "bulk": "Agenda en papel", "bridal": "Boda", "phone": "Teléfono", "walk_in": "Sin cita" }
 }

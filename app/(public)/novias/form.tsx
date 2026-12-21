@@ -4,7 +4,7 @@ import { submitKeepingValues } from "@/components/keep-values";
 import { submitBridalForm, type FormState } from "./actions";
 import { fmt, type PublicDict } from "@/messages/public";
 import { StepHeader, StepSummary, validateWithin } from "@/components/form-steps";
-import { hairSocialsOptions, type HairRule, type SocialArtistRule } from "@/lib/availability/bridal";
+import { hairRuleFor, hairSocialsOptions, type HairFor, type HairRule, type SocialArtistRule } from "@/lib/availability/bridal";
 
 type Spot = { available: boolean; fewSpots: boolean };
 /** social: free artists for additional socials; hair: how many hairstylists are free */
@@ -36,6 +36,7 @@ export function BridalForm(p: {
   const [chosen, setArtist] = useState("");
   const [dest, setDest] = useState("");
   const [hairWanted, setHairWanted] = useState(p.hair[0]?.value ?? "no");
+  const [hairFor, setHairFor] = useState<HairFor>("both");
   // time the form was first shown (bot check), written straight to the hidden input so render stays pure
   const t0 = useRef<HTMLInputElement>(null);
   useEffect(() => { if (t0.current) t0.current.defaultValue = String(Date.now()); }, []); // not a React prop: React leaves it alone, and form reset keeps it
@@ -65,7 +66,8 @@ export function BridalForm(p: {
   const rule = { min: Math.max(1, p.rule.min), max: Math.max(p.rule.min, p.rule.max) };
   const counts = Array.from({ length: rule.max - rule.min + 1 }, (_, i) => rule.min + i);
   // hair guests: the bride's hairstylist, then another one for more guests (if one is free)
-  const hairOpts = p.hairInfo ? hairSocialsOptions(p.hairInfo.rule, Math.max(0, (avail?.hair ?? 1) - 1), p.maxSocials) : [];
+  // (her guests only: no bridal package, so at least one guest and nothing included)
+  const hairOpts = p.hairInfo ? hairSocialsOptions(hairRuleFor(p.hairInfo.rule, hairFor), Math.max(0, (avail?.hair ?? 1) - 1), p.maxSocials).filter((o) => hairFor !== "guests" || o.value > 0) : [];
   const anyFree = !!avail && (Object.values(avail.artists).some((x) => x.available) || avail.any.available);
   const shareUrl = origin && date ? `${origin}/novias?fecha=${date}${p.locale === "en" ? "&lang=en" : ""}` : "";
 
@@ -173,9 +175,19 @@ export function BridalForm(p: {
             <select name="hairInterest" value={hairWanted} onChange={(e) => setHairWanted(e.target.value)} className="input">{p.hair.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select>
             {p.hairInfo && <span className="mt-1 block text-[11px] text-muted">{fmt(t.hairPackage, { price: p.hairInfo.price })} {p.hairInfo.includes ?? fmt(t.hairIncludes, { n: p.hairInfo.included })} {fmt(t.hairExtra, { price: p.hairInfo.socialPrice })}</span>}
           </label>
-          {hairWanted !== "no" && hairOpts.length > 1 && (
-            <label className="sm:col-span-2"><span className="label">{t.hairSocials}</span>
-              <select name="hairSocials" defaultValue="0" className="input">
+          {hairWanted !== "no" && (
+            <label className="sm:col-span-2"><span className="label">{t.hairFor}</span>
+              <select name="hairFor" value={hairFor} onChange={(e) => setHairFor(e.target.value as HairFor)} className="input">
+                <option value="both">{t.hairForBoth}</option>
+                <option value="bride">{t.hairForBride}</option>
+                <option value="guests">{t.hairForGuests}</option>
+              </select>
+              {hairFor === "guests" && <span className="mt-1 block text-[11px] text-muted">{t.hairGuestsQuoted}</span>}
+            </label>
+          )}
+          {hairWanted !== "no" && hairFor !== "bride" && hairOpts.length > (hairFor === "guests" ? 0 : 1) && (
+            <label className="sm:col-span-2"><span className="label">{hairFor === "guests" ? t.hairGuestsOnly : t.hairSocials}</span>
+              <select key={hairFor} name="hairSocials" defaultValue={hairFor === "guests" ? String(hairOpts[0]?.value ?? 1) : "0"} className="input">
                 {hairOpts.map((o) => <option key={o.value} value={o.value}>{o.value === 0 ? t.socialsNone : o.helpers ? fmt(t.hairSocialsHelper, { n: o.value }) : o.value}</option>)}
               </select>
             </label>
