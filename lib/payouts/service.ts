@@ -11,7 +11,7 @@ export const PAID_STATUSES = ["completed", "confirmed"] as const;
 
 export type PayoutLine = {
   id: string; startsAt: Date; status: string; priceCents: number | null; currency: string;
-  wedding: boolean; serviceName: string | null; clientName: string | null;
+  wedding: boolean; serviceName: string | null; serviceNameEn: string | null; clientName: string | null;
 };
 export type Payout = typeof artistPayouts.$inferSelect;
 export type ArtistWeek = {
@@ -38,7 +38,7 @@ export async function loadPayoutWeeks(ex: Executor, firstMonday: string, lastMon
     ex.select().from(artists).where(onlyArtist).orderBy(asc(artists.sort), asc(artists.name)),
     ex.select().from(artistCommissions).where(artistId ? eq(artistCommissions.artistId, artistId) : undefined),
     ex.select().from(artistPayouts).where(and(gte(artistPayouts.weekStart, firstMonday), lt(artistPayouts.weekStart, addDays(lastMonday, 1)), artistId ? eq(artistPayouts.artistId, artistId) : undefined)),
-    ex.select({ a: appointments, serviceName: services.nameEs, clientName: clients.fullName }).from(appointments)
+    ex.select({ a: appointments, serviceName: services.nameEs, serviceNameEn: services.nameEn, clientName: clients.fullName }).from(appointments)
       .leftJoin(services, eq(services.id, appointments.serviceId))
       .leftJoin(clients, eq(clients.id, appointments.clientId))
       .where(and(gte(appointments.startsAt, from), lt(appointments.startsAt, to), inArray(appointments.status, [...PAID_STATUSES]), artistId ? eq(appointments.artistId, artistId) : undefined))
@@ -49,7 +49,7 @@ export async function loadPayoutWeeks(ex: Executor, firstMonday: string, lastMon
   const weddingPrice = await weddingShares(ex, appts.map((x) => x.a));
   const credited = new Set<string>();
   const linesOf = new Map<string, PayoutLine[]>();
-  for (const { a, serviceName, clientName } of appts) {
+  for (const { a, serviceName, serviceNameEn, clientName } of appts) {
     const key = `${a.artistId}|${mondayOf(localDate(a.startsAt))}`;
     const list = linesOf.get(key) ?? [];
     let priceCents = a.priceCents;
@@ -62,7 +62,7 @@ export async function loadPayoutWeeks(ex: Executor, firstMonday: string, lastMon
       currency = share?.currency ?? a.currency;
       credited.add(once);
     }
-    list.push({ id: a.id, startsAt: a.startsAt, status: a.status, priceCents, currency, wedding: !!a.bridalBookingId, serviceName, clientName });
+    list.push({ id: a.id, startsAt: a.startsAt, status: a.status, priceCents, currency, wedding: !!a.bridalBookingId, serviceName, serviceNameEn, clientName });
     linesOf.set(key, list);
   }
 

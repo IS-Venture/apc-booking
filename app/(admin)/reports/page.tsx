@@ -143,7 +143,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           ]}
           note={tr("{n} perdidas o con fecha ocupada.", { n: d.funnel.lost })} />
         <BarCard title={<T>Citas por servicio</T>} color="#32ade6" empty={<T>Sin citas en este periodo.</T>}
-          rows={d.byService.map((x) => ({ key: x.name, label: x.name, value: x.n, shown: x.n, title: tr("{noshow} no asistió · {cancelled} canceladas · {value}", { noshow: x.noshow, cancelled: x.cancelled, value: money(x.value) }) }))}
+          rows={d.byService.map((x) => ({ key: x.name, label: (locale === "en" && x.name_en) || tr(x.name), value: x.n, shown: x.n, title: tr("{noshow} no asistió · {cancelled} canceladas · {value}", { noshow: x.noshow, cancelled: x.cancelled, value: money(x.value) }) }))}
           note={tr("Valor {value} · {noshow} no asistió · {cancelled} canceladas", { noshow: svc.noshow, cancelled: svc.cancelled, value: money(svc.value) })} />
         <BarCard title={<T>Carga por artista · horas reservadas</T>} color="var(--color-primary)" empty={<T>Sin citas en este periodo.</T>}
           rows={d.byArtist.map((x) => ({ key: x.name, label: x.name, value: x.hours, shown: tr("{h} h", { h: x.hours }), color: x.color, title: tr("{n} citas", { n: x.n }) }))}

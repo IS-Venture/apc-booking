@@ -14,6 +14,8 @@ import { saveClient, mergeClient } from "../actions";
 import { money } from "@/lib/format";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { getSettings, howFoundLabel } from "@/lib/settings";
+import { installmentLabel } from "@/lib/payments/labels";
 import { serviceNameIn } from "@/lib/calendar";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
@@ -26,7 +28,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     if (!c) return null;
     const q = (sp.dup ?? "").trim();
     return {
-      c,
+      c, settings: await getSettings(tx),
       appts: await tx.select({ a: appointments, s: serviceNameIn(locale), artist: artists.name, color: artists.color }).from(appointments)
         .leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
         .where(eq(appointments.clientId, id)).orderBy(desc(appointments.startsAt)).limit(100),
@@ -84,8 +86,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           {c.instagramHandle && <span className={clsx(chip, "bg-[#E1306C]/12 text-[#c1124f] dark:text-[#ff6b9d]")}>Instagram</span>}
           {d.inquiries.length > 0 && <span className={clsx(chip, "bg-novia/12 text-novia")}><T>novia</T></span>}
           <span className={clsx(chip, "bg-fill text-ink/75")}>{tr("clienta desde {date}", { date: fd(c.createdAt, "MMM yyyy") })}</span>
-          {c.source && <span className={clsx(chip, "bg-fill text-ink/75")}>{tr("origen: {source}", { source: c.source })}</span>}
-          {c.tags.map((t) => <span key={t} className={clsx(chip, "bg-fill text-ink/75")}>{t}</span>)}
+          {c.source && <span className={clsx(chip, "bg-fill text-ink/75")}>{tr("origen: {source}", { source: howFoundLabel(d.settings, c.source, locale) })}</span>}
+          {c.tags.map((t) => <span key={t} className={clsx(chip, "bg-fill text-ink/75")}>{tr(t)}</span>)}
         </div>
         {actions.length > 0 && (
           <div className="mt-4 flex flex-wrap justify-center gap-5">
@@ -150,7 +152,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               {openInst.map((i) => (
                 <div key={i.id} className={clsx(row, "bg-bad/[0.04]")}>
                   <span className="w-16 shrink-0 text-muted">{fd(i.dueDate, "d MMM")}</span>
-                  <span className="min-w-0 flex-1 truncate">{i.labelEs ?? te("installmentStatus", i.status)} <span className={clsx(chip, i.status === "overdue" ? "bg-bad/12 text-bad" : "bg-fill text-ink/75")}>{te("installmentStatus", i.status)}</span></span>
+                  <span className="min-w-0 flex-1 truncate">{installmentLabel(i, locale)} <span className={clsx(chip, i.status === "overdue" ? "bg-bad/12 text-bad" : "bg-fill text-ink/75")}>{te("installmentStatus", i.status)}</span></span>
                   <span className="font-semibold text-bad tabular-nums">{money(i.amountCents - i.paidCents, i.currency)}</span>
                   <span className="w-24" />
                 </div>

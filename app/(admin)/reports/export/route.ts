@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     [funnel, tr("Anticipo pagado"), d.funnel.booked, ""],
     [funnel, tr("Perdidas / fecha ocupada"), d.funnel.lost, ""],
   );
-  for (const r of d.byService) rows.push([tr("Citas por servicio"), r.name, r.n, csvAmount(r.value)]);
+  for (const r of d.byService) rows.push([tr("Citas por servicio"), (locale === "en" && r.name_en) || tr(r.name), r.n, csvAmount(r.value)]);
   for (const r of d.byArtist) rows.push([tr("Carga por artista · horas reservadas"), r.name, r.hours, ""]);
   for (const r of d.sources) rows.push([tr("¿Cómo nos conocieron?"), r.src ? howFoundLabel(settings, r.src, locale) : tr("(sin dato)"), r.n, ""]);
   for (const r of d.lostReasons) rows.push([tr("Motivos de pérdida · novias"), r.reason === "date_taken" ? tr("Fecha ocupada") : r.reason === "lost" ? tr("Sin motivo") : r.reason, r.n, ""]);

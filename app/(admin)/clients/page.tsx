@@ -116,7 +116,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                       <span className={clsx("inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold", tint(c.id))}>{ini(c.fullName)}</span>
                       <Link className="font-semibold after:absolute after:inset-0" href={`/clients/${c.id}`}>{c.fullName}</Link>
                       {bridal && <span className="rounded-[5px] bg-novia/12 px-1.5 py-px text-[11px] font-semibold text-novia"><T>novia</T></span>}
-                      {c.tags.map((t) => <Badge key={t}>{t}</Badge>)}
+                      {c.tags.map((t) => <Badge key={t}><T>{t}</T></Badge>)}
                     </div>
                   </td>
                   <td className="relative z-10 px-3 py-2"><ChatLinks compact phone={c.phoneE164} instagram={c.instagramHandle} chats={chats[c.id]} inbox={can(staff, "inbox")} /></td>

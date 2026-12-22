@@ -320,7 +320,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
             <form action={updateInquiry} className="mt-2 space-y-2">
               <input type="hidden" name="id" value={i.id} />
               {keep(["nextAction", "nextActionAt"])}
-              <input name="nextAction" defaultValue={i.nextAction ?? ""} placeholder={tr("Ej. dar seguimiento a la cotización")} className="input" aria-label={tr("Siguiente acción")} />
+              <input name="nextAction" defaultValue={i.nextAction ? tr(i.nextAction) : ""} placeholder={tr("Ej. dar seguimiento a la cotización")} className="input" aria-label={tr("Siguiente acción")} />
               <div className="flex gap-2">
                 <input type="date" name="nextActionAt" defaultValue={i.nextActionAt ? i.nextActionAt.toISOString().slice(0, 10) : ""} className="input min-w-0 flex-1" aria-label={tr("Fecha de la acción")} />
                 <SubmitButton className="btn-primary"><T>Guardar</T></SubmitButton>
@@ -383,7 +383,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
                 <div className="border-t border-line">
                   {d.lines.filter((l) => l.selected).map((l) => (
                     <div key={l.id} className="flex items-baseline gap-4 border-b border-line py-3 text-[15px] last:border-0">
-                      <span className="min-w-0 flex-1">{l.qty > 1 && l.kind !== "socials" && l.kind !== "hair" ? `${l.qty} × ` : ""}{l.labelEs}</span>
+                      <span className="min-w-0 flex-1">{l.qty > 1 && l.kind !== "socials" && l.kind !== "hair" ? `${l.qty} × ` : ""}{pick(locale, l.labelEs, l.labelEn)}</span>
                       <span className={clsx("tabular-nums", l.kind === "discount" && "text-ok")}>{money(l.qty * l.unitCents, d.current!.currency)}</span>
                     </div>
                   ))}
@@ -496,7 +496,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
                 <label><span className="label"><T>Peinado</T></span><select name="hairInterest" defaultValue={i.hairInterest} className="input"><Opt value="yes">Sí</Opt><Opt value="unsure">Aún no sé</Opt><Opt value="no">No</Opt></select></label>
                 <label><span className="label"><T>Hace el peinado de</T></span><select name="hairFor" defaultValue={i.hairFor} className="input">{(["both", "bride", "guests"] as const).map((x) => <option key={x} value={x}>{te("hairFor", x)}</option>)}</select></label>
                 <label><span className="label"><T>Invitadas con peinado</T></span><input type="number" min={0} name="hairSocials" defaultValue={i.hairSocials} className="input" /></label>
-                <label><span className="label"><T>Siguiente acción</T></span><input name="nextAction" defaultValue={i.nextAction ?? ""} className="input" /></label>
+                <label><span className="label"><T>Siguiente acción</T></span><input name="nextAction" defaultValue={i.nextAction ? tr(i.nextAction) : ""} className="input" /></label>
                 <label><span className="label"><T>Fecha de la acción</T></span><input type="date" name="nextActionAt" defaultValue={i.nextActionAt ? i.nextActionAt.toISOString().slice(0, 10) : ""} className="input" /></label>
                 <label><span className="label"><T>Responsable</T></span><select name="assignedTo" defaultValue={i.assignedTo ?? ""} className="input"><option value="">—</option>{d.staffList.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
                 <label className="sm:col-span-2"><span className="label"><T>Notas internas</T></span><textarea name="notes" rows={3} defaultValue={i.notes ?? ""} className="input" /></label>

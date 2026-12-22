@@ -107,7 +107,7 @@ export function ConversationRows({ rows, threshold, query, staffNames, dur, fdt,
                 {((intent && intent !== "other") || c.tags.length > 0 || c.draftBody) && (
                   <div className="mt-1 flex flex-wrap gap-1">
                     {intent && intent !== "other" && <span className={chip}><T>{INTENT[intent] ?? intent}</T></span>}
-                    {c.tags.filter((tg) => tg !== INTENT[intent ?? ""]).map((tg) => <span key={tg} className={chip}>{tg}</span>)}
+                    {c.tags.filter((tg) => tg !== INTENT[intent ?? ""]).map((tg) => <span key={tg} className={chip}><T>{tg}</T></span>)}
                     {c.draftBody && <span className={clsx("inline-flex items-center gap-0.5 rounded-[5px] px-1.5 py-px text-[11px] font-semibold", active ? "bg-white text-primary" : "bg-primary/12 text-primary")}>✦ <T>borrador listo</T></span>}
                   </div>
                 )}
@@ -156,7 +156,7 @@ export async function InboxPane({ sp, rows, counts, tags, threshold, staffNames,
         <div className="flex flex-wrap gap-1.5">
           <Link className={chip(sp.channel === "whatsapp")} href={q({ channel: sp.channel === "whatsapp" ? undefined : "whatsapp" })}>WhatsApp</Link>
           <Link className={chip(sp.channel === "instagram")} href={q({ channel: sp.channel === "instagram" ? undefined : "instagram" })}>Instagram</Link>
-          {tags.map((tg) => <Link key={tg} className={chip(sp.tag === tg)} href={q({ tag: sp.tag === tg ? undefined : tg })}>#{tg}</Link>)}
+          {tags.map((tg) => <Link key={tg} className={chip(sp.tag === tg)} href={q({ tag: sp.tag === tg ? undefined : tg })}>#<T>{tg}</T></Link>)}
         </div>
       </div>
       {rows.length ? (

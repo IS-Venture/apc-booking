@@ -7,6 +7,7 @@ import { apptVars } from "@/lib/colors";
 import { SubmitButton } from "@/components/client";
 import { T } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
+import { pick } from "@/lib/i18n";
 import { money } from "@/lib/format";
 import { addDays, todayLocal } from "@/lib/time";
 import { commissionOn, mondayOf, percentText } from "@/lib/payouts";
@@ -22,7 +23,7 @@ const LOOKBACK_WEEKS = 8;
 
 export default async function PayoutsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const staff = await requireStaff("payouts");
-  const { tr, fd, fdt } = await getStaffI18n();
+  const { tr, fd, fdt, locale } = await getStaffI18n();
   const sp = await searchParams;
   const today = todayLocal();
   const thisWeek = mondayOf(today);
@@ -179,7 +180,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
                             <tr key={l.id}>
                               <td className="whitespace-nowrap"><Link href={`/calendar/${l.id}`} className="link">{fdt(l.startsAt)}</Link></td>
                               <td>{l.clientName ?? "—"}</td>
-                              <td>{l.wedding ? <T>Boda</T> : l.serviceName ?? <T>Cita</T>}</td>
+                              <td>{l.wedding ? <T>Boda</T> : l.serviceName ? pick(locale, l.serviceName, l.serviceNameEn) : <T>Cita</T>}</td>
                               <td className="text-right">{l.priceCents ? money(l.priceCents, l.currency) : <span className="text-muted">{l.wedding ? <T>sin líneas suyas en la cotización</T> : <T>sin precio</T>}</span>}</td>
                               <td className="text-right">{otherCurrency ? <span className="text-muted"><T>otra moneda, no suma</T></span> : money(earns, r.rate.currency)}</td>
                             </tr>

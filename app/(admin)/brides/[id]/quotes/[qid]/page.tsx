@@ -19,7 +19,7 @@ export default async function QuoteEditorPage({ params, searchParams }: { params
   const { id, qid } = await params;
   const sp = await searchParams;
   const staff = await requireStaff("brides");
-  const { tr, te, fd, fdt } = await getStaffI18n();
+  const { tr, te, fd, fdt, locale } = await getStaffI18n();
   const [d, emailOn] = await asStaff(staff.id, async (tx) => [await loadQuote(tx, { id: qid }), (await getSettings(tx))["notifications.email_enabled"]] as const);
   if (!d?.inq || d.inq.id !== id) notFound();
   const { q, lines, inq, client } = d;
@@ -28,6 +28,11 @@ export default async function QuoteEditorPage({ params, searchParams }: { params
   const errors = q.aiCheck?.issues.some((x) => x.severity === "error");
   // a new editor (fresh state) each time the saved quote changes, e.g. after "Guardar cambios"
   const version = [q.id, q.status, q.notesEs, q.termsEs, q.notesEn, q.termsEn, q.validUntil, ...lines.map((l) => [l.id, l.kind, l.labelEs, l.description, l.labelEn, l.descriptionEn, l.qty, l.unitCents, l.optional, l.selected].join("|"))].join("~");
+  // the review names the lines by their Spanish concept
+  const issueText = (m: string) => {
+    const l = locale === "en" && lines.find((x) => x.labelEn && m.includes(`“${x.labelEs}”`));
+    return l ? tr(m).replace(`“${l.labelEs}”`, `“${l.labelEn}”`) : tr(m);
+  };
   const hairManual = q.flags.includes("hair_manual");
   const subtitle = [
     fd(inq.weddingDate, "EEE d MMM yyyy"), d.dest?.name ?? inq.destinationOther ?? tr("destino por definir"), d.artist?.name ?? tr("artista por asignar"),
@@ -60,7 +65,7 @@ export default async function QuoteEditorPage({ params, searchParams }: { params
         <div className="mt-3">
           {q.aiCheck ? (
             q.aiCheck.issues.length ? (
-              <ul className="space-y-1.5 text-[13px]">{q.aiCheck.issues.map((x, n) => <li key={n} className={x.severity === "error" ? "text-bad" : x.severity === "warning" ? "text-warn" : "text-muted"}>{x.severity === "error" ? "✖" : x.severity === "warning" ? "⚠" : "ℹ"} <T>{x.message}</T></li>)}</ul>
+              <ul className="space-y-1.5 text-[13px]">{q.aiCheck.issues.map((x, n) => <li key={n} className={x.severity === "error" ? "text-bad" : x.severity === "warning" ? "text-warn" : "text-muted"}>{x.severity === "error" ? "✖" : x.severity === "warning" ? "⚠" : "ℹ"} {issueText(x.message)}</li>)}</ul>
             ) : <p className="text-[13px] text-ok"><T>Todo se ve bien ✓</T></p>
           ) : <p className="text-[13px] text-muted"><T>Revisa cantidades, peinado, traslado y disponibilidad</T>{aiConfigured() ? <T> (reglas + IA)</T> : <T> (reglas; la IA se activa con la clave de Anthropic)</T>}.</p>}
           {q.aiCheck && <p className="mt-2 text-[11px] text-muted"><T>Revisado</T> {fdt(new Date(q.aiCheck.checkedAt))}</p>}

@@ -110,6 +110,8 @@ function staffTexts(): Map<string, string> {
         if (a && ts.isBinaryExpression(a)) for (const s of [a.left, a.right]) for (const v of objectValues(s)) add(v, loc(n));
         for (const v of objectValues(a)) add(v, loc(n));
       }
+      // priceField("studioPriceCents", "Novia en el estudio", …): a local helper that renders <Field label>
+      if (ts.isCallExpression(n) && n.expression.getText() === "priceField" && lit(n.arguments[1]) !== null) add(lit(n.arguments[1])!, loc(n));
       if ((staffUi || staffLib) && ts.isPropertyAssignment(n) && /^(ok|error|label|hint|title|help|nextAction|message|description)$/.test(n.name.getText())) {
         for (const v of branches(n.initializer, tpl)) if (/[a-záéíóúñ] /.test(v) || /^[A-ZÁÉÍÓÚ¿¡][a-záéíóúñ]/.test(v)) add(v, loc(n));
       }
