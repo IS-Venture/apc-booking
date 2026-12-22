@@ -165,7 +165,7 @@ const TOOLS = [
   }),
   tool({
     name: "list_records", perms: ["settings", "pricing", "inbox.reply"],
-    description: `Rows of an Ajustes table with its fields (key, label, type, options). Money fields are shown in pesos; ref fields are shown as {id, name}. Tables: ${ASSISTANT_TABLES.map((k) => `${k} (${ENTITIES[k].title})`).join(", ")}.`,
+    description: `Rows of an Ajustes table with its fields (key, label, type, options). Money fields are shown in pesos; ref fields are shown as {id, name}, refs fields as a list of them. Tables: ${ASSISTANT_TABLES.map((k) => `${k} (${ENTITIES[k].title})`).join(", ")}.`,
     schema: z.object({ table: z.string() }),
     run: async ({ tx, who }, i) => {
       if (!(ASSISTANT_TABLES as string[]).includes(i.table)) throw new Error("Tabla desconocida");
@@ -176,7 +176,7 @@ const TOOLS = [
       return { data: {
         table: i.table, title: def.title,
         fields: def.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, ...(f.options && { options: f.options.map((o) => o.value) }) })),
-        rows: rows.map((r) => ({ id: r.id, ...Object.fromEntries(def.fields.map((f) => [f.key, f.type === "money" ? pesos(r[f.key] as number | null) : f.type === "ref" && r[f.key] ? { id: r[f.key], name: names[String(r[f.key])] ?? null } : r[f.key] ?? null])) })),
+        rows: rows.map((r) => ({ id: r.id, ...Object.fromEntries(def.fields.map((f) => [f.key, f.type === "money" ? pesos(r[f.key] as number | null) : f.type === "ref" && r[f.key] ? { id: r[f.key], name: names[String(r[f.key])] ?? null } : f.type === "refs" ? ((r[f.key] as string[] | null) ?? []).map((id) => ({ id, name: names[id] ?? null })) : r[f.key] ?? null])) })),
       } };
     },
   }),

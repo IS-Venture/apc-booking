@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { clock } from "@/lib/clock";
 import type { PublicDict } from "@/messages/public";
 
-export function Reschedule({ token, serviceId, currentDate, minDate, maxDate, action, locale, t: L }: { locale: "es" | "en"; t: PublicDict["manage"]; token: string; serviceId: string; currentDate: string; minDate: string; maxDate: string; action: (fd: FormData) => Promise<void> }) {
+export function Reschedule({ token, currentDate, minDate, maxDate, action, locale, t: L }: { locale: "es" | "en"; t: PublicDict["manage"]; token: string; currentDate: string; minDate: string; maxDate: string; action: (fd: FormData) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(currentDate);
   const [result, setResult] = useState<{ date: string; slots: string[] } | null>(null);
@@ -14,10 +14,10 @@ export function Reschedule({ token, serviceId, currentDate, minDate, maxDate, ac
   useEffect(() => {
     if (!date || !open) return;
     let live = true;
-    fetch(`/api/public/slots?service=${serviceId}&date=${date}&manage=${token}`).then((r) => r.json())
+    fetch(`/api/public/slots?date=${date}&manage=${token}`).then((r) => r.json())
       .then((j) => live && setResult({ date, slots: j.slots ?? [] })).catch(() => live && setResult({ date, slots: [] }));
     return () => { live = false; };
-  }, [date, serviceId, token, open]);
+  }, [date, token, open]);
   if (!open) return <div className="text-center"><button type="button" className="btn" onClick={() => setOpen(true)}>{L.change}</button></div>;
   return (
     <form action={action} className="space-y-3 rounded-md border border-line p-3">

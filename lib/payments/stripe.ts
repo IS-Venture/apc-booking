@@ -1,6 +1,6 @@
 import "server-only";
 import Stripe from "stripe";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Executor } from "../db";
 import { appointments, bridalBookings, clients, paymentInstallments, quotes, bridalInquiries } from "@/db/schema";
 import { getSettings } from "../settings";
@@ -9,6 +9,8 @@ import { fmtFor } from "../format";
 import { withLang, type Locale } from "../i18n";
 import { messages, fmt } from "@/messages/public";
 import { installmentLabel } from "./labels";
+import { dueOn, paidTogether } from "./service";
+import { bookedParts } from "../booking/group";
 
 let client: Stripe | null | undefined;
 export function stripe(): Stripe | null {
@@ -31,6 +33,18 @@ export async function installmentContext(ex: Executor, i: typeof paymentInstallm
   return { title: date ? fmt(m.weddingOn, { date: fmtFor(date, "short", locale) }) : m.wedding, appointment: null, weddingDate: date, holdGone: false };
 }
 
+export type PayLine = { name: string; artist: string; startsAt: Date; amountCents: number };
+
+/** What each deposit paid together is for, with what is still due on it. */
+export async function payLines(ex: Executor, list: (typeof paymentInstallments.$inferSelect)[], locale: Locale): Promise<PayLine[]> {
+  const appts = await ex.select().from(appointments).where(inArray(appointments.id, list.map((i) => i.ownerId)));
+  const parts = await bookedParts(ex, appts, locale);
+  return list.flatMap((i) => {
+    const p = parts.find((x) => x.appointment.id === i.ownerId);
+    return p ? [{ name: p.service, artist: p.artist, startsAt: p.appointment.startsAt, amountCents: Math.max(0, i.amountCents - i.paidCents) }] : [];
+  });
+}
+
 async function ensureCustomer(ex: Executor, s: Stripe, clientId: string | null): Promise<string | undefined> {
   if (!clientId) return undefined;
   const [c] = await ex.select().from(clients).where(eq(clients.id, clientId));
@@ -49,11 +63,15 @@ export async function createCheckout(ex: Executor, token: string, locale: Locale
   if (!s) throw new Error("Stripe no está configurado");
   const [i] = await ex.select().from(paymentInstallments).where(eq(paymentInstallments.publicToken, token));
   if (!i || i.status === "void") throw new Error("Pago no encontrado");
-  const due = i.amountCents - i.paidCents;
+  // deposits of appointments booked together are paid in one checkout, one line each
+  const list = (await paidTogether(ex, i)).filter((x) => x.amountCents > x.paidCents);
+  const due = dueOn(list);
   if (due <= 0) throw new Error("Este pago ya está cubierto");
   const settings = await getSettings(ex);
-  const ctx = await installmentContext(ex, i, locale);
+  const ctx = await installmentContext(ex, list[0], locale);
   const product = `${installmentLabel(i, locale)} · ${ctx.title}`;
+  const lines = list.length > 1 ? await payLines(ex, list, locale) : [{ name: product, amountCents: due }];
+  const metadata: Record<string, string> = { installment_id: list[0].id, ...(list.length > 1 && { installment_ids: list.map((x) => x.id).join(",") }) };
   const isHold = ctx.appointment?.status === "held";
   const allowSpei = settings["payments.allow_spei"] && !isHold; // a hold expires in minutes; transfers can take longer
   const customer = await ensureCustomer(ex, s, i.clientId);
@@ -66,7 +84,7 @@ export async function createCheckout(ex: Executor, token: string, locale: Locale
     locale: locale === "en" ? "en" : "es-419",
     // Filter on the methods enabled in the Stripe Dashboard (card + bank transfer must be turned on there).
     allowed_payment_method_types: methods,
-    line_items: [{ quantity: 1, price_data: { currency: i.currency.toLowerCase(), unit_amount: due, product_data: { name: product } } }],
+    line_items: lines.map((l) => ({ quantity: 1, price_data: { currency: i.currency.toLowerCase(), unit_amount: l.amountCents, product_data: { name: list.length > 1 ? `${product} · ${l.name}` : l.name } } })),
     payment_method_options: {
       card: settings["payments.allow_msi"] && i.currency === "MXN" && due >= 30_000 ? { installments: { enabled: true } } : undefined,
       customer_balance: methods.includes("customer_balance") ? { funding_type: "bank_transfer", bank_transfer: { type: "mx_bank_transfer" } } : undefined,
@@ -74,12 +92,12 @@ export async function createCheckout(ex: Executor, token: string, locale: Locale
     // A hold closes the payment page when it ends (Stripe's minimum is 30 minutes). A payment that still
     // lands after the hold expired is recorded and staff get an alert to rebook (see afterInstallmentChange).
     expires_at: isHold && ctx.appointment?.holdExpiresAt ? Math.floor(Math.max(+ctx.appointment.holdExpiresAt, Date.now() + 31 * 60_000) / 1000) : undefined,
-    metadata: { installment_id: i.id },
-    payment_intent_data: { metadata: { installment_id: i.id }, description: product },
+    metadata,
+    payment_intent_data: { metadata, description: product },
     success_url: withLang(appUrl(`/pay/${token}?status=success`), locale),
     cancel_url: withLang(appUrl(`/pay/${token}?status=cancel`), locale),
   }, { idempotencyKey: `checkout_${i.id}_${due}_${locale}_${Math.floor(Date.now() / 600_000)}` });
-  await ex.update(paymentInstallments).set({ stripeCheckoutId: session.id }).where(eq(paymentInstallments.id, i.id));
+  await ex.update(paymentInstallments).set({ stripeCheckoutId: session.id }).where(inArray(paymentInstallments.id, list.map((x) => x.id)));
   if (!session.url) throw new Error("Stripe no devolvió la página de pago");
   return session.url;
 }

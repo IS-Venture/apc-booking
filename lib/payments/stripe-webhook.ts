@@ -1,13 +1,17 @@
 import "server-only";
 import type Stripe from "stripe";
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import type { Executor } from "../db";
 import { paymentInstallments } from "@/db/schema";
-import { recordPayment } from "./service";
+import { recordPaymentTogether } from "./service";
 import { alertStaff } from "../notifications/email";
 import { addTask } from "../tasks";
 import { money } from "../format";
 import { stripe } from "./stripe";
+
+/** The installments a payment covers: several when appointments booked together were paid in one go (see createCheckout). */
+const idsOf = (metadata: Stripe.Metadata | null | undefined, fallback?: string | null): string[] =>
+  metadata?.installment_ids?.split(",").filter(Boolean) ?? [metadata?.installment_id ?? fallback].filter((x): x is string => !!x);
 
 /** Applies one Stripe event. Safe to repeat: payments are keyed by PaymentIntent. */
 export async function handleStripeEvent(ex: Executor, event: Stripe.Event) {
@@ -15,19 +19,19 @@ export async function handleStripeEvent(ex: Executor, event: Stripe.Event) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {
       const session = event.data.object as Stripe.Checkout.Session;
-      const installmentId = session.metadata?.installment_id ?? session.client_reference_id;
+      const ids = idsOf(session.metadata, session.client_reference_id);
       const piId = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
-      if (!installmentId || !piId) return "ignored";
-      await ex.update(paymentInstallments).set({ stripePaymentIntentId: piId }).where(eq(paymentInstallments.id, installmentId));
+      if (!ids.length || !piId) return "ignored";
+      await ex.update(paymentInstallments).set({ stripePaymentIntentId: piId }).where(inArray(paymentInstallments.id, ids));
       if (session.payment_status !== "paid") return "awaiting_transfer"; // SPEI: wait for async_payment_succeeded
-      return applyPaymentIntent(ex, piId, installmentId, session.amount_total ?? 0);
+      return applyPaymentIntent(ex, piId, ids, session.amount_total ?? 0);
     }
     case "payment_intent.succeeded": {
       // Backup path (e.g. a transfer reconciled later). Only for our installments.
       const pi = event.data.object as Stripe.PaymentIntent;
-      const installmentId = pi.metadata?.installment_id;
-      if (!installmentId) return "ignored";
-      return applyPaymentIntent(ex, pi.id, installmentId, pi.amount_received);
+      const ids = idsOf(pi.metadata);
+      if (!ids.length) return "ignored";
+      return applyPaymentIntent(ex, pi.id, ids, pi.amount_received);
     }
     case "checkout.session.async_payment_failed": {
       const session = event.data.object as Stripe.Checkout.Session;
@@ -51,7 +55,7 @@ export async function handleStripeEvent(ex: Executor, event: Stripe.Event) {
   }
 }
 
-async function applyPaymentIntent(ex: Executor, piId: string, installmentId: string, fallbackAmount: number) {
+async function applyPaymentIntent(ex: Executor, piId: string, installmentIds: string[], fallbackAmount: number) {
   const s = stripe();
   let amount = fallbackAmount; // used when the API is not reachable (tests); normally re-read from Stripe
   let method: "card" | "spei" = "card";
@@ -68,6 +72,6 @@ async function applyPaymentIntent(ex: Executor, piId: string, installmentId: str
     if (plan?.count) note = `Meses sin intereses: ${plan.count}`;
   }
   if (amount <= 0) return "no_amount";
-  const r = await recordPayment(ex, { installmentId, method, amountCents: amount, stripePaymentIntentId: piId, stripeChargeId: chargeId, notes: note });
+  const r = await recordPaymentTogether(ex, installmentIds, { method, amountCents: amount, stripePaymentIntentId: piId, stripeChargeId: chargeId, notes: note });
   return r.changed ? "recorded" : "duplicate";
 }

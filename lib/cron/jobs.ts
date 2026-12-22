@@ -1,18 +1,18 @@
 /** Scheduled jobs. Each is idempotent: safe to run every hour or to repeat. */
 import { and, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { Executor } from "../db";
-import { appointments, artists, bridalBookings, bridalInquiries, clients, paymentInstallments, quotes, services } from "@/db/schema";
+import { appointments, bridalBookings, bridalInquiries, clients, paymentInstallments, quotes } from "@/db/schema";
 import { releaseExpiredHolds } from "../calendar";
 import { recomputeInstallment, payUrl, manageUrl } from "../payments/service";
 import { installmentLabel } from "../payments/labels";
-import { asLocale, pick } from "../i18n";
-import { messages } from "@/messages/public";
+import { asLocale } from "../i18n";
 import { dueReminders } from "../payments/schedule";
 import { getSettings } from "../settings";
 import { alertStaff } from "../notifications/email";
 import { noticeLocale, notifyClient } from "../notifications/notify";
 import { addTask } from "../tasks";
 import { diffDays, todayLocal } from "../time";
+import { bookedParts, liveBooking, partsText } from "../booking/group";
 import { fmtDate, fmtFor, money } from "../format";
 
 export async function jobHolds(ex: Executor) {
@@ -79,15 +79,24 @@ export async function jobQuotes(ex: Executor, today = todayLocal()) {
 export async function jobAppointmentReminders(ex: Executor, now = new Date()) {
   const s = await getSettings(ex);
   const until = new Date(+now + s["booking.reminder_hours_before"] * 3_600_000);
-  const rows = await ex.select({ a: appointments, c: clients, s: services.nameEs, sEn: services.nameEn, artist: artists.name }).from(appointments)
-    .innerJoin(clients, eq(clients.id, appointments.clientId)).leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
-    .where(and(eq(appointments.status, "confirmed"), isNull(appointments.reminderSentAt), isNull(appointments.bridalBookingId), gte(appointments.startsAt, now), lte(appointments.startsAt, until)));
-  for (const { a, c, s: svc, sEn, artist } of rows) {
+  const rows = await ex.select({ a: appointments, c: clients }).from(appointments).innerJoin(clients, eq(clients.id, appointments.clientId))
+    .where(and(eq(appointments.status, "confirmed"), isNull(appointments.reminderSentAt), isNull(appointments.bridalBookingId), gte(appointments.startsAt, now), lte(appointments.startsAt, until)))
+    .orderBy(appointments.startsAt);
+  const done = new Set<string>();
+  let reminders = 0;
+  for (const { a, c } of rows) {
+    if (done.has(a.id)) continue;
     const lang = await noticeLocale(ex, "appointment_reminder", asLocale(c.language));
-    await notifyClient(ex, "appointment_reminder", c, { name: c.fullName.split(" ")[0], service: pick(lang, svc, sEn) ?? messages(lang).pay.appointment, artist, date: fmtFor(a.startsAt, "dayMonth", lang), time: fmtFor(a.startsAt, "time", lang), manage_url: manageUrl(a.manageToken, lang) }, lang);
-    await ex.update(appointments).set({ reminderSentAt: now }).where(eq(appointments.id, a.id));
+    // services booked together get one reminder, for when the visit starts
+    const together = (await liveBooking(ex, a)).filter((x) => x.status === "confirmed" && !x.reminderSentAt && x.startsAt >= now);
+    const parts = await bookedParts(ex, together, lang);
+    const startsAt = parts[0].appointment.startsAt;
+    await notifyClient(ex, "appointment_reminder", c, { name: c.fullName.split(" ")[0], ...partsText(parts, lang), date: fmtFor(startsAt, "dayMonth", lang), time: fmtFor(startsAt, "time", lang), manage_url: manageUrl(a.manageToken, lang) }, lang);
+    for (const x of together) done.add(x.id);
+    await ex.update(appointments).set({ reminderSentAt: now }).where(inArray(appointments.id, together.map((x) => x.id)));
+    reminders++;
   }
-  return { reminders: rows.length };
+  return { reminders };
 }
 
 /** After the wedding day: close the booking, mark the bride done, complete the appointments. */

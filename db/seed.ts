@@ -3,7 +3,7 @@
    OWNER_EMAIL=x pnpm db:seed --production → only message templates, defaults and the first owner account */
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as s from "./schema";
 import { loadEnv } from "./env";
 import { zonedDateTime, addDays, todayLocal } from "../lib/time";
@@ -109,6 +109,8 @@ async function main() {
     { nameEs: "Diseño de cejas", nameEn: "Brow design", category: "brows", skillRequired: "brows", durationMin: 45, bufferMin: 0, priceCents: 60_000, depositType: "fixed", depositValue: 200, bookableOnline: true, sort: 3 },
     { nameEs: "Prueba de maquillaje novia", nameEn: "Bridal makeup trial", category: "bridal", skillRequired: "makeup", durationMin: 120, bufferMin: 15, priceCents: 250_000, depositType: "none", bookableOnline: false, sort: 4 },
   ]).returning();
+  await db.insert(s.serviceCombos).values({ nameEs: "Maquillaje y peinado", nameEn: "Makeup and hair", part1ServiceIds: [svc[0].id], part2ServiceIds: [svc[1].id] });
+  await db.update(s.services).set({ suggestedServiceIds: [svc[2].id] }).where(eq(s.services.id, svc[0].id)); // makeup → brows
   await db.insert(s.servicePrices).values([
     { serviceId: svc[0].id, artistLevel: "ana_paula", priceCents: 450_000 },
     { serviceId: svc[0].id, artistLevel: "senior", priceCents: 220_000 },

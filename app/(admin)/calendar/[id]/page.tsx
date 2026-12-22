@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq, gt, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
@@ -42,6 +42,9 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
     return {
       row,
       inst: await installmentsFor(tx, "appointment", id),
+      together: row.a.bookingGroupId ? await tx.select({ id: appointments.id, startsAt: appointments.startsAt, status: appointments.status, nameEs: services.nameEs, nameEn: services.nameEn, artist: artists.name }).from(appointments)
+        .leftJoin(services, eq(services.id, appointments.serviceId)).leftJoin(artists, eq(artists.id, appointments.artistId))
+        .where(and(eq(appointments.bookingGroupId, row.a.bookingGroupId), ne(appointments.id, id))).orderBy(asc(appointments.startsAt)) : [],
       chats: row.a.clientId && can(staff, "inbox") ? (await chatsFor(tx, [row.a.clientId]))[row.a.clientId] : undefined,
       artists: await tx.select().from(artists).orderBy(asc(artists.sort)),
       services: await tx.select().from(services).orderBy(asc(services.sort)),
@@ -150,6 +153,16 @@ export default async function ApptPage({ params, searchParams }: { params: Promi
             <div className={row2}><span className={key}><T>Artista</T></span><span className="appt-c rounded-[6px] px-1.5 py-0.5 text-xs font-semibold shadow-none!" style={apptVars(row.artist?.color ?? "#8e8e93")}>{row.artist?.name}</span></div>
             <div className={row2}><span className={key}><T>Lugar</T></span><span>{te("location", a.location)}{a.address ? ` · ${a.address}` : ""}</span></div>
             <div className={row2}><span className={key}><T>Precio</T></span><span>{money(a.priceCents)}</span></div>
+            {data.together.length > 0 && (
+              <div className={row2}><span className={key}><T>Reservado junto con</T></span>
+                <span className="min-w-0 space-y-1">
+                  {data.together.map((x) => (
+                    <Link key={x.id} href={`/calendar/${x.id}`} className="link block">{pick(locale, x.nameEs, x.nameEn)} · {x.artist} · {localDate(x.startsAt) === localDate(a.startsAt) ? fdt(x.startsAt, "HH:mm") : fdt(x.startsAt, "d MMM, HH:mm")}{x.status === "cancelled" ? ` · ${te("appointmentStatus", x.status)}` : ""}</Link>
+                  ))}
+                  <span className="block text-xs text-muted"><T>Son citas aparte: si mueves o cancelas esta, las otras no cambian.</T></span>
+                </span>
+              </div>
+            )}
             <div className={row2}><span className={key}><T>Notas</T></span><span className="min-w-0 whitespace-pre-wrap">{a.notes ? tr(a.notes) : "—"}</span></div>
           </Card>
 

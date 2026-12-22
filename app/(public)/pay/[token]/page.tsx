@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { paymentInstallments } from "@/db/schema";
-import { installmentContext, stripeConfigured } from "@/lib/payments/stripe";
+import { installmentContext, payLines, stripeConfigured } from "@/lib/payments/stripe";
+import { dueOn, paidTogether } from "@/lib/payments/service";
 import { startCheckout, simulatePayment } from "./actions";
 import { getSettings } from "@/lib/settings";
 import { fmtFor, money } from "@/lib/format";
@@ -26,22 +27,36 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   const s = await getSettings(db);
   const { locale, m } = await getMessages();
   const L = m.pay;
-  const ctx = await installmentContext(db, i, locale);
+  // deposits of services booked together are paid in one go
+  const list = await paidTogether(db, i);
+  const ctx = await installmentContext(db, list[0], locale);
+  const lines = list.length > 1 ? await payLines(db, list, locale) : [];
   const bank = pick(locale, s["payments.bank_details_es"], s["payments.bank_details_en"]);
-  const due = i.amountCents - i.paidCents;
+  const due = dueOn(list);
+  const paidCents = list.reduce((n, x) => n + x.paidCents, 0);
   const holdGone = ctx.holdGone;
   return (
     <div className="card mx-auto max-w-md space-y-4 p-5 sm:p-6">
       <div className="text-center">
         <p className="text-sm uppercase tracking-widest text-muted">{installmentLabel(i, locale)}</p>
-        <h1 className="text-3xl sm:text-4xl">{money(Math.max(due, 0), i.currency)}</h1>
+        <h1 className="text-3xl sm:text-4xl">{money(due, i.currency)}</h1>
         <p className="text-muted">{ctx.title}</p>
-        {i.status !== "paid" && <p className="text-xs text-muted">{fmt(L.dueBy, { date: fmtFor(i.dueDate, "short", locale) })}{i.paidCents > 0 ? ` · ${fmt(L.alreadyPaid, { amount: money(i.paidCents, i.currency) })}` : ""}</p>}
+        {due > 0 && <p className="text-xs text-muted">{fmt(L.dueBy, { date: fmtFor(i.dueDate, "short", locale) })}{paidCents > 0 ? ` · ${fmt(L.alreadyPaid, { amount: money(paidCents, i.currency) })}` : ""}</p>}
       </div>
-      {sp.status === "success" && i.status !== "paid" && <p className="rounded-md bg-ok/10 p-3 text-sm text-ok">{L.successPending}</p>}
+      {lines.length > 0 && due > 0 && (
+        <ul className="divide-y divide-line rounded-md border border-line text-sm">
+          {lines.map((l, n) => (
+            <li key={n} className="flex items-baseline gap-3 px-3 py-2">
+              <span className="min-w-0 flex-1">{l.name}<span className="block text-xs text-muted">{fmtFor(l.startsAt, "time", locale)} · {fmt(m.manage.with, { artist: l.artist })}</span></span>
+              <span className="tabular-nums">{money(l.amountCents, i.currency)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {sp.status === "success" && due > 0 && <p className="rounded-md bg-ok/10 p-3 text-sm text-ok">{L.successPending}</p>}
       {sp.status === "cancel" && <p className="rounded-md bg-sand p-3 text-sm">{L.cancelled}</p>}
       {sp.status === "error" && <p className="rounded-md bg-bad/10 p-3 text-sm text-bad">{L.error}</p>}
-      {i.status === "paid" ? (
+      {due <= 0 ? (
         <>
           <p className="rounded-md bg-ok/10 p-4 text-center text-ok">{L.paid}</p>
           {ctx.appointment && ctx.appointment.status !== "cancelled" && <p className="text-center text-sm"><a className="underline" href={withLang(`/manage/${ctx.appointment.manageToken}`, locale)}>{L.manageLink}</a></p>}

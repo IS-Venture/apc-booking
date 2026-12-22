@@ -53,7 +53,7 @@ export const TOPIC_OF_GROUP: Record<string, TopicId> = {
   bridal: "bridal", quotes: "bridal", payments: "payments", inbox: "messages", ai: "messages", notifications: "messages",
 };
 export const TOPIC_OF_ENTITY: Record<EntityKey, TopicId> = {
-  artists: "team", staff_users: "studio", services: "booking", service_prices: "booking",
+  artists: "team", staff_users: "studio", services: "booking", service_combos: "booking", service_prices: "booking",
   packages: "bridal", artist_bridal: "bridal", destinations: "bridal", seasons: "bridal", travel_rates: "bridal", hotel_rules: "bridal",
   quote_extras: "bridal", faq_entries: "messages", message_templates: "messages", quick_replies: "messages",
 };
@@ -108,10 +108,12 @@ export function settingsTopics(x: TopicInput): Topic[] {
       description: "El catálogo y las reglas de la página de reservas.",
       rows: [
         ...entity("services", { hint: "Duración, precio y anticipo", value: tr("{n} · {m} en línea", { n: services, m: online }) }),
+        ...entity("service_combos", { hint: "Maquillaje y peinado en una sola reserva", value: n("service_combos") }),
         ...entity("service_prices", { hint: "Precio distinto según la artista o su nivel", value: n("service_prices") }),
         ...(settingsOk ? [
           { label: "Reservas en línea", hint: "Intervalos, anticipación, apartado y política de cancelación", value: tr(s["booking.enabled"] ? "Activas" : "Pausadas"), href: rule("booking") },
           { label: "Agenda abierta", hint: "Cada servicio puede tener sus propios meses (Servicios); los demás usan estos días", value: tr("{n} días", { n: s["booking.max_days_ahead"] }), href: rule("booking", "booking.max_days_ahead") },
+          { label: "Horarios de servicios juntos", hint: "Una artista después de otra, o todas a la vez", value: tr(s["booking.together_timing"] === "same_time" ? "Al mismo tiempo" : "Uno después de otro"), href: rule("booking", "booking.together_timing") },
           { label: "Cambios y cancelaciones", hint: "Límite antes de la cita", value: tr("{n} h antes", { n: s["booking.cancel_cutoff_hours"] }), href: rule("booking", "booking.cancel_cutoff_hours") },
           { label: "Recordatorio de cita", hint: s["notifications.email_enabled"] ? "Se envía por correo" : "Se envía por WhatsApp o Instagram", value: tr("{n} h antes", { n: s["booking.reminder_hours_before"] }), href: rule("booking", "booking.reminder_hours_before") },
         ] : []),

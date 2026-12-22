@@ -1,5 +1,5 @@
 /** Calendar data and appointment mutations (run inside asStaff or the service connection). */
-import { and, asc, desc, eq, gt, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Executor } from "./db";
 import { servicePrice } from "./pricing/service-price";
 import { appointmentBalance, paymentBadge, type PaymentBadge } from "./payments/balance";
@@ -122,7 +122,7 @@ export async function priceFor(ex: Executor, serviceId: string, artistId: string
 export type NewAppointment = {
   artistId: string; serviceId: string | null; clientId: string | null; startsAt: Date; durationMin?: number;
   status?: AppointmentStatus; holdExpiresAt?: Date | null; location?: "studio" | "on_site"; address?: string | null;
-  notes?: string | null; source?: string; createdBy?: string | null; priceCents?: number | null; bridalBookingId?: string | null; bufferMin?: number;
+  notes?: string | null; source?: string; createdBy?: string | null; priceCents?: number | null; bridalBookingId?: string | null; bookingGroupId?: string | null; bufferMin?: number;
 };
 
 export async function createAppointment(ex: Executor, n: NewAppointment) {
@@ -142,7 +142,7 @@ export async function createAppointment(ex: Executor, n: NewAppointment) {
     artistId: n.artistId, serviceId: n.serviceId, clientId: n.clientId, startsAt: n.startsAt, endsAt,
     blockedUntil: new Date(+endsAt + buffer * 60_000), status: n.status ?? "confirmed", holdExpiresAt: n.holdExpiresAt ?? null,
     location: n.location ?? "studio", address: n.address ?? null, notes: n.notes ?? null, source: n.source ?? "staff",
-    createdBy: n.createdBy ?? null, priceCents: price, bridalBookingId: n.bridalBookingId ?? null,
+    createdBy: n.createdBy ?? null, priceCents: price, bridalBookingId: n.bridalBookingId ?? null, bookingGroupId: n.bookingGroupId ?? null,
   }).returning();
   return row;
 }
@@ -286,13 +286,14 @@ export async function setAppointmentStatus(ex: Executor, id: string, status: (ty
 }
 
 /** Busy intervals per artist (time off + held/confirmed appointments that have not expired). */
-export async function busyByArtist(ex: Executor, artistIds: string[], from: Date, to: Date, excludeAppointmentId?: string) {
+export async function busyByArtist(ex: Executor, artistIds: string[], from: Date, to: Date, exclude: string | string[] = []) {
   const out: Record<string, { start: Date; end: Date }[]> = Object.fromEntries(artistIds.map((id) => [id, []]));
   if (!artistIds.length) return out;
+  const skip = [exclude].flat();
   const appts = await ex.select().from(appointments).where(and(
     inArray(appointments.artistId, artistIds), lt(appointments.startsAt, to), gt(appointments.blockedUntil, from),
     or(eq(appointments.status, "confirmed"), and(eq(appointments.status, "held"), or(sql`${appointments.holdExpiresAt} is null`, gt(appointments.holdExpiresAt, new Date())))),
-    excludeAppointmentId ? ne(appointments.id, excludeAppointmentId) : undefined,
+    skip.length ? notInArray(appointments.id, skip) : undefined,
   ));
   for (const a of appts) out[a.artistId].push({ start: a.startsAt, end: a.blockedUntil });
   const off = await ex.select().from(timeOff).where(and(inArray(timeOff.artistId, artistIds), lt(timeOff.startsAt, to), gt(timeOff.endsAt, from)));

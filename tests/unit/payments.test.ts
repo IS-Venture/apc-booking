@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bridalSchedule, depositAmount, dueReminders, installmentStatus, serviceDeposit } from "@/lib/payments/schedule";
+import { bridalSchedule, depositAmount, dueReminders, installmentStatus, serviceDeposit, splitPayment } from "@/lib/payments/schedule";
 import { appointmentBalance, paymentBadge } from "@/lib/payments/balance";
 
 describe("deposit", () => {
@@ -81,5 +81,15 @@ describe("appointment balance and badge", () => {
   it("never flags a completed service without a price, or a bridal-day appointment", () => {
     expect(paymentBadge({ status: "completed", priceCents: null }, [])).toBe("none");
     expect(paymentBadge({ status: "completed", priceCents: 80_000, bridal: true }, [])).toBe("none");
+  });
+});
+
+describe("one payment for services booked together", () => {
+  it("fills each deposit in order and never loses a cent", () => {
+    expect(splitPayment(185_000, [125_000, 60_000])).toEqual([125_000, 60_000]);
+    expect(splitPayment(130_000, [125_000, 60_000])).toEqual([125_000, 5_000]);
+    expect(splitPayment(200_000, [125_000, 60_000])).toEqual([125_000, 75_000]); // paid too much: kept on the last one
+    expect(splitPayment(60_000, [0, 60_000])).toEqual([0, 60_000]); // the first was already paid
+    expect(splitPayment(50_000, [])).toEqual([]);
   });
 });

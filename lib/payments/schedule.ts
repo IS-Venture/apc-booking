@@ -50,6 +50,18 @@ export function serviceDeposit(priceCents: number, depositType: "none" | "fixed"
   return depositAmount(priceCents, { type: depositType, value: depositValue });
 }
 
+/** Splits one payment over what is still due on each installment, in order; anything left over goes to the last one. */
+export function splitPayment(amountCents: number, dueCents: number[]): number[] {
+  let left = amountCents;
+  const out = dueCents.map((d) => {
+    const take = Math.min(left, Math.max(0, d));
+    left -= take;
+    return take;
+  });
+  if (out.length) out[out.length - 1] += left;
+  return out;
+}
+
 export function installmentStatus(p: { amountCents: number; paidCents: number; dueDate: string; today: string; void?: boolean }): InstallmentStatus {
   if (p.void) return "void";
   if (p.paidCents >= p.amountCents) return "paid";
