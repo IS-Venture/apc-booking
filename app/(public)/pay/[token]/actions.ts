@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { paymentInstallments } from "@/db/schema";
 import { createCheckout, stripeConfigured } from "@/lib/payments/stripe";
-import { recordPayment } from "@/lib/payments/service";
+import { dueOn, paidTogether, recordPaymentTogether } from "@/lib/payments/service";
 import { asLocale, withLang } from "@/lib/i18n";
 
 export async function startCheckout(fd: FormData) {
@@ -30,8 +30,9 @@ export async function simulatePayment(fd: FormData) {
   await db.transaction(async (tx) => {
     const [i] = await tx.select().from(paymentInstallments).where(eq(paymentInstallments.publicToken, token));
     if (!i) return;
-    const amount = Math.max(0, i.amountCents - i.paidCents);
-    if (amount > 0) await recordPayment(tx, { installmentId: i.id, method, amountCents: amount, stripePaymentIntentId: `pi_mock_${i.id.slice(0, 8)}_${i.paidCents}` });
+    const list = await paidTogether(tx, i);
+    const amount = dueOn(list);
+    if (amount > 0) await recordPaymentTogether(tx, list.map((x) => x.id), { method, amountCents: amount, stripePaymentIntentId: `pi_mock_${i.id.slice(0, 8)}_${i.paidCents}` });
   });
   redirect(withLang(`/pay/${token}?status=success`, lang));
 }

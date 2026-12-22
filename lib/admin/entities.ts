@@ -5,7 +5,7 @@
 import * as s from "@/db/schema";
 import type { Permission } from "../auth/permissions";
 
-export type FieldType = "text" | "textarea" | "int" | "money" | "bool" | "time" | "select" | "multiselect" | "color" | "ref" | "ranges" | "tags";
+export type FieldType = "text" | "textarea" | "int" | "money" | "bool" | "time" | "select" | "multiselect" | "color" | "ref" | "refs" | "ranges" | "tags";
 export type FieldDef = {
   key: string; label: string; type: FieldType; required?: boolean; help?: string;
   options?: { value: string; label: string }[]; ref?: { entity: string; label: string }; nullable?: boolean; list?: boolean;
@@ -53,8 +53,24 @@ export const ENTITIES = {
       { key: "maxMonthsAhead", label: "Agenda abierta (meses hacia adelante)", type: "int", nullable: true, list: true, help: "Hasta cuántos meses hacia adelante se puede reservar en línea, p. ej. 6. Vacío = los \"Días máximos de anticipación\" de Reservas en línea." },
       { key: "descriptionEs", label: "Descripción", type: "textarea", nullable: true },
       { key: "descriptionEn", label: "Descripción (inglés)", type: "textarea", nullable: true },
+      { key: "suggestedServiceIds", label: "Sugerir también", type: "refs", ref: { entity: "services", label: "nameEs" }, help: "Servicios que se ofrecen antes de terminar la reserva en línea de este servicio, sólo si hay artista libre a esa hora. No se sugiere otro de la misma categoría. Los de un servicio conjunto se sugieren solos." },
       { key: "sort", label: "Orden", type: "int" },
       { key: "active", label: "Activo", type: "bool" },
+    ],
+  },
+  service_combos: {
+    title: "Servicios conjuntos", group: "equipo", table: s.serviceCombos, perm: "settings", orderBy: ["sort", "nameEs"], audit: true,
+    description: "Dos o tres servicios en una sola reserva, p. ej. maquillaje y peinado. En cada parte la clienta elige uno de los servicios marcados; sólo ve horarios con artista libre para cada parte. El precio es la suma de los servicios.",
+    fields: [
+      { key: "nameEs", label: "Nombre", type: "text", required: true, list: true },
+      { key: "nameEn", label: "Nombre (inglés)", type: "text", nullable: true, help: "Para la página de reservas en inglés. Vacío = se usa el texto en español." },
+      { key: "part1ServiceIds", label: "Primera parte: uno de estos", type: "refs", ref: { entity: "services", label: "nameEs" }, required: true, list: true, help: "Sólo se muestran a la clienta los que están activos y son reservables en línea." },
+      { key: "part2ServiceIds", label: "Segunda parte: uno de estos", type: "refs", ref: { entity: "services", label: "nameEs" }, required: true, list: true },
+      { key: "part3ServiceIds", label: "Tercera parte (opcional): uno de estos", type: "refs", ref: { entity: "services", label: "nameEs" }, list: true },
+      { key: "descriptionEs", label: "Descripción", type: "textarea", nullable: true },
+      { key: "descriptionEn", label: "Descripción (inglés)", type: "textarea", nullable: true },
+      { key: "sort", label: "Orden", type: "int" },
+      { key: "active", label: "Activo", type: "bool", list: true },
     ],
   },
   service_prices: {
@@ -253,6 +269,13 @@ export function coerceEntity(def: EntityDef, fd: FormData): Record<string, unkno
         }
         break;
       case "multiselect": row[f.key] = fd.getAll(f.key).map(String); break;
+      case "refs": {
+        const ids = fd.getAll(f.key).map(String).filter(Boolean);
+        if (f.required && !ids.length) throw new Error(`${f.label} es obligatorio`);
+        if (ids.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) throw new Error(`${f.label}: opción no válida`);
+        row[f.key] = [...new Set(ids)];
+        break;
+      }
       case "tags": row[f.key] = v.split(",").map((x) => x.trim()).filter(Boolean); break;
       case "ranges": row[f.key] = parseRanges(v); break;
       case "ref": case "time": case "text": case "textarea": case "select": case "color":

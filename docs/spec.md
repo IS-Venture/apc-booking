@@ -157,6 +157,8 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 - Service catalog (social makeup, hair, brows) with prices and durations, styled like anapaulacelis.com.
 - Choose service, artist or "any artist", date and time slot from live availability.
 - Each service opens its calendar a set number of months ahead (e.g. guest makeup 6 months); services without one use the general maximum days ahead. Bride requests have their own limit (e.g. 1 year).
+- Joint services (e.g. makeup and hair) booked in one go: the client picks a service and an artist for each part, and only sees times when every part has a free artist. Choosing one of its services alone offers the joint service first.
+- Suggestions before paying ("other clients also add"): services from joint services or from the service's own list, only when an artist is free right before or after the chosen time.
 - Client details and deposit payment; the slot is held while the client pays and released if payment does not complete.
 - Confirmation by email and WhatsApp; reminder before the appointment.
 - Manage link: reschedule or cancel within the studio's policy.
@@ -183,11 +185,12 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 | `artists` | name, level (ana\_paula, senior, team), skills (makeup, hair, brows), color, active, ical\_token | Ana Paula is an artist with level `ana_paula` |
 | `working_hours` | artist\_id, weekday, start\_time, end\_time | Several rows per day allowed |
 | `time_off` | artist\_id, starts\_at, ends\_at, reason | Blocks availability |
-| `services` | name\_es, category (social, hair, brows, bridal), duration\_min, buffer\_min, price\_cents, deposit\_type (none, fixed, percent), deposit\_value, bookable\_online | Price can vary by artist level via `service_prices` |
+| `services` | name\_es, category (social, hair, brows, bridal), duration\_min, buffer\_min, price\_cents, deposit\_type (none, fixed, percent), deposit\_value, bookable\_online, suggested\_service\_ids | Price can vary by artist level via `service_prices` |
 | `service_prices` | service\_id, artist\_level, price\_cents | Optional override per level |
+| `service_combos` | name\_es, name\_en, two or three parts (each a list of service ids), sort, active | Joint services; the price is the sum of the services chosen |
 | **Clients and calendar** |  |  |
 | `clients` | full\_name, phone\_e164, instagram\_handle, email, notes, tags, source | Unique on phone and on Instagram handle |
-| `appointments` | client\_id, artist\_id, service\_id, starts\_at, ends\_at, status (held, confirmed, completed, no\_show, cancelled), hold\_expires\_at, location (studio, on\_site), address, bridal\_booking\_id, manage\_token | Exclusion constraint on (artist\_id, time range) where status is held or confirmed |
+| `appointments` | client\_id, artist\_id, service\_id, starts\_at, ends\_at, status (held, confirmed, completed, no\_show, cancelled), hold\_expires\_at, location (studio, on\_site), address, bridal\_booking\_id, manage\_token, booking\_group\_id | `booking_group_id` joins services booked together. Exclusion constraint on (artist\_id, time range) where status is held or confirmed |
 | **Bridal** |  |  |
 | `bridal_inquiries` | client\_id, wedding\_date, artist\_id (bride's artist, null until assigned), requested\_artist\_id, option (price tier, from the artist's level), destination\_id, destination\_other, ready\_by\_time, extra\_socials, hair\_interest (yes, unsure, no), travel\_notes, stage, assigned\_to, next\_action\_at, lost\_reason, source\_conversation\_id | `stage` follows the state machine below |
 | `quotes` | inquiry\_id, version, status (draft, sent, accepted, expired, superseded), valid\_until, currency, subtotal\_cents, total\_cents, notes\_es, public\_token, sent\_at, accepted\_at | New version on every change after sending |
@@ -250,6 +253,7 @@ When a bride pays, her artists' calendars are blocked (bride's artist, social ar
 2. Online bookings create a held appointment that expires after a short window (setting, e.g. 20 minutes) if the deposit is not paid.
 3. Reschedule and cancel through the manage link are allowed up to a cut-off before the appointment (setting); after it the client is asked to write on WhatsApp.
 4. Services marked not bookable online can only be booked by staff.
+5. Services booked together are one appointment each (own artist, price, deposit and commission) with one payment, one confirmation, one reminder and one manage link. They are all booked or none is. They run one after the other, or at the same time with different artists (setting). Through the manage link the client moves them together, and can cancel one or all.
 
 ### Messaging
 

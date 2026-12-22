@@ -1,7 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { bookOnline, BookingError } from "@/lib/booking";
+import { bookVisit, BookingError } from "@/lib/booking";
+import { parseItems } from "@/lib/booking/combos";
 import { isOverlapViolation } from "@/lib/db";
 import { normalizeEmail, normalizePhone } from "@/lib/clients/normalize";
 import { emailEnabled } from "@/lib/locale";
@@ -17,10 +18,12 @@ export async function bookAction(_prev: { error?: string }, fd: FormData): Promi
   if (!normalizePhone(g("phone"))) return { error: m.phone };
   if (g("email") ? !normalizeEmail(g("email")) : await emailEnabled()) return { error: m.emailBooking };
   if (g("policy") !== "on") return { error: m.policy };
+  const items = parseItems(g("items"));
+  if (!items || !/^\d{4}-\d{2}-\d{2}$/.test(g("date"))) return { error: m.retry };
   let dest = "";
   try {
-    const r = await db.transaction((tx) => bookOnline(tx, {
-      serviceId: g("serviceId"), date: g("date"), time: g("time"), artistId: g("artistId") || null,
+    const r = await db.transaction((tx) => bookVisit(tx, {
+      items, date: g("date"),
       fullName: g("fullName"), phone: g("phone"), email: g("email"), instagram: g("instagram"), notes: g("notes"), language,
     }));
     dest = withLang(r.payToken ? `/pay/${r.payToken}` : `/manage/${r.manageToken}?new=1`, language);

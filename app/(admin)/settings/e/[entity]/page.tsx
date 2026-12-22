@@ -37,7 +37,7 @@ export default async function EntityPage({ params, searchParams }: { params: Pro
     const order = ((def as { orderBy?: string[] }).orderBy ?? []).map((c) => asc(t[c]));
     const rows = (await tx.select().from(t).orderBy(...order, asc(t["createdAt"]))) as Row[];
     const refs: Record<string, { id: string; label: string }[]> = {};
-    for (const f of fields.filter((f) => f.type === "ref")) {
+    for (const f of fields.filter((f) => f.type === "ref" || f.type === "refs")) {
       const rt = ENTITIES[f.ref!.entity as EntityKey].table as unknown as PgTable & Record<string, never>;
       const rr = (await tx.select().from(rt)) as Row[];
       refs[f.key] = rr.map((r) => ({ id: r.id, label: String(inLang(r, f.ref!.label, locale)) })).sort((a, b) => a.label.localeCompare(b.label));
@@ -108,6 +108,7 @@ function display(f: FieldDef, v: unknown, refs: Record<string, { id: string; lab
     case "select": return f.options?.find((o) => o.value === v)?.label ?? String(v);
     case "multiselect": return (v as string[]).map((x) => f.options?.find((o) => o.value === x)?.label ?? x).join(", ");
     case "ref": return refs[f.key]?.find((r) => r.id === v)?.label ?? "—";
+    case "refs": return refs[f.key]?.filter((r) => (v as string[]).includes(r.id)).map((r) => r.label).join(", ") || <span className="text-muted">—</span>;
     case "ranges": return formatRanges(v);
     case "time": return String(v).slice(0, 5);
     case "textarea": return <span className="line-clamp-2 max-w-md">{String(v)}</span>;
@@ -123,14 +124,16 @@ function EntityForm({ tr, entity, fields, refs, ret, row }: { tr: Tr; entity: st
       {row && <input type="hidden" name="_id" value={row.id} />}
       {fields.map((f) => {
         const v = row?.[f.key];
-        const wide = f.type === "textarea" ? "sm:col-span-2 lg:col-span-3" : "";
-        return (
-          <label key={f.key} className={`block ${wide}`}>
-            <span className="label">{f.label}{f.required && " *"}</span>
-            {input(f, v, refs, !row, tr)}
-            {f.help && <span className="mt-1 block text-[11px] text-muted">{f.help}</span>}
-          </label>
-        );
+        const wide = f.type === "textarea" || f.type === "refs" ? "sm:col-span-2 lg:col-span-3" : "";
+        const inner = <>
+          <span className="label">{f.label}{f.required && " *"}</span>
+          {input(f, v, refs, !row, tr)}
+          {f.help && <span className="mt-1 block text-[11px] text-muted">{f.help}</span>}
+        </>;
+        // several checkboxes: a <label> around them would tick the first one on any click
+        return f.type === "refs"
+          ? <div key={f.key} role="group" aria-label={f.label} className={wide}>{inner}</div>
+          : <label key={f.key} className={`block ${wide}`}>{inner}</label>;
       })}
       <div className="sm:col-span-2 lg:col-span-3">
         <SubmitButton className="btn-primary">{row ? <T>Guardar cambios</T> : <T>Agregar</T>}</SubmitButton>
@@ -168,6 +171,15 @@ function input(f: FieldDef, v: unknown, refs: Record<string, { id: string; label
         {(f.nullable || !f.required) && <option value="">—</option>}
         {refs[f.key]?.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
+    );
+    case "refs": return (
+      <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1">
+        {refs[f.key]?.map((o) => (
+          <label key={o.id} className="flex items-center gap-1.5 text-sm">
+            <input type="checkbox" name={name} value={o.id} defaultChecked={(v as string[] | undefined)?.includes(o.id)} className="accent-primary" />{o.label}
+          </label>
+        ))}
+      </div>
     );
     case "ranges": return <input name={name} defaultValue={formatRanges(v)} className="input" placeholder="11-01:01-15, 03-15:05-31" />;
     case "tags": return <input name={name} defaultValue={((v as string[]) ?? []).join(", ")} className="input" placeholder={tr("novia, pagos")} />;

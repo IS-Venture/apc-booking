@@ -37,6 +37,10 @@ export const SETTING_DEFS = {
   "booking.step_min": { label: "Intervalo entre horarios (min)", type: "number", default: 30 },
   "booking.min_notice_min": { label: "Anticipación mínima (min)", type: "number", default: 180 },
   "booking.max_days_ahead": { label: "Días máximos de anticipación", help: "Para los servicios sin \"Agenda abierta (meses)\" propia (Ajustes → Servicios).", type: "number", default: 90 },
+  "booking.together_timing": {
+    label: "Servicios juntos (p. ej. maquillaje y peinado)", help: "Cómo se acomodan varios servicios de una misma clienta. Uno después de otro: la primera artista termina y empieza la siguiente. Al mismo tiempo: todas las artistas empiezan a la misma hora.",
+    type: "select", default: "after", options: [{ value: "after", label: "Uno después de otro" }, { value: "same_time", label: "Al mismo tiempo" }],
+  },
   "booking.hold_minutes": { label: "Minutos de apartado mientras paga", type: "number", default: 20 },
   "booking.cancel_cutoff_hours": { label: "Límite para cambiar o cancelar (horas antes)", type: "number", default: 48 },
   "booking.reminder_hours_before": { label: "Recordatorio de cita (horas antes)", type: "number", default: 24 },

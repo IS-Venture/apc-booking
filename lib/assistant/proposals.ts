@@ -213,7 +213,7 @@ function formValue(f: Field, v: unknown): string | string[] {
   switch (f.type) {
     case "bool": return v ? "on" : "";
     case "money": return centsToInput(v as number);
-    case "multiselect": return (v as string[]).map(String);
+    case "multiselect": case "refs": return (v as string[]).map(String);
     case "tags": return (v as string[]).join(", ");
     case "ranges": return formatRanges(v);
     default: return String(v);
@@ -231,7 +231,7 @@ function newRowDefault(f: Field & { nullable?: boolean }): string {
 function modelValue(f: Field, v: unknown): string | string[] {
   if (v === null || v === undefined) return "";
   if (f.type === "bool") return v === true || v === "true" || v === "on" ? "on" : "";
-  if (f.type === "multiselect") return Array.isArray(v) ? v.map(String) : String(v).split(",").map((x) => x.trim());
+  if (f.type === "multiselect" || f.type === "refs") return Array.isArray(v) ? v.map(String) : String(v).split(",").map((x) => x.trim());
   if (f.type === "tags" && Array.isArray(v)) return v.join(", ");
   if (f.type === "ranges" && Array.isArray(v)) return formatRanges(v);
   return String(v);
@@ -246,6 +246,7 @@ export function showField(f: Field, v: unknown, L: Lang, refNames: Record<string
     case "select": return trStaff(f.options?.find((o) => o.value === v)?.label ?? String(v), L);
     case "multiselect": return (v as string[]).map((x) => trStaff(f.options?.find((o) => o.value === x)?.label ?? x, L)).join(", ");
     case "ref": return refNames[String(v)] ?? String(v);
+    case "refs": return (v as string[]).map((x) => refNames[x] ?? x).join(", ") || "—";
     case "tags": return (v as string[]).join(", ");
     case "ranges": return formatRanges(v);
     default: return String(v);
@@ -256,7 +257,7 @@ export function showField(f: Field, v: unknown, L: Lang, refNames: Record<string
 export async function refLabels(tx: Tx, fields: Field[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const f of fields) {
-    if (f.type !== "ref" || !f.ref || !(f.ref.entity in ENTITIES)) continue;
+    if ((f.type !== "ref" && f.type !== "refs") || !f.ref || !(f.ref.entity in ENTITIES)) continue;
     const t = ENTITIES[f.ref.entity as EntityKey].table as typeof artists;
     const rows = (await tx.select().from(t)) as Record<string, unknown>[];
     for (const r of rows) out[String(r.id)] = String(r[f.ref.label] ?? r.id);

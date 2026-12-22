@@ -401,6 +401,23 @@ A new look for the staff app only, from the "Apple style" mockups. **The client 
 - **Client notices in one language**: when a template's English text is empty in Ajustes, an English-speaking client now gets the whole notice in Spanish (Spanish date, service and policy) instead of a Spanish text with English dates and an English policy. `noticeLocale()` in lib/notifications/notify.ts decides it per template; the template editor says so under "Texto (inglés)".
 - Still different from the mockups: the Inbox's "Más corto" draft button has no backend yet, so it is not shown. Ajustes shows no "cosas por revisar" count: the app has no list of missing settings yet.
 
+### 17. Services booked together and suggestions ✅ (added after the spec)
+
+**Built**
+- **Joint services** (Ajustes → Citas y reservas → Servicios conjuntos): two or three parts, each with one or more services the client chooses from (e.g. makeup + any of the hair services). They appear first in `/reservar`. Whoever clicks only makeup or only hair is offered the joint service before the date.
+- The client picks one artist per part and a start time. A time is shown only when every part has a free artist (`lib/availability/together.ts`, pure and unit-tested). Artists who do not fit with the one already chosen say so.
+- **Timing** (rule "Horarios de servicios juntos"): one after the other, in either order (default), or at the same time with different artists.
+- **Suggestions** on the last step, before paying: "Otras clientas también agregan". They come from the joint services that include what she chose and from each service's "Sugerir también" list (Ajustes → Servicios). A service is suggested only if an artist is free right after or right before, without moving the chosen time, and never one of a category already chosen. Up to 4 services per booking.
+- Each service is its own appointment (artist, price, deposit, commission), joined by `appointments.booking_group_id`. They are booked in one transaction (all or none) and share one payment, confirmation, reminder and manage link. On that link the client moves everything together, and can cancel one service or all.
+- The staff appointment page shows "Reservado junto con". Staff changes to one appointment do not touch the others.
+- Migration `0024` creates "Maquillaje y peinado" from the active online makeup and hair services, if both exist.
+
+**Test:** `/reservar` → Maquillaje social → Maquillaje y peinado → a day → an artist for each → a time → pay one deposit → open the manage link. Then again with "Sólo Maquillaje social": hair is suggested on the last step.
+
+**Limits:** the price is the sum of the services; there is no package discount. Suggestions are chosen by the studio, not worked out from past bookings.
+
+- Checked on 22 December 2026: unit 257 passed, integration 138 passed, end to end 14 of 14, typecheck, lint and the production build clean. Payments were tested in demo mode and with simulated Stripe events, not against a real Stripe account.
+
 ---
 
 ## 3. Automated tests

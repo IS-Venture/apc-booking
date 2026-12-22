@@ -116,6 +116,27 @@ export const services = pgTable("services", {
   bookableOnline: boolean("bookable_online").notNull().default(false),
   /** months ahead the service can be booked online; null = setting booking.max_days_ahead */
   maxMonthsAhead: integer("max_months_ahead"),
+  /** services suggested at the end of an online booking of this one (0024) */
+  suggestedServiceIds: uuid("suggested_service_ids").array().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  ...stamps,
+});
+
+/**
+ * Joint services (0024_services_together.sql), e.g. "Maquillaje y peinado". Each part lists services
+ * of which the client picks one; the third part is optional. Price, duration and artists come from
+ * the services picked, which are booked as one appointment each (appointments.booking_group_id).
+ */
+export const serviceCombos = pgTable("service_combos", {
+  id: id(),
+  nameEs: text("name_es").notNull(),
+  nameEn: text("name_en"),
+  descriptionEs: text("description_es"),
+  descriptionEn: text("description_en"),
+  part1ServiceIds: uuid("part1_service_ids").array().notNull().default([]),
+  part2ServiceIds: uuid("part2_service_ids").array().notNull().default([]),
+  part3ServiceIds: uuid("part3_service_ids").array().notNull().default([]),
   active: boolean("active").notNull().default(true),
   sort: integer("sort").notNull().default(0),
   ...stamps,
@@ -398,6 +419,8 @@ export const appointments = pgTable("appointments", {
   notes: text("notes"),
   source: text("source").notNull().default("staff"),
   bridalBookingId: uuid("bridal_booking_id"),
+  /** same value on appointments booked online together (makeup + hair): one payment, one confirmation, one link (0024) */
+  bookingGroupId: uuid("booking_group_id"),
   manageToken: text("manage_token").notNull().default(sql`app.random_token()`),
   cancelledReason: text("cancelled_reason"),
   reminderSentAt: ts("reminder_sent_at"),
