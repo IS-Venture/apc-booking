@@ -180,6 +180,8 @@
   .appt-c[data-deep] { background: var(--c-text); color: #fff; box-shadow: none; }
   .appt-c[data-pay="due"] { box-shadow: 0 0 0 2px var(--color-bad); }
   .appt-c:is([data-status="cancelled"], [data-status="no_show"]) { background: var(--color-surface); color: var(--color-muted); box-shadow: 0 0 0 1px var(--color-line); text-decoration: line-through; }
+  /* brides who asked for the day and have not paid: an outline only, nothing is booked */
+  .maybe-c { border: 1px dashed var(--c); color: var(--c-text); }
   /* an artist's initials, ringed with her colour */
   .avatar-c { background: var(--c-tint); color: var(--c-text); box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--c); }
   /* a small artist avatar on a card */
@@ -200,6 +202,7 @@
 .staff .appt-c:hover { @variant dark { filter: brightness(1.12); } }
 .staff :is(.avatar-c, .avatar-s, .appt-chip-on) { @variant dark { background: var(--c-tint-d); color: var(--c-text-d); } }
 .staff .appt-chip-on { @variant dark { box-shadow: inset 0 0 0 1.5px var(--c); } }
+.staff .maybe-c { @variant dark { color: var(--c-text-d); } }
 .staff .hatch { @variant dark { background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 6px, transparent 6px 12px); } }
 
 /*

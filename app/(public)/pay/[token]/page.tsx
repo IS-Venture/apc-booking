@@ -23,7 +23,8 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   if (!/^[a-f0-9]{32,}$/.test(token)) notFound();
   const [i] = await db.select().from(paymentInstallments).where(eq(paymentInstallments.publicToken, token));
-  if (!i || i.status === "void") notFound();
+  // an expired quote voids its payments: her link then says so instead of "not found"
+  if (!i || (i.status === "void" && i.ownerType !== "quote")) notFound();
   const s = await getSettings(db);
   const { locale, m } = await getMessages();
   const L = m.pay;
@@ -35,13 +36,14 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   const due = dueOn(list);
   const paidCents = list.reduce((n, x) => n + x.paidCents, 0);
   const holdGone = ctx.holdGone;
+  const closed = i.status === "void" ? "quote_expired" as const : ctx.closed;
   return (
     <div className="card mx-auto max-w-md space-y-4 p-5 sm:p-6">
       <div className="text-center">
         <p className="text-sm uppercase tracking-widest text-muted">{installmentLabel(i, locale)}</p>
         <h1 className="text-3xl sm:text-4xl">{money(due, i.currency)}</h1>
         <p className="text-muted">{ctx.title}</p>
-        {due > 0 && <p className="text-xs text-muted">{fmt(L.dueBy, { date: fmtFor(i.dueDate, "short", locale) })}{paidCents > 0 ? ` · ${fmt(L.alreadyPaid, { amount: money(paidCents, i.currency) })}` : ""}</p>}
+        {due > 0 && !closed && <p className="text-xs text-muted">{fmt(L.dueBy, { date: fmtFor(i.dueDate, "short", locale) })}{paidCents > 0 ? ` · ${fmt(L.alreadyPaid, { amount: money(paidCents, i.currency) })}` : ""}</p>}
       </div>
       {lines.length > 0 && due > 0 && (
         <ul className="divide-y divide-line rounded-md border border-line text-sm">
@@ -55,12 +57,14 @@ export default async function PayPage({ params, searchParams }: { params: Promis
       )}
       {sp.status === "success" && due > 0 && <p className="rounded-md bg-ok/10 p-3 text-sm text-ok">{L.successPending}</p>}
       {sp.status === "cancel" && <p className="rounded-md bg-sand p-3 text-sm">{L.cancelled}</p>}
-      {sp.status === "error" && <p className="rounded-md bg-bad/10 p-3 text-sm text-bad">{L.error}</p>}
+      {sp.status === "error" && !closed && <p className="rounded-md bg-bad/10 p-3 text-sm text-bad">{L.error}</p>}
       {due <= 0 ? (
         <>
           <p className="rounded-md bg-ok/10 p-4 text-center text-ok">{L.paid}</p>
           {ctx.appointment && ctx.appointment.status !== "cancelled" && <p className="text-center text-sm"><a className="underline" href={withLang(`/manage/${ctx.appointment.manageToken}`, locale)}>{L.manageLink}</a></p>}
         </>
+      ) : closed ? (
+        <p className="rounded-md bg-bad/10 p-4 text-center text-sm text-bad" data-testid="quote-closed">{closed === "date_taken" ? m.errors.date_taken : m.quote.expired}</p>
       ) : holdGone ? (
         <p className="rounded-md bg-bad/10 p-4 text-center text-sm text-bad">{L.holdGone} <a className="underline" href={withLang("/reservar", locale)}>{m.meta.book}</a></p>
       ) : (

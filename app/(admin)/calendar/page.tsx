@@ -4,13 +4,14 @@ import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
 import { artists } from "@/db/schema";
 import { loadCalendar, searchAppointments } from "@/lib/calendar";
+import { potentialBrides } from "@/lib/bridal/interest";
 import { getSettings } from "@/lib/settings";
 import { addDays, localDate, timeToMinutes, todayLocal, weekdayOf, zonedDateTime, TZ } from "@/lib/time";
 
 import { PageHeader, Flash, clsx } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { apptVars } from "@/lib/colors";
-import { CalendarBoard, Legend, type CalAppt } from "./board";
+import { CalendarBoard, Legend, type CalAppt, type CalMaybe } from "./board";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
 import { pick } from "@/lib/i18n";
@@ -38,10 +39,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const showCancelled = sp.cancelled === "1";
   const from = zonedDateTime(days[0], "00:00");
   const to = zonedDateTime(addDays(days.at(-1)!, 1), "00:00");
-  const { data, settings, found, names } = await asStaff(staff.id, async (tx) => ({
+  // brides who asked for these days and have not paid: shown apart from the appointments, they block nothing
+  const showBrides = can(staff, "brides") && (!sp.category || sp.category === "bridal") && !sp.due;
+  const { data, settings, found, names, brides } = await asStaff(staff.id, async (tx) => ({
     data: await loadCalendar(tx, { from, to, artistIds: artistFilter, includeCancelled: showCancelled, q }),
     settings: await getSettings(tx),
     found: q ? await searchAppointments(tx, q, { artistIds: artistFilter }) : [],
+    brides: showBrides ? await potentialBrides(tx, { from: days[0], to: days.at(-1)! }) : [],
     // every artist, inactive ones too, for the names in the search results
     names: await tx.select({ id: artists.id, name: artists.name, active: artists.active }).from(artists),
   }));
@@ -62,6 +66,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       subtitle: [service, te("appointmentStatus", x.a.status), x.payment === "due" ? te("paymentBadge", "due") : null].filter(Boolean).join(" · "),
       status: x.a.status, payment: x.payment, bridal: !!x.a.bridalBookingId, dueCents: x.dueCents,
     }));
+  const plain = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const maybe: CalMaybe[] = brides
+    .filter((b) => !q || plain(b.name).includes(plain(q)))
+    .filter((b) => !artistFilter || b.artists.some((a) => artistFilter.includes(a.artistId)))
+    .map((b) => ({ id: b.inquiryId, date: b.date, name: b.name, stage: b.stage, stageLabel: te("stage", b.stage), artists: b.artists }));
+  const unassigned = artistFilter ? [] : brides.filter((b) => !b.hasLead && maybe.some((x) => x.id === b.inquiryId));
   const blocks = data.off.map((o) => ({ artistId: o.artistId, start: o.startsAt.toISOString(), end: o.endsAt.toISOString(), label: o.reason || tr({ time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" }[o.kind] || o.kind) }));
   const hours = data.hours.map((h) => ({ artistId: h.artistId, weekday: h.weekday, start: h.startTime, end: h.endTime }));
 
@@ -77,6 +87,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     shown.some((x) => x.bridal) && tr("{n} bodas", { n: new Set(shown.filter((x) => x.bridal).map((x) => x.title)).size }),
     shown.some((x) => x.status === "held") && tr("{n} apartadas", { n: shown.filter((x) => x.status === "held").length }),
     shown.some((x) => x.payment === "due") && tr("{n} falta pago", { n: shown.filter((x) => x.payment === "due").length }),
+    maybe.length > 0 && tr(maybe.length === 1 ? "1 posible novia" : "{n} posibles novias", { n: maybe.length }),
   ].filter(Boolean).join(" · ");
   const sameMonth = days[0].slice(0, 7) === days[6]?.slice(0, 7);
   const title = view === "day"
@@ -197,7 +208,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <button className="btn btn-primary col-span-2"><T>Filtrar</T></button>
             </form>
           </details>
-        <div className="contents max-sm:hidden"><Legend week={view === "week"} color={data.artists[0]?.color} /></div>
+        <div className="contents max-sm:hidden"><Legend week={view === "week"} color={data.artists[0]?.color} maybe={can(staff, "brides")} /></div>
       </div>
       {q && (
         <div className="card mb-3 p-3 text-sm" data-testid="client-search">
@@ -219,9 +230,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           )}
         </div>
       )}
+      {unassigned.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl border border-dashed border-warn/60 px-3 py-2 text-[13px]" data-testid="maybe-unassigned">
+          <span className="font-semibold"><T>Posibles novias sin artista asignada</T></span>
+          {unassigned.map((b) => (
+            <Link key={b.inquiryId} href={`/brides/${b.inquiryId}`} className="hover:underline">{b.name} <span className="text-muted">· {view === "week" ? `${fd(b.date, "EEE d MMM")} · ` : ""}{te("stage", b.stage)}</span></Link>
+          ))}
+        </div>
+      )}
       <CalendarBoard
         view={view} days={days} artists={artistsShown.map((a) => ({ id: a.id, name: label(a), color: a.color }))}
-        appts={appts} blocks={blocks} hours={hours} canEdit={canEdit} canCollect={can(staff, "payments.record")} tz={TZ} today={todayLocal()}
+        appts={appts} maybe={maybe} blocks={blocks} hours={hours} canEdit={canEdit} canCollect={can(staff, "payments.record")} tz={TZ} today={todayLocal()}
         range={{ from: from.toISOString(), to: to.toISOString(), artistIds: artistFilter ?? [] }}
         dayStart={timeToMinutes(settings["calendar.day_start"])} dayEnd={timeToMinutes(settings["calendar.day_end"])} slotMin={settings["calendar.slot_min"]}
       />

@@ -7,11 +7,13 @@ import { recomputeInstallment, payUrl, manageUrl } from "../payments/service";
 import { installmentLabel } from "../payments/labels";
 import { asLocale } from "../i18n";
 import { dueReminders } from "../payments/schedule";
-import { getSettings } from "../settings";
+import { getSettings, type Settings } from "../settings";
 import { alertStaff } from "../notifications/email";
 import { noticeLocale, notifyClient } from "../notifications/notify";
 import { addTask } from "../tasks";
-import { diffDays, todayLocal } from "../time";
+import { diffDays, localDate, todayLocal } from "../time";
+import { depositDeadline } from "../bridal/interest";
+import { lockWeddingDate } from "../bridal/booking";
 import { bookedParts, liveBooking, partsText } from "../booking/group";
 import { fmtDate, fmtFor, money } from "../format";
 
@@ -73,7 +75,33 @@ export async function jobQuotes(ex: Executor, today = todayLocal()) {
       }
     }
   }
-  return { followups, expired };
+  const unpaid = await expireUnpaidDeposits(ex, today, s);
+  return { followups, expired: expired + unpaid };
+}
+
+/**
+ * Accepted quotes whose deposit never came: they stop counting as an interested bride and their payment
+ * link closes. Staff get a task, since she had already said yes. Any money at all keeps the quote.
+ */
+async function expireUnpaidDeposits(ex: Executor, today: string, s: Settings): Promise<number> {
+  const accepted = await ex.select({ q: quotes, i: bridalInquiries, name: clients.fullName }).from(quotes)
+    .innerJoin(bridalInquiries, eq(bridalInquiries.id, quotes.inquiryId)).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
+    .where(and(eq(quotes.status, "accepted"), eq(bridalInquiries.stage, "accepted")));
+  let expired = 0;
+  for (const { q, i, name } of accepted) {
+    if (today <= depositDeadline({ validUntil: q.validUntil, acceptedOn: localDate(q.acceptedAt ?? q.updatedAt) }, s["quotes.deposit_days"])) continue;
+    // a deposit may be arriving right now: wait for it, then look again
+    await lockWeddingDate(ex, i.weddingDate);
+    const [now] = await ex.select({ stage: bridalInquiries.stage }).from(bridalInquiries).where(eq(bridalInquiries.id, i.id));
+    const schedule = await ex.select().from(paymentInstallments).where(and(eq(paymentInstallments.ownerType, "quote"), eq(paymentInstallments.ownerId, q.id)));
+    if (now?.stage !== "accepted" || !schedule.some((x) => x.kind === "deposit") || schedule.some((x) => x.paidCents > 0)) continue;
+    await ex.update(quotes).set({ status: "expired" }).where(eq(quotes.id, q.id));
+    await ex.update(paymentInstallments).set({ status: "void" }).where(inArray(paymentInstallments.id, schedule.map((x) => x.id)));
+    if (s["quotes.expire_to_lost"]) await ex.update(bridalInquiries).set({ stage: "lost", lostReason: "No pagó el anticipo" }).where(eq(bridalInquiries.id, i.id));
+    await addTask(ex, { kind: "deposit_expired", title: `${name} aceptó la cotización del ${fmtDate(i.weddingDate)} pero no pagó el anticipo: escríbele o envíale una nueva versión.`, link: `/brides/${i.id}`, ownerType: "inquiry", ownerId: i.id, dedupeKey: `deposit_expired:${q.id}` });
+    expired++;
+  }
+  return expired;
 }
 
 export async function jobAppointmentReminders(ex: Executor, now = new Date()) {

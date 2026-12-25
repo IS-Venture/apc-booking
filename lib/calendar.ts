@@ -1,6 +1,7 @@
 /** Calendar data and appointment mutations (run inside asStaff or the service connection). */
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Executor } from "./db";
+import { localDate } from "./time";
 import { servicePrice } from "./pricing/service-price";
 import { appointmentBalance, paymentBadge, type PaymentBadge } from "./payments/balance";
 import { appointmentChanges, appointments, auditLog, artists, clients, paymentChanges, paymentInstallments, payments, services, servicePrices, staffUsers, timeOff, workingHours, type AppointmentStatus, type PaymentSnapshot } from "@/db/schema";
@@ -87,6 +88,11 @@ export async function calendarVersion(ex: Executor, p: { from: Date; to: Date; a
       ), ';' order by a.id) from appointments a where a.starts_at < ${to} and a.ends_at > ${from} ${artistsCond}), '')
       || '#' ||
       coalesce((select string_agg(concat_ws('|', t.id, t.artist_id, t.starts_at, t.ends_at, t.kind, t.reason), ';' order by t.id) from time_off t where t.starts_at < ${to} and t.ends_at > ${from} ${artistsCond}), '')
+      || '#' ||
+      coalesce((select string_agg(concat_ws('|', b.id, b.artist_id, b.wedding_date, b.stage, b.client_id,
+        (select string_agg(concat_ws(':', x.artist_id, x.role), ',' order by x.id) from bridal_inquiry_artists x where x.inquiry_id = b.id),
+        (select string_agg(concat_ws(':', q.id, q.status, q.valid_until), ',' order by q.id) from quotes q where q.inquiry_id = b.id)
+      ), ';' order by b.id) from bridal_inquiries b where b.wedding_date >= ${localDate(p.from)}::date and b.wedding_date <= ${localDate(p.to)}::date), '')
     ) as v`);
   const list = (Array.isArray(rows) ? rows : (rows as unknown as { rows: { v: string }[] }).rows) as { v: string }[];
   return list[0]?.v ?? "";

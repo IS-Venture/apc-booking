@@ -21,11 +21,13 @@ export type CalAppt = {
   /** still owed on the appointment, cents (0 for bridal days: the wedding schedule holds that) */
   dueCents: number;
 };
+/** A bride who asked for the day and has not paid: shown on her artists' day, blocks nothing. */
+export type CalMaybe = { id: string; date: string; name: string; stage: string; stageLabel: string; artists: { artistId: string; role: "lead" | "makeup" | "hair" }[] };
 export type CalBlock = { artistId: string; start: string; end: string; label: string };
 export type CalHours = { artistId: string; weekday: number; start: string; end: string };
 export type BoardProps = {
   view: "day" | "week"; days: string[]; artists: { id: string; name: string; color: string }[];
-  appts: CalAppt[]; blocks: CalBlock[]; hours: CalHours[]; dayStart: number; dayEnd: number; slotMin: number;
+  appts: CalAppt[]; maybe: CalMaybe[]; blocks: CalBlock[]; hours: CalHours[]; dayStart: number; dayEnd: number; slotMin: number;
   canEdit: boolean; tz: string;
   /** may record payments (shows "Cobrar" in the quick view) */
   canCollect?: boolean;
@@ -177,7 +179,7 @@ export function CalendarBoard(p: BoardProps) {
 }
 
 /** What the blocks mean, drawn with the same blocks (in the first artist's colour). */
-export function Legend({ color = ARTIST_SWATCHES[1], week = false }: { color?: string; week?: boolean }) {
+export function Legend({ color = ARTIST_SWATCHES[1], week = false, maybe = false }: { color?: string; week?: boolean; maybe?: boolean }) {
   const sample = (props: { status: string; pay?: string; bridal?: boolean }, label: string, mark?: React.ReactNode) => (
     <span className="flex items-center gap-1.5">
       <span className="appt-c inline-flex h-3.5 w-6 items-center justify-center rounded" style={apptVars(color)} data-status={props.status} data-pay={props.pay} data-bridal={props.bridal || undefined} data-deep={(props.bridal && week) || undefined}>{mark}</span>
@@ -191,6 +193,29 @@ export function Legend({ color = ARTIST_SWATCHES[1], week = false }: { color?: s
       {sample({ status: "completed" }, "Terminada", <span className="text-[9px] leading-none">✓</span>)}
       <span className="flex items-center gap-1.5"><span className="hatch inline-block h-3.5 w-6 rounded ring-1 ring-line" /><T>No disponible</T></span>
       {week && sample({ status: "confirmed", bridal: true }, "Boda")}
+      {maybe && <span className="flex items-center gap-1.5"><span className="maybe-c inline-block h-3.5 w-6 rounded" style={apptVars(color)} /><T>Posible novia</T></span>}
+    </div>
+  );
+}
+
+/** Dashed box with the brides who want this artist that day; each opens her page. `max` = how many fit before "+n". */
+function MaybeBrides({ list, artistId, color, max = Infinity, dayHref, off }: { list: CalMaybe[]; artistId: string; color: string; max?: number; dayHref?: string; off?: boolean }) {
+  const { tr } = useTr();
+  if (!list.length) return null;
+  const role = (x: CalMaybe) => ({ lead: "", makeup: ` · ${tr("sociales")}`, hair: ` · ${tr("peinado")}` })[x.artists.find((a) => a.artistId === artistId)?.role ?? "lead"];
+  // one word, so it always fits next to the name (the full stage is in the tooltip)
+  const short = (x: CalMaybe) => ({ new_inquiry: tr("Nueva"), quote_drafted: tr("Borrador"), quote_sent: tr("Enviada"), accepted: tr("Aceptada") })[x.stage] ?? x.stageLabel;
+  const shown = list.length > max ? list.slice(0, max) : list;
+  return (
+    // while an appointment is being moved, taps go through to the day
+    <div className={clsx("maybe-c rounded-md px-1.5 py-1 text-[11.5px] leading-[15px]", off && "pointer-events-none")} style={apptVars(color)} data-testid="maybe-brides">
+      <div className="truncate font-semibold" title={tr("Han pedido esta fecha y aún no pagan el anticipo. No bloquean el calendario.")}>{list.length === 1 ? tr("Posible novia") : tr("Posibles novias ({n})", { n: list.length })}</div>
+      {shown.map((x) => (
+        <Link key={x.id} href={`/brides/${x.id}`} className="flex gap-1.5 hover:underline pointer-coarse:py-1" title={`${x.name} · ${x.stageLabel}${role(x)}`}>
+          <span className="min-w-0 flex-1 truncate">{x.name}</span><span className="shrink-0 opacity-75">{short(x)}</span>
+        </Link>
+      ))}
+      {shown.length < list.length && dayHref && <Link href={dayHref} className="block font-semibold hover:underline">{tr("+{n} más", { n: list.length - shown.length })}</Link>}
     </div>
   );
 }
@@ -478,6 +503,7 @@ function DayView(p: ViewProps) {
   const blockTitle = useBlockTitle();
   const handlers = useApptHandlers(p);
   const date = p.days[0];
+  const maybeDay = p.maybe.filter((x) => x.date === date && x.artists.some((y) => p.artists.some((a) => a.id === y.artistId)));
   const ROW_PX = Math.max(16, Math.round((HOUR_PX * p.slotMin) / 60));
   const nowLocal = p.now ? localParts(p.now.toISOString(), p.tz) : null;
   const nowMin = nowLocal?.date === date && nowLocal.minutes >= p.dayStart && nowLocal.minutes <= p.dayEnd ? nowLocal.minutes : null;
@@ -498,6 +524,17 @@ function DayView(p: ViewProps) {
             <span className="truncate">{a.name}</span>
           </div>
         ))}
+        {/* above the hours, so it is seen wherever the day is scrolled to; no row when nobody asked for the day */}
+        {maybeDay.length > 0 && (
+          <>
+            <div className="sticky left-0 z-10 border-b border-line bg-surface" />
+            {p.artists.map((a) => (
+              <div key={a.id} className="min-w-0 border-b border-l border-line p-1" data-testid={`maybe-${a.name}`}>
+                <MaybeBrides list={maybeDay.filter((x) => x.artists.some((y) => y.artistId === a.id))} artistId={a.id} color={a.color} off={!!p.moving} />
+              </div>
+            ))}
+          </>
+        )}
         <div className="relative sticky left-0 z-10 bg-surface" style={{ height }}>
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} className="pt-0.5 pr-2 text-right text-[11px] text-muted" style={{ height: ROW_PX }}>
@@ -621,7 +658,8 @@ function WeekView(p: ViewProps) {
   const dayInfo = (d: string) => {
     const list = p.appts.filter((x) => x.status !== "cancelled" && localParts(x.start, p.tz).date === d);
     const weddings = new Set(list.filter((x) => x.bridal).map((x) => x.title)).size;
-    return [tr("{n} citas", { n: list.length }), weddings ? tr("{n} bodas", { n: weddings }) : null].filter(Boolean).join(" · ");
+    const maybe = p.maybe.filter((x) => x.date === d).length;
+    return [tr("{n} citas", { n: list.length }), weddings ? tr("{n} bodas", { n: weddings }) : null, maybe ? tr("{n} posibles", { n: maybe }) : null].filter(Boolean).join(" · ");
   };
   return (
     <div className="card overflow-x-auto">
@@ -690,6 +728,7 @@ function WeekView(p: ViewProps) {
                       </a>
                       );
                     })}
+                    <MaybeBrides list={p.maybe.filter((x) => x.date === d && x.artists.some((y) => y.artistId === a.id))} artistId={a.id} color={a.color} max={3} dayHref={`/calendar?view=day&date=${d}`} off={!!p.moving} />
                   </td>
                 );
               })}
