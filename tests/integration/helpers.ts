@@ -24,9 +24,13 @@ export function daysAhead(n: number) {
 }
 let seq = 0;
 export const uniq = (p = "t") => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
-/** Next date (YYYY-MM-DD) with the given weekday (0=Sun) at least minDays ahead. */
+/**
+ * A date (YYYY-MM-DD) with the given weekday (0=Sun), at least minDays ahead. minDays is rounded up to
+ * whole weeks, so whether two calls give the same day never depends on when the tests run: 22-28 always
+ * share a day, 28 and 29 never do. (All test files book in one database.)
+ */
 export function nextWeekday(weekday: number, minDays = 3) {
-  const d = new Date(Date.now() + minDays * 86_400_000);
+  const d = new Date(Date.now() + Math.ceil(minDays / 7) * 7 * 86_400_000);
   while (d.getUTCDay() !== weekday) d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
