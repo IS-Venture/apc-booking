@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { paymentInstallments } from "@/db/schema";
 import { createCheckout, stripeConfigured } from "@/lib/payments/stripe";
 import { dueOn, paidTogether, recordPaymentTogether } from "@/lib/payments/service";
+import { quoteClosed } from "@/lib/bridal/interest";
 import { asLocale, withLang } from "@/lib/i18n";
 
 export async function startCheckout(fd: FormData) {
@@ -29,7 +30,7 @@ export async function simulatePayment(fd: FormData) {
   const method = fd.get("method") === "spei" ? "spei" : "card";
   await db.transaction(async (tx) => {
     const [i] = await tx.select().from(paymentInstallments).where(eq(paymentInstallments.publicToken, token));
-    if (!i) return;
+    if (!i || (i.ownerType === "quote" && (await quoteClosed(tx, i.ownerId)))) return;
     const list = await paidTogether(tx, i);
     const amount = dueOn(list);
     if (amount > 0) await recordPaymentTogether(tx, list.map((x) => x.id), { method, amountCents: amount, stripePaymentIntentId: `pi_mock_${i.id.slice(0, 8)}_${i.paidCents}` });

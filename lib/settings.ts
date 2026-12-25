@@ -72,7 +72,9 @@ export const SETTING_DEFS = {
   // Quotes
   "quotes.validity_days": { label: "Vigencia de cotizaciones (días)", type: "number", default: 14 },
   "quotes.followup_days": { label: "Seguimiento a novias sin respuesta (días tras enviar)", type: "number_list", default: [3, 7] },
+  "quotes.deposit_days": { label: "Días para pagar el anticipo después de aceptar", help: "Una cotización aceptada sin anticipo vence al terminar su vigencia o estos días después de aceptarla, lo que sea más tarde.", type: "number", default: 3 },
   "quotes.expire_to_lost": { label: "Cotizaciones vencidas pasan a Perdida", type: "boolean", default: true },
+  "quotes.show_other_brides": { label: "Avisar a la novia si otra novia cotiza la misma fecha y artista", help: "En la página de su cotización, sin nombres. Sólo aparece cuando otra novia tiene una cotización vigente para ese día con esa artista.", type: "boolean", default: true },
   "quotes.terms_es": { label: "Términos de la cotización", type: "text", default: "La fecha se aparta únicamente con el pago del anticipo. El saldo se liquida 4 meses antes de la boda. Hospedaje estándar: hotel de 4 estrellas o superior, habitación individual por artista." },
   "quotes.terms_en": { label: "Términos de la cotización (inglés)", help: "Se usan en cotizaciones para novias que escriben en inglés.", type: "text", default: "The date is reserved only once the deposit is paid. The balance is due 4 months before the wedding. Standard lodging: 4-star hotel or better, one room per artist." },
   // Payments

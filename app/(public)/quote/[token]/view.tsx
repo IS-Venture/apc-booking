@@ -14,7 +14,7 @@ const lineAmount = (l: Line, cur: string) => (l.kind === "discount" || l.unitCen
 export function QuoteView(p: {
   locale: "es" | "en"; t: PublicDict["quote"]; sections: PublicDict["sections"];
   token: string; currency: string; status: string; notes: string | null; terms: string | null; validUntil: string | null;
-  lines: Line[]; deposit: { type: "fixed" | "percent"; value: number }; balanceMonths: number; payUrl: string | null; depositPaid: boolean;
+  lines: Line[]; deposit: { type: "fixed" | "percent"; value: number }; balanceMonths: number; payUrl: string | null; depositPaid: boolean; takenText: string;
 }) {
   const L = p.t;
   const [sel, setSel] = useState<Record<string, boolean>>(() => Object.fromEntries(p.lines.filter((l) => l.optional).map((l) => [l.id, l.selected])));
@@ -25,7 +25,7 @@ export function QuoteView(p: {
   const canAccept = p.status === "sent";
   // optional lines can be tried on any version (staff preview a draft the same way the bride sees it);
   // only an accepted quote keeps them fixed, as she chose them. Nothing is saved until she accepts.
-  const canToggle = p.status !== "accepted";
+  const canToggle = p.status !== "accepted" && p.status !== "date_taken";
   const hasOptional = p.lines.some((l) => l.optional);
   const sections = quoteSections(p.lines, counts);
   return (
@@ -79,6 +79,7 @@ export function QuoteView(p: {
           {p.depositPaid ? <p>{L.booked}</p> : <><p>{L.acceptedNoDeposit}</p>{p.payUrl && <a className="btn btn-primary mt-3" href={p.payUrl}>{L.payDeposit}</a>}</>}
         </div>
       )}
+      {p.status === "date_taken" && <p className="card p-4 text-center text-bad sm:p-5" data-testid="quote-closed">{p.takenText}</p>}
       {p.status === "expired" && <p className="card p-4 text-center sm:p-5">{L.expired}</p>}
       {p.status === "superseded" && <p className="card p-4 text-center sm:p-5">{L.superseded}</p>}
     </form>

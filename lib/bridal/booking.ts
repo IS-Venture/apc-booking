@@ -13,7 +13,8 @@ import { bridalBookings, bridalInquiries, bridalInquiryArtists, clients, payment
 import { activeBookingOf, assignmentOf, bridalDayFor, OPEN_STAGES, syncBookingArtists } from "./service";
 import { pickHairArtist } from "../availability/bridal";
 import { tierFor } from "../pricing/quote";
-import { addTask } from "../tasks";
+import { addTask, completeTasksFor } from "../tasks";
+import { recomputeInstallment } from "../payments/service";
 import { alertStaff } from "../notifications/email";
 import { fmtDate } from "../format";
 
@@ -80,10 +81,16 @@ export async function confirmBridalDeposit(ex: Executor, quoteId: string): Promi
     inquiryId: inq.id, quoteId, clientId: inq.clientId, weddingDate: inq.weddingDate, option: tierFor(lead?.level), totalCents: q.totalCents, currency: q.currency,
   }).returning();
   await syncBookingArtists(ex, booking.id);
-  await ex.update(paymentInstallments).set({ ownerType: "bridal_booking", ownerId: booking.id })
-    .where(and(eq(paymentInstallments.ownerType, "quote"), eq(paymentInstallments.ownerId, quoteId)));
+  const schedule = await ex.update(paymentInstallments).set({ ownerType: "bridal_booking", ownerId: booking.id })
+    .where(and(eq(paymentInstallments.ownerType, "quote"), eq(paymentInstallments.ownerId, quoteId))).returning();
+  // a deposit that lands after the quote expired (a slow SPEI transfer) brings her payment schedule back
+  for (const x of schedule.filter((s) => s.status === "void")) {
+    await ex.update(paymentInstallments).set({ status: "open" }).where(eq(paymentInstallments.id, x.id));
+    await recomputeInstallment(ex, x.id);
+  }
+  await completeTasksFor(ex, "inquiry", inq.id, ["deposit_expired"]);
   await ex.update(quotes).set({ status: "accepted", acceptedAt: q.acceptedAt ?? new Date() }).where(eq(quotes.id, quoteId));
-  await ex.update(bridalInquiries).set({ stage: "deposit_paid", nextAction: null }).where(eq(bridalInquiries.id, inq.id));
+  await ex.update(bridalInquiries).set({ stage: "deposit_paid", nextAction: null, lostReason: null }).where(eq(bridalInquiries.id, inq.id));
 
   await settleOtherInquiries(ex, inq.id, inq.weddingDate);
   return { status: "booked", bookingId: booking.id };

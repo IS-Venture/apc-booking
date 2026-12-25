@@ -220,6 +220,8 @@ A bride's date is never blocked by an inquiry or a quote, only by a paid deposit
 
 When a bride pays, her artists' calendars are blocked (bride's artist, social artists, hair). Any open quote for the same date whose bride's artist is no longer free moves to Date taken, and the assistant is prompted to offer another artist; when only a social or hair artist clashes, the other bride stays open with a task to reassign. Before payment, the same artists in another open quote that day are shown as "quote pending".
 
+While nobody has paid, every bride who asked for the date (new, drafted, sent or accepted quote) shows on the staff calendar as a potential bride under each of her artists; this blocks nothing. Her quote page tells her, without names, when another bride has a valid quote for the same date and artist (setting). The date is not held during the quote's validity. Once her artist is booked elsewhere, her quote and payment pages say so and take no payment.
+
 ### Bridal availability
 
 1. Each artist is available on a date when she is active, has no confirmed bridal booking or appointment in the bridal window and no time off. Ana Paula also follows her daily and yearly bridal limits (settings).
@@ -237,7 +239,7 @@ When a bride pays, her artists' calendars are blocked (bride's artist, social ar
 4. Ana Paula extras (assistant José's travel, checked bag, meals, hotel standard) are added only when the bride's artist is Ana Paula and the destination needs travel.
 5. "Not sure yet" on hair adds hair as an optional line the bride can toggle on the quote page.
 6. A sent quote is never edited in place: changes create a new version and the old link shows the latest.
-7. Quotes expire after the validity period (setting); expired quotes go to Lost unless renewed.
+7. Quotes expire after the validity period (setting); expired quotes go to Lost unless renewed. An accepted quote whose deposit is not paid expires too, at the end of its validity or a few days after accepting (setting), whichever is later, and staff get a task.
 
 ### Payments
 
