@@ -57,6 +57,9 @@ export async function findOrCreateClient(ex: Executor, input: ClientInput) {
   return created;
 }
 
+/** A name the app filled in from a phone, a handle or nothing: not one to show the client. */
+export const isPlaceholderName = (n: string) => n.startsWith("@") || n.startsWith("+") || n === "Sin nombre";
+
 /** Merge `fromId` into `intoId`: moves every record, fills empty fields, deletes the duplicate. */
 export async function mergeClients(ex: Executor, intoId: string, fromId: string) {
   if (intoId === fromId) throw new Error("Es el mismo cliente");
@@ -71,9 +74,8 @@ export async function mergeClients(ex: Executor, intoId: string, fromId: string)
   await ex.update(payments).set({ clientId: intoId }).where(eq(payments.clientId, fromId));
   await ex.update(chatNotices).set({ clientId: intoId }).where(eq(chatNotices.clientId, fromId));
   await ex.delete(clients).where(eq(clients.id, fromId));
-  const placeholder = (n: string) => n.startsWith("@") || n.startsWith("+") || n === "Sin nombre";
   await ex.update(clients).set({
-    fullName: placeholder(into.fullName) && !placeholder(from.fullName) ? from.fullName : into.fullName,
+    fullName: isPlaceholderName(into.fullName) && !isPlaceholderName(from.fullName) ? from.fullName : into.fullName,
     phoneE164: into.phoneE164 ?? from.phoneE164,
     instagramHandle: into.instagramHandle ?? from.instagramHandle,
     whatsappBsuid: into.whatsappBsuid ?? from.whatsappBsuid,

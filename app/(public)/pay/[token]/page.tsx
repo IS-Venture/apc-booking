@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { paymentInstallments } from "@/db/schema";
+import { clients, paymentInstallments } from "@/db/schema";
+import { isPlaceholderName } from "@/lib/clients/match";
 import { installmentContext, payLines, stripeConfigured } from "@/lib/payments/stripe";
 import { dueOn, paidTogether } from "@/lib/payments/service";
 import { startCheckout, simulatePayment } from "./actions";
@@ -32,6 +33,8 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   const list = await paidTogether(db, i);
   const ctx = await installmentContext(db, list[0], locale);
   const lines = list.length > 1 ? await payLines(db, list, locale) : [];
+  const [client] = i.clientId ? await db.select({ name: clients.fullName }).from(clients).where(eq(clients.id, i.clientId)) : [];
+  const clientName = client && !isPlaceholderName(client.name) ? client.name : null;
   const bank = pick(locale, s["payments.bank_details_es"], s["payments.bank_details_en"]);
   const due = dueOn(list);
   const paidCents = list.reduce((n, x) => n + x.paidCents, 0);
@@ -41,6 +44,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
     <div className="card mx-auto max-w-md space-y-4 p-5 sm:p-6">
       <div className="text-center">
         <p className="text-sm uppercase tracking-widest text-muted">{installmentLabel(i, locale)}</p>
+        {clientName && <p className="mt-1 text-lg break-words" data-testid="pay-client">{clientName}</p>}
         <h1 className="text-3xl sm:text-4xl">{money(due, i.currency)}</h1>
         <p className="text-muted">{ctx.title}</p>
         {due > 0 && !closed && <p className="text-xs text-muted">{fmt(L.dueBy, { date: fmtFor(i.dueDate, "short", locale) })}{paidCents > 0 ? ` · ${fmt(L.alreadyPaid, { amount: money(paidCents, i.currency) })}` : ""}</p>}

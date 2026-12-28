@@ -9,11 +9,12 @@ import { calendarVersion, clientMatches, createAppointment, editAppointment, mov
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
-import { BALANCE_COLLECTION, collectAppointmentBalance, requestAppointmentDeposit, sendAppointmentConfirmation, sendRescheduleNotice, type BalanceCollection } from "@/lib/payments/service";
+import { BALANCE_COLLECTION, collectAppointmentBalance, payUrl, requestAppointmentDeposit, sendAppointmentConfirmation, sendRescheduleNotice, type BalanceCollection } from "@/lib/payments/service";
 import { staffDaySlots, type StaffDayArtist } from "@/lib/booking";
 import { can } from "@/lib/auth/permissions";
 import { parseMoneyToCents } from "@/lib/format";
 import { audit } from "@/lib/audit";
+import { asLocale } from "@/lib/i18n";
 import type { NoticeResult } from "@/lib/notifications/notify";
 
 /** Called from the calendar's drag and drop after the confirmation; date/time are local studio time. */
@@ -56,7 +57,7 @@ async function clientFromForm(tx: Parameters<Parameters<typeof asStaff>[1]>[0], 
  * with a deposit link) or "confirm"; `notify` sends the link or the confirmation to the client,
  * only because staff left that switch on. Without `payment` it reads the older status/requestDeposit fields.
  */
-async function createFromForm(staffId: string, fd: FormData): Promise<string> {
+async function createFromForm(staffId: string, fd: FormData): Promise<{ id: string; payUrl: string | null }> {
   const payment = str(fd, "payment");
   const status = payment ? (payment === "hold" ? "held" : "confirmed") : ((str(fd, "status") || "confirmed") as "confirmed" | "held");
   const deposit = payment ? payment === "hold" : bool(fd, "requestDeposit");
@@ -78,13 +79,18 @@ async function createFromForm(staffId: string, fd: FormData): Promise<string> {
       createdBy: staffId,
       priceCents: price ? parseMoneyToCents(price) : null,
     });
-    if (deposit) await requestAppointmentDeposit(tx, appt.id, { send: send && !!clientId });
-    else if (payment && send && clientId) await sendAppointmentConfirmation(tx, appt.id);
-    return appt.id;
+    if (deposit) {
+      const inst = await requestAppointmentDeposit(tx, appt.id, { send: send && !!clientId });
+      const [c] = clientId ? await tx.select({ language: clients.language }).from(clients).where(eq(clients.id, clientId)) : [];
+      return { id: appt.id, payUrl: payUrl(inst.publicToken, asLocale(c?.language)) };
+    }
+    if (payment && send && clientId) await sendAppointmentConfirmation(tx, appt.id);
+    return { id: appt.id, payUrl: null };
   });
 }
 
 function checkNewAppt(fd: FormData) {
+  if (bool(fd, "newClient") && !str(fd, "clientName")) throw new Error("Escribe el nombre de la clienta");
   if (!str(fd, "artistId") || !str(fd, "time")) throw new Error("Elige una artista y una hora");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(str(fd, "date"))) throw new Error("Elige la fecha");
 }
@@ -95,7 +101,7 @@ export async function createApptForm(_prev: { error?: string } | null, fd: FormD
   let id = "";
   try {
     checkNewAppt(fd);
-    id = await createFromForm(staff.id, fd);
+    ({ id } = await createFromForm(staff.id, fd));
   } catch (e) {
     if (isRedirect(e)) throw e;
     return { error: friendlyError(e) };
@@ -104,13 +110,28 @@ export async function createApptForm(_prev: { error?: string } | null, fd: FormD
   redirect(`/calendar/${id}?ok=Cita%20creada`);
 }
 
+/** Nueva cita → "Agendar y copiar enlace de pago": books with a deposit and hands the link back to the form, which copies it. */
+export async function createApptAndLink(fd: FormData): Promise<{ id: string; payUrl: string } | { error: string }> {
+  const staff = await requireStaff("calendar.edit");
+  try {
+    checkNewAppt(fd);
+    if (str(fd, "payment") !== "hold") throw new Error("Elige «Apartar y pedir anticipo» para tener un enlace de pago");
+    const { id, payUrl: link } = await createFromForm(staff.id, fd);
+    revalidatePath("/calendar");
+    return { id, payUrl: link! };
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    return { error: friendlyError(e) };
+  }
+}
+
 /** The older form fields (status, requestDeposit), kept for the assistant's "Crear cita" action. */
 export async function createAppt(fd: FormData) {
   const staff = await requireStaff("calendar.edit");
   const ret = `/calendar/new?${new URLSearchParams({ artist: str(fd, "artistId"), date: str(fd, "date"), time: str(fd, "time") })}`;
   let id = "";
   try {
-    id = await createFromForm(staff.id, fd);
+    ({ id } = await createFromForm(staff.id, fd));
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(ret, { error: friendlyError(e) });
