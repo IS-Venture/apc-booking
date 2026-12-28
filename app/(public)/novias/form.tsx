@@ -4,6 +4,7 @@ import { submitKeepingValues } from "@/components/keep-values";
 import { submitBridalForm, type FormState } from "./actions";
 import { fmt, type PublicDict } from "@/messages/public";
 import { StepHeader, StepSummary, validateWithin } from "@/components/form-steps";
+import { PrivacyCheck } from "@/components/privacy-check";
 import { clock } from "@/lib/clock";
 import { hairRuleFor, hairSocialsOptions, type HairFor, type HairRule, type SocialArtistRule } from "@/lib/availability/bridal";
 
@@ -32,7 +33,7 @@ export function BridalForm(p: {
   helpers: Helper[]; hairInfo: HairInfo | null;
   howFound: Opt[]; hair: Opt[]; maxSocials: number; minDate: string;
   /** last wedding date taken (the bridal calendar opens that far ahead); null = no limit */
-  maxDate: string | null; maxDateLabel: string; initialDate: string; privacyUrl: string; emailRequired: boolean;
+  maxDate: string | null; maxDateLabel: string; initialDate: string; privacyShort: string; emailRequired: boolean;
 }) {
   const t = p.t;
   const [date, setDate] = useState(p.initialDate);
@@ -215,7 +216,7 @@ export function BridalForm(p: {
           <label className="sm:col-span-2"><span className="label">{t.howFound}</span><select name="howFound" className="input"><option value="">—</option>{p.howFound.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}</select></label>
           <label className="sm:col-span-2"><span className="label">{t.notes}</span><textarea name="notes" rows={3} className="input" /></label>
         </div>
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="privacy" required className="mt-0.5 size-4 shrink-0 accent-ink" /> <span>{t.privacyBefore} <a href={p.privacyUrl} target="_blank" className="link">{t.privacyLink}</a> {t.privacyAfter}</span></label>
+        <PrivacyCheck locale={p.locale} short={p.privacyShort} before={t.privacyBefore} link={t.privacyLink} after={t.privacyAfter} />
         {state.error && <p role="alert" className="text-sm text-bad">{state.error}</p>}
         <button className="btn btn-primary w-full py-2.5 text-base" disabled={pending || !artist}>{pending ? t.sending : t.submit}</button>
       </section>

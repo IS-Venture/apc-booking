@@ -10,6 +10,7 @@ const es = {
   common: {
     whatsapp: "WhatsApp",
     privacy: "Aviso de privacidad",
+    privacyShort: "{legalName}, con domicilio en {address}, usa los datos de este formulario para cotizar, agendar, cobrar y avisarte sobre tu cita o tu boda. Con tu consentimiento, también usamos los datos de salud que nos cuentes (dato sensible) para atenderte y, si nos dices cómo nos conociste, para estadísticas internas. Para limitar su uso, escríbenos por {channels}.",
     language: "Idioma",
     writeUs: "Escríbenos por WhatsApp",
     pricesNote: "",
@@ -100,7 +101,7 @@ const es = {
     notes: "Algo más que debamos saber",
     privacyBefore: "Acepto el",
     privacyLink: "aviso de privacidad",
-    privacyAfter: "y que me contacten por WhatsApp y correo sobre mi cotización.",
+    privacyAfter: ", incluido el uso de los datos de salud que yo comparta (por ejemplo, alergias) para atenderme, y que me contacten por WhatsApp y correo sobre mi cotización.",
     sending: "Enviando…",
     submit: "Quiero mi cotización",
     thanksTitle: "¡Gracias!",
@@ -136,6 +137,9 @@ const es = {
     instagram: "Instagram",
     notes: "Notas (alergias, evento…)",
     acceptPolicy: "Acepto la política de cancelación.",
+    privacyBefore: "Acepto el",
+    privacyLink: "aviso de privacidad",
+    privacyAfter: ", incluido el uso de los datos de salud que yo comparta (por ejemplo, alergias) para atenderme.",
     booking: "Reservando…",
     payDeposit: "Apartar y pagar anticipo de {amount}",
     confirm: "Confirmar cita",
@@ -322,6 +326,7 @@ const en: PublicDict = {
   common: {
     whatsapp: "WhatsApp",
     privacy: "Privacy notice",
+    privacyShort: "{legalName}, with address at {address}, uses the data on this form to quote, book, collect payment and message you about your appointment or wedding. With your consent, we also use any health data you tell us about (sensitive data) to look after you and, if you say how you heard about us, for internal statistics. To limit its use, contact us by {channels}.",
     language: "Language",
     writeUs: "Message us on WhatsApp",
     pricesNote: "Prices in Mexican pesos (MXN).",
@@ -411,7 +416,7 @@ const en: PublicDict = {
     notes: "Anything else we should know",
     privacyBefore: "I accept the",
     privacyLink: "privacy notice",
-    privacyAfter: "and agree to be contacted by WhatsApp and email about my quote.",
+    privacyAfter: ", including the use of any health data I share (for example, allergies) to look after me, and agree to be contacted by WhatsApp and email about my quote.",
     sending: "Sending…",
     submit: "Get my quote",
     thanksTitle: "Thank you!",
@@ -447,6 +452,9 @@ const en: PublicDict = {
     instagram: "Instagram",
     notes: "Notes (allergies, event…)",
     acceptPolicy: "I accept the cancellation policy.",
+    privacyBefore: "I accept the",
+    privacyLink: "privacy notice",
+    privacyAfter: ", including the use of any health data I share (for example, allergies) to look after me.",
     booking: "Booking…",
     payDeposit: "Hold and pay the {amount} deposit",
     confirm: "Confirm appointment",
@@ -638,7 +646,7 @@ export const NO_EMAIL: Record<"es" | "en", NoEmailDict> = {
   es: {
     bridal: {
       email: "Correo (opcional)",
-      privacyAfter: "y que me contacten por WhatsApp sobre mi cotización.",
+      privacyAfter: ", incluido el uso de los datos de salud que yo comparta (por ejemplo, alergias) para atenderme, y que me contacten por WhatsApp sobre mi cotización.",
       thanksText: "Recibimos tu solicitud. Te enviaremos tu cotización personalizada por WhatsApp muy pronto.",
     },
     book: { email: "Correo (opcional)" },
@@ -652,7 +660,7 @@ export const NO_EMAIL: Record<"es" | "en", NoEmailDict> = {
   en: {
     bridal: {
       email: "Email (optional)",
-      privacyAfter: "and agree to be contacted by WhatsApp about my quote.",
+      privacyAfter: ", including the use of any health data I share (for example, allergies) to look after me, and agree to be contacted by WhatsApp about my quote.",
       thanksText: "We received your request. We will send your personalized quote by WhatsApp very soon.",
     },
     book: { email: "Email (optional)" },

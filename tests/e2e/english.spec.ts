@@ -42,6 +42,7 @@ test("English client books via /book, pays, reschedules and cancels in English",
   await page.fill("input[name=phone]", phone());
   await page.fill("input[name=email]", "not-an-email");
   await page.check("input[name=policy]");
+  await page.check("input[name=privacy]");
   await page.locator("input[name=email]").evaluate((el: HTMLInputElement) => (el.type = "text")); // let the server validate
   await page.getByRole("button", { name: /Hold and pay/ }).click();
   await expect(page.locator("form [role=alert]")).toContainText("email");

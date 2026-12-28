@@ -25,6 +25,7 @@ Next.js 16 App Router + TypeScript, Tailwind, Postgres (Supabase in production) 
 - Never send a message to a client automatically unless the spec says so; AI output is a draft.
 - Client notices (quote sent, payment link, receipts, reminders) go through `notifyClient(ex, key, client, vars, locale)` in lib/notifications/notify.ts, never `sendTemplateEmail` directly. It emails, sends in the chat while the 24-hour window is open, or leaves a pending `chat_notices` row for Hoy, depending on Ajustes (`notifications.*`). Instagram/WhatsApp records are joined by the handoff code and typed phone numbers (lib/clients/link.ts).
 - Never log or commit secrets or client personal data; use seed data in development.
+- The aviso de privacidad (messages/privacy.ts) lists what the app collects and which providers receive it: update it, in both languages, with PRIVACY_UPDATED, when either changes.
 - Public pages use random tokens, never sequential ids.
 - Prefer server components and server actions; keep client components small. Public forms use `submitKeepingValues` so a validation error keeps what the client typed.
 

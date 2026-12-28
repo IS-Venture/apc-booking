@@ -18,6 +18,7 @@ export async function bookAction(_prev: { error?: string }, fd: FormData): Promi
   if (!normalizePhone(g("phone"))) return { error: m.phone };
   if (g("email") ? !normalizeEmail(g("email")) : await emailEnabled()) return { error: m.emailBooking };
   if (g("policy") !== "on") return { error: m.policy };
+  if (g("privacy") !== "on") return { error: m.privacy };
   const items = parseItems(g("items"));
   if (!items || !/^\d{4}-\d{2}-\d{2}$/.test(g("date"))) return { error: m.retry };
   let dest = "";

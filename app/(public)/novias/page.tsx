@@ -8,6 +8,7 @@ import { bridalIncludes, bridalPrices, tierFor, weddingSocialPrice, type BridalL
 import { artistPhotoUrl } from "@/lib/booking";
 import { getSettings } from "@/lib/settings";
 import { getMessages } from "@/lib/locale";
+import { privacyShort } from "@/lib/privacy";
 import { pick, t } from "@/lib/i18n";
 import { BridalForm } from "./form";
 import { addDays, todayLocal } from "@/lib/time";
@@ -68,7 +69,7 @@ export default async function NoviasPage({ searchParams }: { searchParams: Promi
       </div>
       <BridalForm locale={locale} t={m.bridal} common={m.common} destinations={dests} artists={artistCards} any={anyCard} rule={socialRule(s)} howFound={howFound} hair={hair}
         helpers={helpers} hairInfo={hairInfo}
-        maxSocials={s["bridal.max_extra_socials"]} minDate={addDays(todayLocal(), 1)} maxDate={maxDate} maxDateLabel={maxDate ? fmtFor(maxDate, "long", locale) : ""} initialDate={pre} privacyUrl={s["studio.privacy_url"]} emailRequired={email} />
+        maxSocials={s["bridal.max_extra_socials"]} minDate={addDays(todayLocal(), 1)} maxDate={maxDate} maxDateLabel={maxDate ? fmtFor(maxDate, "long", locale) : ""} initialDate={pre} privacyShort={privacyShort(s, locale)} emailRequired={email} />
     </div>
   );
 }

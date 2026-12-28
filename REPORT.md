@@ -468,7 +468,7 @@ Checked for the staff redesign (19 December 2026):
 - Camila's travel table: destinations, fees per package and season, night-before/after thresholds, Ana Paula extras, which artists brides can pick and their prices (Precios de novia por artista).
 - FAQ entries and quick replies: the drafts are only as good as these.
 - The inbox overdue minutes and who answers chats.
-- Privacy notice URL.
+- Privacy notice (`/aviso-de-privacidad`, English at `/privacy`): the text is in `messages/privacy.ts`; the legal name, full address, privacy email and who answers requests come from Ajustes → Estudio. Have a Mexican lawyer review it, and update it when the app collects new data or uses a new provider.
 - **English texts**: the demo English versions are a starting point. Have someone fluent review them, then write the English fields for your real services, packages, policies and bank details (Ajustes; see SETUP step 4.8). An empty English field shows the Spanish text to English visitors. The staff app's English (`messages/staff-en.ts`) is worth the same review if English-speaking staff will use it.
 
 ### Not built yet
