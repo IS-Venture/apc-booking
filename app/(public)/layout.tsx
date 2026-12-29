@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { getMessages } from "@/lib/locale";
+import { PRIVACY_PATH } from "@/lib/privacy-path";
 import { LangSwitch } from "@/components/lang-switch";
 
 // Public pages (novias, cotización, pago, reservar), in Spanish or English. Brand colors come from Ajustes → Marca.
@@ -20,7 +21,7 @@ export default async function PublicLayout({ children }: { children: React.React
       </header>
       <main className="mx-auto max-w-3xl px-4 pb-16">{children}</main>
       <footer className="mx-auto max-w-3xl px-4 pb-8 text-center text-xs text-muted">
-        {s["studio.address"]} · <a className="link" href={`https://wa.me/${s["studio.whatsapp_e164"].replace(/\D/g, "")}`}>{m.common.whatsapp}</a> · <a className="link" href={s["studio.privacy_url"]}>{m.common.privacy}</a>
+        {s["studio.address"]} · <a className="link" href={`https://wa.me/${s["studio.whatsapp_e164"].replace(/\D/g, "")}`}>{m.common.whatsapp}</a> · <a className="link" href={PRIVACY_PATH}>{m.common.privacy}</a>
         {m.common.pricesNote && <div className="mt-1">{m.common.pricesNote}</div>}
       </footer>
     </div>

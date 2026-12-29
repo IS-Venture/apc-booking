@@ -16,13 +16,14 @@ type Def = { label: string; help?: string; type: SettingType; default: unknown; 
 export const SETTING_DEFS = {
   // Studio
   "studio.name": { label: "Nombre del estudio", type: "string", default: "APC Studio" },
-  "studio.legal_name": { label: "Razón social (para recibos)", type: "string", default: "" },
+  "studio.legal_name": { label: "Razón social o nombre legal", help: "La persona o empresa responsable. Aparece en las cotizaciones y en el aviso de privacidad.", type: "string", default: "" },
   "studio.whatsapp_e164": { label: "WhatsApp del estudio (+52…)", type: "string", default: "+523300000000" },
   "studio.instagram": { label: "Instagram del estudio", type: "string", default: "anapaulacelis" },
-  "studio.address": { label: "Dirección del estudio", type: "text", default: "Guadalajara, Jalisco" },
+  "studio.address": { label: "Dirección del estudio", help: "Completa (calle, número, colonia, código postal, ciudad): también es el domicilio en el aviso de privacidad.", type: "text", default: "Guadalajara, Jalisco" },
   "studio.email_from": { label: "Remitente de correos", help: "Debe ser de un dominio verificado en Resend", type: "string", default: "APC Studio <hola@anapaulacelis.com>" },
   "studio.staff_alert_emails": { label: "Correos para alertas internas", help: "Nueva solicitud, pago recibido, pago vencido", type: "list", default: [] },
-  "studio.privacy_url": { label: "URL del aviso de privacidad", type: "string", default: "https://anapaulacelis.com/aviso-de-privacidad" },
+  "studio.privacy_email": { label: "Correo para asuntos de privacidad", help: "Aparece en el aviso de privacidad: ahí las clientas piden ver, corregir o borrar sus datos. Vacío = sólo WhatsApp.", type: "string", default: "" },
+  "studio.privacy_officer": { label: "Quién atiende las solicitudes de privacidad", help: "Nombre o puesto que aparece en el aviso de privacidad. Vacío = el equipo del estudio.", type: "string", default: "" },
   // Brand
   "brand.primary_color": { label: "Color principal", type: "string", default: "#1f1a17" },
   "brand.accent_color": { label: "Color de acento", type: "string", default: "#a47e5b" },

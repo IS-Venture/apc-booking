@@ -7,11 +7,12 @@ const nextConfig: NextConfig = {
   // Let an ngrok tunnel load the dev server's scripts; without this the page renders but never
   // hydrates, so nothing is clickable. Only affects `next dev`.
   allowedDevOrigins: ["*.ngrok-free.dev", "*.ngrok-free.app", "*.ngrok.app"],
-  // English-friendly addresses for the public pages: /bridal and /book open them in English.
+  // English-friendly addresses for the public pages: /bridal, /book and /privacy open them in English.
   async redirects() {
     return [
       { source: "/bridal", destination: "/novias?lang=en", permanent: false },
       { source: "/book", destination: "/reservar?lang=en", permanent: false },
+      { source: "/privacy", destination: "/aviso-de-privacidad?lang=en", permanent: false },
     ];
   },
   // Uploads (artist photos, payment receipts) go through server actions, which accept 1 MB by

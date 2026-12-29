@@ -142,7 +142,7 @@ Until Resend is set up (step 5) you cannot receive the login email in production
 
 Log in at `/login` with the `OWNER_EMAIL`. Then fill **Ajustes** (Settings). Everything the spec lists as "the admin decides" is there; nothing is hard-coded:
 
-1. **Reglas y políticas → Estudio / Marca**: name, address, WhatsApp, Instagram, sender email, staff alert emails, privacy notice URL, colors, logo URL.
+1. **Reglas y políticas → Estudio / Marca**: name, legal name, full address, WhatsApp, Instagram, sender email, staff alert emails, privacy email and who handles privacy requests (shown in the aviso de privacidad), colors, logo URL.
 2. **Usuarios y roles**: add Ana Paula (owner), the assistant (admin), Camila (quoter) and each artist (artist, linked to her artist record).
 3. **Artistas**: level (Ana Paula / senior / team), skills (makeup, hair, brows), working hours per weekday, calendar color. Each artist's page has her **iCal link** for her phone.
 4. **Servicios**: name, duration, buffer, price, deposit (none, % or fixed pesos), bookable online yes/no. **Precios por nivel de artista**: optional different price per artist level.
@@ -235,7 +235,7 @@ Costs to know: Meta bills WhatsApp messages sent through the API (replies inside
 - [ ] Resend domain verified; a login email and a booking confirmation arrive and are not in spam.
 - [ ] Cron job ran at least once (Vercel → Cron Jobs → logs show `ok: true`).
 - [ ] Each artist subscribed to her iCal link on her phone.
-- [ ] Privacy notice URL set in Ajustes (linked from every public form). If you have an English privacy notice, link it from the Spanish one: both languages use the same URL.
+- [ ] Ajustes → Estudio y marca → **Aviso de privacidad** says *Completo* (legal name, full address and privacy email filled in). Then read `/aviso-de-privacidad` and `/privacy` (English) once; a Mexican lawyer should review the text before launch.
 - [ ] English texts reviewed (Ajustes, step 4.8): open `/book` and `/bridal`, and send yourself one test booking with an English browser.
 - [ ] Staff accounts: owner role only for Ines and Ana Paula.
 - [ ] Supabase backups on; try one restore into a staging project.

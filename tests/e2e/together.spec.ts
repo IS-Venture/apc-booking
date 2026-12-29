@@ -29,6 +29,7 @@ async function detailsAndPay(page: Page, name: string) {
   await page.fill("input[name=phone]", `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
   await page.fill("input[name=email]", `e2e.${Date.now()}@example.com`);
   await page.check("input[name=policy]");
+  await page.check("input[name=privacy]");
   const button = page.getByRole("button", { name: /Apartar y pagar/ });
   const deposit = pesos(await button.textContent());
   await button.click();

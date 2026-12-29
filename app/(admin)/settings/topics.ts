@@ -9,6 +9,7 @@ import { ENTITIES, type EntityKey } from "@/lib/admin/entities";
 import type { DepositSetting, SettingKey, Settings } from "@/lib/settings";
 import { money } from "@/lib/format";
 import { clock } from "@/lib/clock";
+import { privacyComplete } from "@/lib/privacy";
 import type { Locale } from "@/lib/i18n";
 import type { Vars } from "@/lib/staff-i18n";
 
@@ -88,6 +89,7 @@ export function settingsTopics(x: TopicInput): Topic[] {
       rows: [
         ...(settingsOk ? [
           { label: "Datos del estudio", hint: "Nombre, razón social, WhatsApp, dirección y correos", value: s["studio.name"], href: rule("studio") },
+          { label: "Aviso de privacidad", hint: "Nombre legal, dirección completa y correo de contacto que aparecen en el aviso", value: tr(privacyComplete(s) ? "Completo" : "Faltan datos"), href: rule("studio", "studio.legal_name") },
           { label: "Marca de las páginas públicas", hint: "Colores y logo", swatches: [s["brand.primary_color"], s["brand.accent_color"], s["brand.background_color"]], href: rule("brand") },
         ] : []),
         ...entity("staff_users", { label: "Usuarios y accesos", hint: "Quién entra al sistema y qué puede ver o hacer cada quien", value: tr("{n} activos", { n: x.staffActive }), href: "/settings/users" }),

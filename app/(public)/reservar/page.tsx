@@ -9,6 +9,7 @@ import { bookingMaxDate } from "@/lib/booking/window";
 import { fmtFor } from "@/lib/format";
 import { BookingForm } from "./form";
 import { getMessages } from "@/lib/locale";
+import { privacyShort } from "@/lib/privacy";
 import { pick } from "@/lib/i18n";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -42,7 +43,7 @@ export default async function ReservarPage() {
         })}
         sameTime={s["booking.together_timing"] === "same_time"}
         minDate={today} policy={pick(locale, s["booking.cancellation_policy_es"], s["booking.cancellation_policy_en"])} holdMinutes={s["booking.hold_minutes"]}
-        emailRequired={email}
+        emailRequired={email} privacyShort={privacyShort(s, locale)}
       />
     </div>
   );

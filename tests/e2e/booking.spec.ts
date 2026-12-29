@@ -26,6 +26,7 @@ test("client books online, pays the deposit, reschedules and cancels", async ({ 
   await page.fill("input[name=phone]", `33${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
   await page.fill("input[name=email]", `e2e.${Date.now()}@example.com`);
   await page.check("input[name=policy]");
+  await page.check("input[name=privacy]");
   await page.getByRole("button", { name: /Apartar y pagar/ }).click();
 
   await page.waitForURL("**/pay/**");

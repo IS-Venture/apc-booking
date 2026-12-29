@@ -3,6 +3,7 @@ import { useActionState, useEffect, useState } from "react";
 import { submitKeepingValues } from "@/components/keep-values";
 import { bookAction } from "./actions";
 import { fmt, type PublicDict } from "@/messages/public";
+import { PrivacyCheck } from "@/components/privacy-check";
 import { clock } from "@/lib/clock";
 import { StepHeader, StepSummary } from "@/components/form-steps";
 
@@ -19,7 +20,7 @@ const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").s
 const earliest = (starts: string[]) => starts.reduce((a, b) => (b < a ? b : a)); // "HH:mm"
 const SUGGESTIONS_SHOWN = 3;
 
-export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; common: PublicDict["common"]; services: Svc[]; combos: Combo[]; sameTime: boolean; minDate: string; policy: string; holdMinutes: number; emailRequired: boolean }) {
+export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; common: PublicDict["common"]; services: Svc[]; combos: Combo[]; sameTime: boolean; minDate: string; policy: string; holdMinutes: number; emailRequired: boolean; privacyShort: string }) {
   const L = p.t;
   const svcOf = (id: string) => p.services.find((x) => x.id === id)!;
   const names = (list: string[]) => new Intl.ListFormat(p.locale, { type: "conjunction" }).format(list);
@@ -316,6 +317,7 @@ export function BookingForm(p: { locale: "es" | "en"; t: PublicDict["book"]; com
         </div>
         <p className="rounded-md bg-sand/60 p-3 text-xs">{p.policy}</p>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="policy" required className="mt-0.5 size-4 shrink-0 accent-ink" /> {L.acceptPolicy}</label>
+        <PrivacyCheck locale={p.locale} short={p.privacyShort} before={L.privacyBefore} link={L.privacyLink} after={L.privacyAfter} />
         {state.error && <p role="alert" className="text-sm text-bad">{state.error}</p>}
         <button className="btn btn-primary w-full py-2.5 text-base" disabled={pending || !itemsJson}>
           {pending ? L.booking : deposit ? fmt(L.payDeposit, { amount: mxn(deposit) }) : L.confirm}
