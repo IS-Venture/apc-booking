@@ -1,5 +1,5 @@
 "use server";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireStaff } from "@/lib/auth/session";
@@ -9,9 +9,10 @@ import { calendarVersion, clientMatches, createAppointment, editAppointment, mov
 import { findOrCreateClient } from "@/lib/clients/match";
 import { back, bool, friendlyError, int, isRedirect, str, strOrNull } from "@/lib/actions";
 import { zonedDateTime } from "@/lib/time";
-import { BALANCE_COLLECTION, collectAppointmentBalance, payUrl, requestAppointmentDeposit, sendAppointmentConfirmation, sendRescheduleNotice, type BalanceCollection } from "@/lib/payments/service";
+import { BALANCE_COLLECTION, collectAppointmentBalance, payUrl, recordPastDeposit, requestAppointmentDeposit, sendAppointmentConfirmation, sendRescheduleNotice, type BalanceCollection } from "@/lib/payments/service";
 import { staffDaySlots, type StaffDayArtist } from "@/lib/booking";
-import { can } from "@/lib/auth/permissions";
+import { can, type HasPermissions } from "@/lib/auth/permissions";
+import { MANUAL_METHODS, type ManualMethod } from "@/lib/payments/corrections";
 import { parseMoneyToCents } from "@/lib/format";
 import { audit } from "@/lib/audit";
 import { asLocale } from "@/lib/i18n";
@@ -41,13 +42,20 @@ function noticeMessage(r: NoticeResult | null): string {
   return "Cambio guardado; no se pudo enviar el aviso a la clienta";
 }
 
-async function clientFromForm(tx: Parameters<Parameters<typeof asStaff>[1]>[0], fd: FormData) {
+async function clientFromForm(tx: Parameters<Parameters<typeof asStaff>[1]>[0], fd: FormData, opts: { reuseName?: boolean } = {}) {
   const existing = str(fd, "clientId");
   if (existing) return existing;
   const name = str(fd, "clientName");
   const phone = str(fd, "clientPhone");
   const ig = str(fd, "clientInstagram");
   if (!name && !phone && !ig) return null;
+  if (opts.reuseName && name && !phone && !ig && !str(fd, "clientEmail")) {
+    // makeup and hair of one new client, copied from a paper agenda with only her name: two cards, one client
+    const [same] = await tx.select({ id: clients.id }).from(clients).where(and(
+      sql`lower(${clients.fullName}) = lower(${name})`, eq(clients.source, "staff"), gt(clients.createdAt, new Date(Date.now() - 3 * 3_600_000)),
+      isNull(clients.phoneE164), isNull(clients.instagramHandle), isNull(clients.email))).orderBy(desc(clients.createdAt)).limit(1);
+    if (same) return same.id;
+  }
   const c = await findOrCreateClient(tx, { fullName: name, phone, instagram: ig, email: str(fd, "clientEmail"), source: "staff" });
   return c.id;
 }
@@ -57,14 +65,16 @@ async function clientFromForm(tx: Parameters<Parameters<typeof asStaff>[1]>[0], 
  * with a deposit link) or "confirm"; `notify` sends the link or the confirmation to the client,
  * only because staff left that switch on. Without `payment` it reads the older status/requestDeposit fields.
  */
-async function createFromForm(staffId: string, fd: FormData): Promise<{ id: string; payUrl: string | null }> {
+async function createFromForm(staff: HasPermissions & { id: string }, fd: FormData, opts: { reuseName?: boolean } = {}): Promise<{ id: string; payUrl: string | null }> {
   const payment = str(fd, "payment");
   const status = payment ? (payment === "hold" ? "held" : "confirmed") : ((str(fd, "status") || "confirmed") as "confirmed" | "held");
   const deposit = payment ? payment === "hold" : bool(fd, "requestDeposit");
   const send = payment ? bool(fd, "notify") : true;
   const price = str(fd, "price");
-  return asStaff(staffId, async (tx) => {
-    const clientId = await clientFromForm(tx, fd);
+  const past = pastDeposit(staff, fd);
+  if (past && deposit) throw new Error("El anticipo ya se recibió: no hace falta pedirlo");
+  return asStaff(staff.id, async (tx) => {
+    const clientId = await clientFromForm(tx, fd, opts);
     const appt = await createAppointment(tx, {
       artistId: str(fd, "artistId"),
       serviceId: strOrNull(fd, "serviceId"),
@@ -76,9 +86,13 @@ async function createFromForm(staffId: string, fd: FormData): Promise<{ id: stri
       address: strOrNull(fd, "address"),
       notes: strOrNull(fd, "notes"),
       source: str(fd, "source") || "staff",
-      createdBy: staffId,
+      createdBy: staff.id,
       priceCents: price ? parseMoneyToCents(price) : null,
     });
+    if (past) {
+      const paid = await recordPastDeposit(tx, appt.id, { ...past, recordedBy: staff.id });
+      await audit(tx, staff.id, "payment.manual", "payments", paid.id, null, { amountCents: past.amountCents, method: past.method });
+    }
     if (deposit) {
       const inst = await requestAppointmentDeposit(tx, appt.id, { send: send && !!clientId });
       const [c] = clientId ? await tx.select({ language: clients.language }).from(clients).where(eq(clients.id, clientId)) : [];
@@ -87,6 +101,18 @@ async function createFromForm(staffId: string, fd: FormData): Promise<{ id: stri
     if (payment && send && clientId) await sendAppointmentConfirmation(tx, appt.id);
     return { id: appt.id, payUrl: null };
   });
+}
+
+/** depositPaid: a deposit received before the appointment was entered here (paper agenda). Only recorded, nothing is sent. */
+function pastDeposit(staff: HasPermissions, fd: FormData): { amountCents: number; method: ManualMethod; receivedAt: Date } | null {
+  if (!str(fd, "depositPaid")) return null;
+  if (!can(staff, "payments.record")) throw new Error("No tienes permiso para registrar pagos");
+  const amountCents = parseMoneyToCents(str(fd, "depositPaid"));
+  if (amountCents <= 0) throw new Error("Escribe un monto válido");
+  const method = str(fd, "depositMethod") as ManualMethod;
+  if (!MANUAL_METHODS.includes(method)) throw new Error("Elige un método de pago");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str(fd, "depositPaidOn"))) throw new Error("Falta la fecha en que se recibió el anticipo");
+  return { amountCents, method, receivedAt: zonedDateTime(str(fd, "depositPaidOn"), "12:00") };
 }
 
 function checkNewAppt(fd: FormData) {
@@ -101,7 +127,7 @@ export async function createApptForm(_prev: { error?: string } | null, fd: FormD
   let id = "";
   try {
     checkNewAppt(fd);
-    ({ id } = await createFromForm(staff.id, fd));
+    ({ id } = await createFromForm(staff, fd));
   } catch (e) {
     if (isRedirect(e)) throw e;
     return { error: friendlyError(e) };
@@ -116,7 +142,7 @@ export async function createApptAndLink(fd: FormData): Promise<{ id: string; pay
   try {
     checkNewAppt(fd);
     if (str(fd, "payment") !== "hold") throw new Error("Elige «Apartar y pedir anticipo» para tener un enlace de pago");
-    const { id, payUrl: link } = await createFromForm(staff.id, fd);
+    const { id, payUrl: link } = await createFromForm(staff, fd);
     revalidatePath("/calendar");
     return { id, payUrl: link! };
   } catch (e) {
@@ -131,7 +157,7 @@ export async function createAppt(fd: FormData) {
   const ret = `/calendar/new?${new URLSearchParams({ artist: str(fd, "artistId"), date: str(fd, "date"), time: str(fd, "time") })}`;
   let id = "";
   try {
-    ({ id } = await createFromForm(staff.id, fd));
+    ({ id } = await createFromForm(staff, fd, { reuseName: true }));
   } catch (e) {
     if (isRedirect(e)) throw e;
     back(ret, { error: friendlyError(e) });

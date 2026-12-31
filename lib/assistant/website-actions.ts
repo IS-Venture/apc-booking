@@ -30,6 +30,8 @@ export type WebsiteAction = {
   fields: Record<string, Field>;
   /** sends something to the client (email, WhatsApp, payment link): the card says so */
   sendsToClient?: boolean;
+  /** only adds an entry and never sends anything: its cards can be accepted several at once */
+  batch?: boolean;
   /** the record as the form would show it now; the model's fields replace these */
   prefill?: (tx: Tx, f: FormFields) => Promise<FormFields>;
   run: (fd: FormData) => Promise<unknown>;
@@ -41,8 +43,8 @@ const on = (b: boolean | null | undefined) => (b ? "on" : "");
 export const WEBSITE_ACTIONS: Record<string, WebsiteAction> = {
   // ── calendar ──
   create_appointment: {
-    title: "Crear cita", perm: "calendar.edit", run: createAppt,
-    description: "Create an appointment (Calendario → Nueva cita). Use an existing clientId, or clientName/clientPhone to find or create the client.",
+    title: "Crear cita", perm: "calendar.edit", run: createAppt, batch: true,
+    description: "Create an appointment (Calendario → Nueva cita). Use an existing clientId, or clientName/clientPhone to find or create the client. A deposit she already paid goes in depositPaid, depositMethod and depositPaidOn (all three): it is recorded and nothing is sent to her.",
     fields: {
       artistId: { label: "Artista", desc: "artist id (required)" }, date: { label: "Fecha", desc: "YYYY-MM-DD local (required)" }, time: { label: "Hora", desc: "HH:MM local (required)" },
       serviceId: { label: "Servicio", desc: "service id; empty = free block" }, durationMin: { label: "Duración (min)", desc: "minutes; empty = the service's" },
@@ -51,6 +53,7 @@ export const WEBSITE_ACTIONS: Record<string, WebsiteAction> = {
       status: { label: "Estado", desc: "confirmed (default) or held" }, location: { label: "Lugar", desc: "studio (default) or on_site" }, address: { label: "Dirección", desc: "for on_site" },
       price: { label: "Precio", desc: "pesos; empty = the artist's price for the service" }, notes: { label: "Notas", desc: "" },
       requestDeposit: { label: "Pedir anticipo", desc: "true = create and send the deposit payment link to the client" },
+      depositPaid: { label: "Anticipo ya recibido", desc: "pesos" }, depositMethod: { label: "Método del anticipo", desc: "cash | terminal | external_transfer | other" }, depositPaidOn: { label: "Fecha del anticipo", desc: "YYYY-MM-DD it was received" },
     },
   },
   complete_appointment: {
@@ -160,7 +163,7 @@ export const WEBSITE_ACTIONS: Record<string, WebsiteAction> = {
   // ── payments ──
   record_payment: {
     title: "Registrar pago", perm: "payments.record", run: recordManualPayment,
-    description: "Record a payment received outside Stripe (cash, terminal, external_transfer, other), optionally against an installment.",
+    description: "Record a payment received outside Stripe (cash, terminal, external_transfer, other), optionally against an installment. The client gets a receipt notice.",
     fields: { installmentId: { label: "Pago pendiente", desc: "payment_installments id" }, amount: { label: "Monto", desc: "pesos" }, method: { label: "Método", desc: "cash | terminal | external_transfer | other" },
       receivedOn: { label: "Fecha", desc: "YYYY-MM-DD; empty = today" }, reference: { label: "Referencia", desc: "" } },
   },
@@ -206,8 +209,8 @@ export const WEBSITE_ACTIONS: Record<string, WebsiteAction> = {
     },
   },
   add_time_off: {
-    title: "Agregar bloqueo", perm: ["settings", "timeoff.own"], run: addTimeOff,
-    description: "Block an artist's time (vacation, training, travel, block).",
+    title: "Agregar bloqueo", perm: ["settings", "timeoff.own"], run: addTimeOff, batch: true,
+    description: "Block an artist's time (vacation, training, travel, block). A start_time without an end_time blocks the rest of the day.",
     fields: { artistId: { label: "Artista", desc: "artist id" }, start_date: { label: "Desde", desc: "YYYY-MM-DD" }, start_time: { label: "Hora inicio", desc: "HH:MM; empty = whole day" },
       end_date: { label: "Hasta", desc: "YYYY-MM-DD" }, end_time: { label: "Hora fin", desc: "HH:MM" }, kind: { label: "Tipo", desc: "time_off | training | travel | block" }, reason: { label: "Motivo", desc: "" } },
   },

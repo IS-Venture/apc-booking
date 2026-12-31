@@ -4,7 +4,7 @@ import type { Executor } from "../db";
 import { appointments, bridalBookings, bridalInquiries, clients, paymentInstallments, payments, quotes, services, type PaymentMethod } from "@/db/schema";
 import { installmentStatus, serviceDeposit, splitPayment, type PlannedInstallment } from "./schedule";
 import { appointmentBalance } from "./balance";
-import { todayLocal } from "../time";
+import { localDate, todayLocal } from "../time";
 import { appUrl } from "../actions-shared";
 import { money, fmtFor } from "../format";
 import { alertStaff } from "../notifications/email";
@@ -91,6 +91,23 @@ export async function requestAppointmentDeposit(ex: Executor, appointmentId: str
   ]);
   if (opts.send) await sendPaymentLink(ex, inst.id);
   return inst;
+}
+
+/**
+ * A deposit received before the appointment was entered in the app (copied from a paper agenda): the installment
+ * is created already paid. Unlike recordPayment it sends nothing: the client paid a while ago.
+ */
+export async function recordPastDeposit(ex: Executor, appointmentId: string, p: { amountCents: number; method: PaymentMethod; receivedAt: Date; recordedBy: string }) {
+  const [a] = await ex.select().from(appointments).where(eq(appointments.id, appointmentId));
+  if (!a) throw new Error("Cita no encontrada");
+  const [inst] = await createInstallments(ex, { type: "appointment", id: a.id, clientId: a.clientId, currency: a.currency }, [
+    { kind: "deposit", labelEs: "Anticipo de cita", amountCents: p.amountCents, dueDate: localDate(p.receivedAt) },
+  ]);
+  const [payment] = await ex.insert(payments).values({
+    installmentId: inst.id, clientId: a.clientId, method: p.method, amountCents: p.amountCents, currency: a.currency, receivedAt: p.receivedAt, recordedBy: p.recordedBy,
+  }).returning();
+  await recomputeInstallment(ex, inst.id);
+  return payment;
 }
 
 /** How the rest of a social appointment was paid at the end of the service. */

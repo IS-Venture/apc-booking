@@ -117,6 +117,7 @@ Twelve modules; the phase number (P1–P5) says when each feature ships, matchin
 - Follow-up drafts for brides who went quiet after a quote.
 - Quote check before sending: flags mismatches such as a team quote for a bride who asked for Ana Paula while Ana Paula is free.
 - Every AI message is a draft; a person sends it.
+- Staff can give the assistant photos (e.g. a page of the paper agenda): it proposes the appointments and asks for what is missing; a person accepts each change.
 
 ### 5. Today screen (P2)
 

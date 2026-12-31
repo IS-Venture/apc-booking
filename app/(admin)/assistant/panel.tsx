@@ -6,14 +6,16 @@ import { T, useTr } from "@/components/staff-lang";
 import { Icon } from "@/components/icons";
 import type { AssistantMode, ChatItem, ProposalCard } from "@/lib/assistant/types";
 import type { AskResult } from "@/lib/assistant/ask";
+import { dropOldPhotos, MAX_PHOTO_TOTAL_CHARS, MAX_PHOTOS } from "@/lib/assistant/photos";
 import { acceptProposal } from "./actions";
+import { shrinkPhoto, type ReadyPhoto } from "./shrink-photo";
 
 type Decision = { title: string; accepted: boolean; result?: string };
 
 /** One step on the server; onText gets the answer piece by piece while Claude writes it. */
-async function askAssistant(history: Saved["history"], text: string | null, decisions: Decision[], step: number, onText: (t: string) => void): Promise<AskResult> {
+async function askAssistant(history: Saved["history"], text: string | null, photos: ReadyPhoto[], decisions: Decision[], step: number, onText: (t: string) => void): Promise<AskResult> {
   try {
-    const res = await fetch("/api/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ history, text, decisions, step }) });
+    const res = await fetch("/api/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ history, text, photos: photos.map((p) => ({ data: p.data })), decisions, step }) });
     if (!res.ok || !res.body) return { ok: false, error: res.status === 401 ? "Tu sesión terminó: vuelve a entrar." : "El servidor respondió con un error.", retryAfterSec: res.status >= 500 ? 5 : undefined };
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = "";
@@ -39,6 +41,13 @@ async function askAssistant(history: Saved["history"], text: string | null, deci
 type Saved = { history: Anthropic.Beta.BetaMessageParam[]; items: ChatItem[]; decisions: Decision[] };
 const EMPTY: Saved = { history: [], items: [], decisions: [] };
 
+/** Keeps the chat in this tab. Photos may not fit in the browser's storage: then it is kept without them. */
+function store(key: string, chat: Saved) {
+  for (const history of [chat.history, dropOldPhotos(chat.history, 0)]) {
+    try { sessionStorage.setItem(key, JSON.stringify({ ...chat, history })); return; } catch { /* full: the chat still works in memory */ }
+  }
+}
+
 /** The assistant: a button at the bottom right that opens a chat panel. The conversation stays in this browser tab. */
 export function AssistantPanel({ staffId, mode }: { staffId: string; mode: AssistantMode }) {
   const { tr } = useTr();
@@ -47,12 +56,18 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
   const [open, setOpen] = useState(false);
   const [chat, setChat] = useState<Saved>(EMPTY);
   const [text, setText] = useState("");
+  const [photos, setPhotos] = useState<ReadyPhoto[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [reading, startReading] = useTransition();
   const [busy, startAsk] = useTransition();
+  const [bulk, startBulk] = useTransition();
   const [status, setStatus] = useState<string | null>(null);
   // the answer being written right now, shown until the step ends and it becomes a chat item
   const [live, setLive] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const library = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -63,7 +78,7 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
   }, [key]);
   const save = (next: Saved) => {
     setChat(next);
-    try { sessionStorage.setItem(key, JSON.stringify(next)); } catch { /* full: the chat still works in memory */ }
+    store(key, next);
   };
   useEffect(() => { if (open) end.current?.scrollIntoView({ block: "end" }); }, [open, chat.items.length, busy, live]);
   useEffect(() => {
@@ -74,20 +89,40 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const ask = (q: string) => {
+  const addPhotos = (files: File[]) => {
+    if (!files.length || busy) return;
+    setPhotoError(null);
+    startReading(async () => {
+      const room = MAX_PHOTOS - photos.length;
+      const ready: ReadyPhoto[] = [];
+      let failed = false;
+      for (const f of files.slice(0, room)) {
+        try { ready.push(await shrinkPhoto(f)); } catch { failed = true; }
+      }
+      setPhotos((p) => [...p, ...ready].slice(0, MAX_PHOTOS));
+      if (failed) setPhotoError(tr("No se pudo abrir una de las fotos. Usa JPG o PNG."));
+      else if (files.length > room) setPhotoError(tr("Máximo {n} fotos por mensaje.", { n: MAX_PHOTOS }));
+      input.current?.focus();
+    });
+  };
+
+  const ask = (q: string, attached: ReadyPhoto[] = []) => {
     const question = q.trim();
-    if (!question || busy) return;
+    if ((!question && !attached.length) || busy || reading || bulk) return;
     setText("");
-    let saved: Saved = { ...chat, items: [...chat.items, { type: "user", text: question }] };
+    setPhotos([]);
+    setPhotoError(null);
+    let saved: Saved = { ...chat, items: [...chat.items, { type: "user", text: question, ...(attached.length && { photos: attached.map((p) => p.preview) }) }] };
     setChat(saved);
     startAsk(async () => {
       // one request per step (Claude call + tools), so a long task never hits the server's time limit
-      let history = chat.history;
+      // older photos make room for the new ones; what was read from them stays in the conversation
+      let history = dropOldPhotos(chat.history, MAX_PHOTO_TOTAL_CHARS - attached.reduce((n, p) => n + p.data.length, 0));
       let decisions = chat.decisions;
       let retries = 0;
       for (let step = 0; step < 14; ) {
         setLive("");
-        const r = await askAssistant(history, step === 0 ? question : null, decisions, step, (t) => setLive((x) => x + t));
+        const r = await askAssistant(history, step === 0 ? question : null, step === 0 ? attached : [], decisions, step, (t) => setLive((x) => x + t));
         setLive("");
         if (!r.ok) {
           if (r.retryAfterSec && retries < 3) {
@@ -98,6 +133,8 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
             continue;
           }
           saved = { ...saved, items: [...saved.items, { type: "error", text: tr(r.error) }] };
+          // the photos never reached the conversation: put them back so they need not be taken again
+          if (step === 0 && attached.length) { setPhotos(attached); setText(question); }
           break;
         }
         retries = 0;
@@ -120,11 +157,21 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
         items: c.items.map((i) => (i.type === "proposal" && i.card.id === card.id ? { ...i, state, result } : i)),
         decisions: state === "failed" ? c.decisions : [...c.decisions, { title: card.view.title, accepted: state === "applied", result }],
       };
-      try { sessionStorage.setItem(key, JSON.stringify(next)); } catch { /* ignore */ }
+      store(key, next);
       return next;
     });
     if (state === "applied") router.refresh();
   };
+
+  // cards that only add or change an entry, without warnings: a page of the agenda can bring many
+  const together = chat.items.flatMap((i) => (i.type === "proposal" && i.state === "pending" && i.card.view.batch && !i.card.view.warnings.length ? [i.card] : []));
+  const acceptTogether = () => startBulk(async () => {
+    // one after the other: two appointments of a new client must find the same client
+    for (const card of together) {
+      const r = await acceptProposal(card.token, false).catch(() => ({ ok: false, message: tr("Se cortó la conexión con el servidor.") }));
+      decide(card, r.ok ? "applied" : "failed", r.message);
+    }
+  });
 
   const examples = mode === "on"
     ? ["¿Qué citas hay mañana?", "Mueve la cita de las 11 de mañana a las 13:00", "¿Cuánto cobramos este mes?", "Sube el precio base del maquillaje social a $1,500"]
@@ -149,7 +196,7 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
               <div className="truncate text-xs text-muted">{tr(mode === "on" ? "Propone cambios; tú decides si se aplican" : "Solo consultas")}</div>
             </div>
             {chat.items.length > 0 && (
-              <button type="button" disabled={busy} onClick={() => save(EMPTY)} title={tr("Nueva conversación")} aria-label={tr("Nueva conversación")}
+              <button type="button" disabled={busy || bulk} onClick={() => save(EMPTY)} title={tr("Nueva conversación")} aria-label={tr("Nueva conversación")}
                 className="inline-flex size-7 items-center justify-center rounded-full bg-fill text-muted transition hover:bg-ink/10 hover:text-ink disabled:opacity-50"><Icon name="plus" size={14} stroke={2.4} /></button>
             )}
             <button type="button" onClick={() => setOpen(false)} aria-label={tr("Cerrar")}
@@ -160,6 +207,12 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
               <div className="space-y-3">
                 <p className="px-1 pt-2 text-[13px] text-muted"><T>Pregunta por citas, clientas, precios o números del estudio.</T></p>
                 <div className="overflow-hidden rounded-xl bg-surface shadow-[var(--shadow-card)]">
+                  {mode === "on" && (
+                    <button type="button" onClick={() => library.current?.click()}
+                      className="flex w-full items-center gap-2.5 border-b border-line/60 px-3.5 py-2.5 text-left text-[13px] transition hover:bg-fill">
+                      <span className="flex-1"><T>Pasa al calendario una foto de la agenda</T></span><Icon name="photo" size={15} className="text-muted" />
+                    </button>
+                  )}
                   {examples.map((e) => (
                     <button key={e} type="button" onClick={() => ask(tr(e))}
                       className="flex w-full items-center gap-2.5 border-b border-line/60 px-3.5 py-2.5 text-left text-[13px] transition last:border-0 hover:bg-fill">
@@ -170,11 +223,24 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
               </div>
             )}
             {chat.items.map((i, n) => (
-              i.type === "user" ? <div key={n} className="ml-auto w-fit max-w-[85%] rounded-[18px] rounded-br-md bg-primary px-3.5 py-2 text-[14px] leading-snug whitespace-pre-wrap text-white">{i.text}</div>
+              i.type === "user" ? <div key={n} className="ml-auto w-fit max-w-[85%] rounded-[18px] rounded-br-md bg-primary px-3.5 py-2 text-[14px] leading-snug whitespace-pre-wrap text-white">
+                  {!!i.photos?.length && (
+                    <div className={`flex flex-wrap gap-1.5 ${i.text ? "mb-2 pt-1" : "py-1"}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a small data: URL, nothing to optimize */}
+                      {i.photos.map((src, k) => <img key={k} src={src} alt={tr("Foto {n}", { n: k + 1 })} className="max-h-40 rounded-lg" />)}
+                    </div>
+                  )}
+                  {i.text}
+                </div>
               : i.type === "assistant" ? <div key={n} className="w-fit max-w-[92%] rounded-[18px] rounded-bl-md bg-surface px-3.5 py-2 text-[14px] leading-relaxed whitespace-pre-wrap shadow-[var(--shadow-card)]">{i.text}</div>
               : i.type === "error" ? <div key={n} role="alert" className="flex gap-2 rounded-xl bg-bad/10 px-3 py-2 text-[13px] text-bad"><Icon name="excl" size={15} className="mt-px shrink-0" /><span>{i.text}</span></div>
-              : <Proposal key={i.card.id} item={i} onDecide={decide} />
+              : <Proposal key={i.card.id} item={i} onDecide={decide} locked={bulk} />
             ))}
+            {together.length > 1 && !busy && (
+              <button type="button" className="btn btn-primary w-full" disabled={bulk} onClick={acceptTogether}>
+                {bulk ? tr("Aplicando…") : tr("Aceptar las {n} propuestas sin avisos", { n: together.length })}
+              </button>
+            )}
             {live && <div className="w-fit max-w-[92%] rounded-[18px] rounded-bl-md bg-surface px-3.5 py-2 text-[14px] leading-relaxed whitespace-pre-wrap shadow-[var(--shadow-card)]">{live}</div>}
             {busy && !live && (
               status ? <div className="px-1 text-[13px] text-muted">{status}</div>
@@ -184,12 +250,37 @@ export function AssistantPanel({ staffId, mode }: { staffId: string; mode: Assis
             )}
             <div ref={end} />
           </div>
-          <form className="px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-            <div className="flex items-end gap-1.5 rounded-[20px] bg-surface py-1 pr-1 pl-3.5 shadow-[var(--shadow-control)] focus-within:ring-2 focus-within:ring-primary/40">
+          <form className="px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); ask(text, photos); }}>
+            {photoError && <p role="alert" className="px-2 pb-1.5 text-xs text-bad">{photoError}</p>}
+            {(photos.length > 0 || reading) && (
+              <div className="flex items-center gap-2 px-1 pb-2">
+                {photos.map((p, n) => (
+                  <div key={n} className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a small data: URL, nothing to optimize */}
+                    <img src={p.preview} alt={tr("Foto {n}", { n: n + 1 })} className="size-16 rounded-lg object-cover shadow-[var(--shadow-card)]" />
+                    <button type="button" onClick={() => setPhotos((x) => x.filter((_, k) => k !== n))} aria-label={tr("Quitar foto {n}", { n: n + 1 })}
+                      className="absolute -top-1.5 -right-1.5 inline-flex size-6 items-center justify-center rounded-full bg-ink text-paper"><Icon name="close" size={11} stroke={2.6} /></button>
+                  </div>
+                ))}
+                {reading && <span role="status" className="text-xs text-muted"><T>Preparando foto…</T></span>}
+              </div>
+            )}
+            {/* naming the formats makes an iPhone hand over its HEIC photos as JPEG */}
+            <input ref={library} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-testid="assistant-photos"
+              onChange={(e) => { addPhotos([...(e.target.files ?? [])]); e.target.value = ""; }} />
+            <input ref={camera} type="file" accept="image/jpeg" capture="environment" hidden
+              onChange={(e) => { addPhotos([...(e.target.files ?? [])]); e.target.value = ""; }} />
+            <div className="flex items-end gap-1 rounded-[20px] bg-surface p-1 shadow-[var(--shadow-control)] focus-within:ring-2 focus-within:ring-primary/40">
+              {/* a computer has no camera app to open: there only the file picker is offered */}
+              <button type="button" disabled={busy || reading || photos.length >= MAX_PHOTOS} onClick={() => camera.current?.click()} aria-label={tr("Tomar foto")} title={tr("Tomar foto")}
+                className="hidden size-8 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-fill hover:text-ink disabled:opacity-40 pointer-coarse:inline-flex"><Icon name="camera" size={18} /></button>
+              <button type="button" disabled={busy || reading || photos.length >= MAX_PHOTOS} onClick={() => library.current?.click()} aria-label={tr("Subir fotos")} title={tr("Subir fotos")}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-fill hover:text-ink disabled:opacity-40"><Icon name="photo" size={18} /></button>
               <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={4000} aria-label={tr("Escribe tu pregunta…")} placeholder={tr("Escribe tu pregunta…")}
                 className="max-h-36 min-h-8 flex-1 resize-none border-0 bg-transparent py-1.5 text-[14px] leading-5 outline-none [field-sizing:content] placeholder:text-muted"
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text); } }} />
-              <button disabled={busy || !text.trim()} aria-label={tr("Enviar")} title={tr("Enviar")}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text, photos); } }}
+                onPaste={(e) => { const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/")); if (files.length) { e.preventDefault(); addPhotos(files); } }} />
+              <button disabled={busy || reading || bulk || (!text.trim() && !photos.length)} aria-label={tr("Enviar")} title={tr("Enviar")}
                 className="mb-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-white transition hover:bg-[color-mix(in_oklab,var(--color-primary)_86%,black)] disabled:bg-fill disabled:text-muted">
                 <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 16V4M5 9l5-5 5 5" /></svg>
               </button>
@@ -210,11 +301,12 @@ function Glyph({ className }: { className?: string }) {
   );
 }
 
-function Proposal({ item, onDecide }: { item: Extract<ChatItem, { type: "proposal" }>; onDecide: (c: ProposalCard, s: "applied" | "rejected" | "failed", result?: string) => void }) {
+function Proposal({ item, onDecide, locked }: { locked: boolean; item: Extract<ChatItem, { type: "proposal" }>; onDecide: (c: ProposalCard, s: "applied" | "rejected" | "failed", result?: string) => void }) {
   const { tr } = useTr();
   const { card } = item;
   const [notify, setNotify] = useState(false);
-  const [pending, start] = useTransition();
+  const [applying, start] = useTransition();
+  const pending = applying || locked;
   const accept = () => start(async () => {
     const r = await acceptProposal(card.token, notify);
     onDecide(card, r.ok ? "applied" : "failed", r.message);
@@ -227,7 +319,7 @@ function Proposal({ item, onDecide }: { item: Extract<ChatItem, { type: "proposa
         {card.view.lines.map((l) => (
           <div key={l.label}>
             <dt className="text-xs text-muted">{l.label}</dt>
-            <dd className="break-words"><span className="text-muted line-through">{l.before}</span> <span aria-hidden>→</span> <span className="font-medium">{l.after}</span></dd>
+            <dd className="break-words">{l.before && <><span className="text-muted line-through">{l.before}</span> <span aria-hidden>→</span> </>}<span className="font-medium">{l.after}</span></dd>
           </div>
         ))}
       </dl>
@@ -238,7 +330,7 @@ function Proposal({ item, onDecide }: { item: Extract<ChatItem, { type: "proposa
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="size-4 accent-primary" /><T>Avisar a la clienta del cambio</T></label>
           )}
           <div className="flex gap-2">
-            <button type="button" className="btn btn-primary btn-sm flex-1" disabled={pending} onClick={accept}>{tr(pending ? "Aplicando…" : "Aceptar")}</button>
+            <button type="button" className="btn btn-primary btn-sm flex-1" disabled={pending} onClick={accept}>{tr(applying ? "Aplicando…" : "Aceptar")}</button>
             <button type="button" className="btn btn-sm flex-1" disabled={pending} onClick={() => onDecide(card, "rejected")}><T>Rechazar</T></button>
           </div>
         </div>
