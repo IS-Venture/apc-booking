@@ -405,6 +405,8 @@ A new look for the staff app only, from the "Apple style" mockups. **The client 
 - **Client notices in one language**: when a template's English text is empty in Ajustes, an English-speaking client now gets the whole notice in Spanish (Spanish date, service and policy) instead of a Spanish text with English dates and an English policy. `noticeLocale()` in lib/notifications/notify.ts decides it per template; the template editor says so under "Texto (inglés)".
 - Still different from the mockups: the Inbox's "Más corto" draft button has no backend yet, so it is not shown. Ajustes shows no "cosas por revisar" count: the app has no list of missing settings yet.
 
+- **Asistente: fotos.** Staff can take a photo (on phones), upload up to 4, or paste one in the chat: a page of the paper agenda, a list, a screenshot. Claude reads it and proposes the appointments, blocks or changes; what is missing or unclear it asks for in one list. Nothing is saved until the cards are accepted; cards without warnings can be accepted together. A new appointment's card warns about clashes, days off, a client who already exists or already has an appointment that day. A deposit already paid is recorded with its date and method, without messaging the client. Photos are shrunk in the browser and are not stored on the server; they go to Claude with the conversation (the privacy notice says so). **Not tested with the real Claude API yet** (no key here; the flow was checked with a stand-in): try a few real agenda pages before relying on it.
+
 ### 17. Services booked together and suggestions ✅ (added after the spec)
 
 **Built**

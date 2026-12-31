@@ -7,14 +7,14 @@ vi.mock("@/lib/auth/session", () => ({ requireStaff: async () => current.staff, 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 import { and, eq, sql } from "drizzle-orm";
 import { asStaff, db } from "@/lib/db";
-import { appointmentChanges, appointments, artistCommissions, auditLog, bridalInquiries, quoteExtras, quoteLines, quotes, services, staffUsers } from "@/db/schema";
+import { appointmentChanges, appointments, artistCommissions, auditLog, bridalInquiries, chatNotices, clients, emailLog, paymentInstallments, payments, quoteExtras, quoteLines, quotes, services, staffUsers } from "@/db/schema";
 import { effectivePermissions } from "@/lib/auth/permissions";
 import { runTool, toolsFor, type ToolWho } from "@/lib/assistant/tools";
 import { acceptAsStaff, applyProposal, readProposal } from "@/lib/assistant/proposals";
 import { getSettings } from "@/lib/settings";
 import { localDate, localTime } from "@/lib/time";
 import type { ProposalCard } from "@/lib/assistant/types";
-import { artistId, uniq } from "./helpers";
+import { artistId, nextWeekday, serviceId, uniq } from "./helpers";
 import { createAppointment } from "@/lib/calendar";
 import { zonedDateTime } from "@/lib/time";
 
@@ -218,5 +218,61 @@ describe("assistant: the website's forms", () => {
     const c = await card(owner, "propose_website_action", { action: "set_commission", fields: { artistId: await artistId("Daniela"), percent: 150 } });
     await expect(acceptWebsite(owner, c)).rejects.toThrow(/Comisión inválida/);
     await expect(acceptWebsite(owner, c)).rejects.toThrow(/Comisión inválida/); // not "already applied"
+  });
+});
+
+describe("assistant: a page of the paper agenda", () => {
+  const create = (w: ToolWho, fields: Record<string, unknown>) => runTool(toolsFor(w, "on"), w, "propose_website_action", { action: "create_appointment", fields });
+
+  it("what is missing goes back to the model instead of becoming a card", async () => {
+    const owner = await who("ines@example.com");
+    const full = { artistId: await artistId("Carla"), date: nextWeekday(6, 400), time: "10:00", serviceId: await serviceId("Maquillaje social"), clientName: uniq("Lucía ") };
+    expect(await create(owner, { ...full, artistId: "" })).toEqual({ error: "Elige una artista y una hora" });
+    expect(await create(owner, { ...full, time: "" })).toEqual({ error: "Elige una artista y una hora" });
+    expect(await create(owner, { ...full, date: "" })).toEqual({ error: "Elige la fecha" });
+    expect(await create(owner, { ...full, serviceId: "" })).toEqual({ error: "Falta la duración" });
+    expect(await create(owner, { ...full, depositPaid: 1500 })).toEqual({ error: "Elige un método de pago" });
+    expect(await create(owner, { ...full, depositPaid: 1500, depositMethod: "cash" })).toEqual({ error: expect.stringContaining("fecha en que se recibió") });
+    expect(await create(owner, { ...full, depositPaid: 1500, depositMethod: "cash", depositPaidOn: "2026-01-10", requestDeposit: true })).toEqual({ error: expect.stringContaining("no hace falta pedirlo") });
+  });
+
+  it("makeup and hair of a new client: one client, two appointments, deposits recorded, nothing sent", async () => {
+    const owner = await who("ines@example.com");
+    const name = uniq("Renata Prueba ");
+    const date = nextWeekday(6, 400);
+    const base = { date, clientName: name, depositMethod: "external_transfer", depositPaidOn: "2026-01-10" };
+    const makeup = await card(owner, "propose_website_action", { action: "create_appointment", fields: { ...base, artistId: await artistId("Carla"), serviceId: await serviceId("Maquillaje social"), time: "08:00", price: 21000, depositPaid: 10500 } });
+    const hair = await card(owner, "propose_website_action", { action: "create_appointment", fields: { ...base, artistId: await artistId("Itzel"), serviceId: await serviceId("Peinado"), time: "10:00", price: 4160, depositPaid: 2080 } });
+    expect(makeup.view.batch).toBe(true);
+    expect(makeup.view.title).toContain(name);
+    expect(makeup.view.lines).toContainEqual({ label: "Anticipo ya recibido", before: "", after: "$10,500" });
+    expect(makeup.view.lines).toContainEqual({ label: "Método del anticipo", before: "", after: "Transferencia a cuenta del estudio" });
+    const count = async () => [(await db.select().from(emailLog)).length, (await db.select().from(chatNotices)).length];
+    const sent = await count();
+    await acceptWebsite(owner, makeup);
+    await acceptWebsite(owner, hair);
+    expect(await count()).toEqual(sent);
+
+    const found = await db.select().from(clients).where(eq(clients.fullName, name));
+    expect(found).toHaveLength(1);
+    const appts = await db.select().from(appointments).where(eq(appointments.clientId, found[0].id)).orderBy(appointments.startsAt);
+    expect(appts.map((a) => [localTime(a.startsAt), a.priceCents, a.status])).toEqual([["08:00", 2100000, "confirmed"], ["10:00", 416000, "confirmed"]]);
+    const inst = await db.select().from(paymentInstallments).where(eq(paymentInstallments.ownerId, appts[0].id));
+    expect(inst).toMatchObject([{ kind: "deposit", amountCents: 1050000, paidCents: 1050000, status: "paid" }]);
+    const [pay] = await db.select().from(payments).where(eq(payments.installmentId, inst[0].id));
+    expect(pay).toMatchObject({ method: "external_transfer", amountCents: 1050000, recordedBy: owner.id });
+    expect(localDate(pay.receivedAt)).toBe("2026-01-10");
+
+    // the same page again: the card warns about the time taken, and about the client's other appointment
+    const again = await card(owner, "propose_website_action", { action: "create_appointment", fields: { artistId: await artistId("Carla"), serviceId: await serviceId("Maquillaje social"), date, time: "08:00", clientId: found[0].id } });
+    expect(again.view.warnings.join(" ")).toMatch(/Se cruza con otra cita.*ya tiene una cita ese día a las 08:00/);
+    const sameName = await card(owner, "propose_website_action", { action: "create_appointment", fields: { artistId: await artistId("Carla"), serviceId: await serviceId("Maquillaje social"), date, time: "14:00", clientName: name } });
+    expect(sameName.view.warnings.join(" ")).toMatch(/Ya hay una clienta con ese nombre/);
+  });
+
+  it("a card that would message the client says so", async () => {
+    const owner = await who("ines@example.com");
+    const c = await card(owner, "propose_website_action", { action: "create_appointment", fields: { artistId: await artistId("Carla"), serviceId: await serviceId("Maquillaje social"), date: nextWeekday(6, 407), time: "10:00", clientName: uniq("Ana "), requestDeposit: true } });
+    expect(c.view.warnings).toContain("Al aceptar se envía a la clienta.");
   });
 });

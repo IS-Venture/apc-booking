@@ -6,7 +6,7 @@
  * It describes what the app really collects and which services receive it: when that changes (a new form field, a new
  * provider), change both languages here and PRIVACY_UPDATED. The studio's own details come from Ajustes → Estudio.
  */
-export const PRIVACY_UPDATED = "2026-12-28";
+export const PRIVACY_UPDATED = "2026-12-31";
 
 export type PrivacyBlock = string | string[];
 export type PrivacySection = { title: string; body: PrivacyBlock[] };
@@ -63,7 +63,7 @@ export const PRIVACY: Record<"es" | "en", { title: string; updated: string; offi
           "Stripe: cobro con tarjeta y transferencia SPEI.",
           "Zernio y Meta (WhatsApp e Instagram): envío y recepción de mensajes.",
           "Resend: envío de correos.",
-          "Anthropic (Claude): inteligencia artificial que clasifica mensajes, sugiere borradores de respuesta, revisa cotizaciones y ayuda al equipo a consultar la agenda. Una persona del estudio revisa cada borrador antes de enviarlo.",
+          "Anthropic (Claude): inteligencia artificial que clasifica mensajes, sugiere borradores de respuesta, revisa cotizaciones y ayuda al equipo a consultar la agenda y a pasar a ella lo que lee en fotos que el estudio le envía, como una página de su agenda de papel. Una persona del estudio revisa cada borrador antes de enviarlo.",
         ],
         "Algunos de estos proveedores guardan o procesan la información fuera de México. Stripe y Meta también tratan ciertos datos por su cuenta, según sus propios avisos de privacidad.",
         "Fuera de esto, sólo transferimos tus datos sin pedirte consentimiento en los casos que permite la ley, por ejemplo cuando los requiere una autoridad competente o cuando es necesario para cumplir lo que contrataste.",
@@ -143,7 +143,7 @@ export const PRIVACY: Record<"es" | "en", { title: string; updated: string; offi
           "Stripe: card and SPEI bank transfer payments.",
           "Zernio and Meta (WhatsApp and Instagram): sending and receiving messages.",
           "Resend: sending emails.",
-          "Anthropic (Claude): artificial intelligence that sorts messages, suggests draft replies, checks quotes and helps the team look things up in the calendar. A person at the studio reviews every draft before it is sent.",
+          "Anthropic (Claude): artificial intelligence that sorts messages, suggests draft replies, checks quotes and helps the team look things up in the calendar and copy into it what it reads in photos the studio sends it, such as a page of its paper agenda. A person at the studio reviews every draft before it is sent.",
         ],
         "Some of these providers store or process information outside Mexico. Stripe and Meta also process some data on their own account, under their own privacy notices.",
         "Beyond this, we only transfer your data without asking for your consent in the cases the law allows, for example when a competent authority requires it or when it is necessary to deliver what you contracted.",

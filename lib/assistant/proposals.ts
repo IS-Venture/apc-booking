@@ -8,22 +8,23 @@ import "server-only";
  */
 import { randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
-import { and, eq, gt, inArray, lt, ne } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, lt, ne } from "drizzle-orm";
 import { appointments, artists, assistantProposals, bridalInquiries, clients, conversations, destinations, quotes, services, staffUsers, timeOff, workingHours } from "@/db/schema";
 import { asStaff, type Tx } from "../db";
 import { WEBSITE_ACTIONS, inquiryOfQuote, runWebsiteAction, toFormValue, type FormFields } from "./website-actions";
 import { audit } from "../audit";
 import { can, type HasPermissions } from "../auth/permissions";
-import { editAppointment, setAppointmentStatus, QUICK_STATUSES } from "../calendar";
+import { clientMatches, editAppointment, setAppointmentStatus, QUICK_STATUSES } from "../calendar";
 import { SETTING_DEFS, canEditSettingGroup, coerceSetting, getSettings, settingCategory, writeSetting, type SettingKey } from "../settings";
 import { ENTITIES, coerceEntity, formatRanges, type EntityKey } from "../admin/entities";
 import { saveEntityRow } from "../admin/save-entity";
 import { scheduleWarnings } from "../availability/schedule-warnings";
-import { localDate, localTime, zonedDateTime } from "../time";
-import { centsToInput, fmtDateTime, money } from "../format";
+import { dayBounds, localDate, localTime, zonedDateTime } from "../time";
+import { centsToInput, fmtDateTime, money, parseMoneyToCents } from "../format";
 import { trStaff } from "../staff-i18n";
 import { t as tEnum } from "../i18n";
 import { sendRescheduleNotice } from "../payments/service";
+import { MANUAL_METHODS } from "../payments/corrections";
 import type { ProposalCard, ProposalView } from "./types";
 
 type Lang = "es" | "en";
@@ -78,6 +79,22 @@ export type AppointmentChangeInput = {
   price_pesos?: number | null; notes?: string | null; location?: "studio" | "on_site"; address?: string | null; reason?: string | null;
 };
 
+/** Why a time may not suit the artist: day off, outside her hours, over her time off, or taken. */
+async function slotWarnings(tx: Tx, L: Lang, p: { artistId: string; start: Date; end: Date; blockedUntil: Date; except?: string }): Promise<string[]> {
+  const tr = (s: string, v?: Record<string, string | number>) => trStaff(s, L, v);
+  const out: string[] = [];
+  const hours = await tx.select().from(workingHours).where(eq(workingHours.artistId, p.artistId));
+  const off = await tx.select().from(timeOff).where(and(eq(timeOff.artistId, p.artistId), lt(timeOff.startsAt, p.end), gt(timeOff.endsAt, p.start)));
+  for (const w of scheduleWarnings({ date: localDate(p.start), start: p.start, end: p.end, hours, timeOff: off.map((o) => ({ start: o.startsAt, end: o.endsAt, label: o.reason || trStaff(({ time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" } as Record<string, string>)[o.kind] ?? o.kind, L) })) })) {
+    out.push(w.kind === "day_off" ? tr("Ese día la artista no trabaja.") : w.kind === "outside_hours" ? tr("Fuera del horario de la artista.") : tr("Se cruza con un bloqueo de la artista: {label}", { label: w.label }));
+  }
+  const clash = await tx.select({ id: appointments.id }).from(appointments).where(and(
+    eq(appointments.artistId, p.artistId), p.except ? ne(appointments.id, p.except) : undefined, ne(appointments.status, "cancelled"),
+    lt(appointments.startsAt, p.blockedUntil), gt(appointments.blockedUntil, p.start)));
+  if (clash.length) out.push(tr("Se cruza con otra cita de la artista: no se podrá guardar."));
+  return out;
+}
+
 export async function proposeAppointmentChange(tx: Tx, who: Who, i: AppointmentChangeInput): Promise<ProposalCard> {
   const L = who.language;
   if (!can(who, "calendar.edit")) throw new Error("Tu acceso no permite cambiar citas.");
@@ -123,27 +140,19 @@ export async function proposeAppointmentChange(tx: Tx, who: Who, i: AppointmentC
   row("Notas", before.notes ?? "—", edit.notes ?? "—");
   if (!lines.length) throw new Error("La propuesta no cambia nada de la cita.");
 
-  // same warnings as the calendar's reschedule dialog: day off, outside her hours, over her time off
+  // same warnings as the calendar's reschedule dialog
   const start = new Date(edit.startsAt);
   const end = new Date(+start + edit.durationMin * 60_000);
   const slotChanged = edit.startsAt !== before.startsAt || edit.artistId !== before.artistId || edit.durationMin !== before.durationMin;
   const warnings: string[] = [];
   if (slotChanged) {
-    const hours = await tx.select().from(workingHours).where(eq(workingHours.artistId, edit.artistId));
-    const off = await tx.select().from(timeOff).where(and(eq(timeOff.artistId, edit.artistId), lt(timeOff.startsAt, end), gt(timeOff.endsAt, start)));
-    for (const w of scheduleWarnings({ date: localDate(start), start, end, hours, timeOff: off.map((o) => ({ start: o.startsAt, end: o.endsAt, label: o.reason || trStaff(({ time_off: "Libre", training: "Capacitación", travel: "Viaje", block: "Bloqueo" } as Record<string, string>)[o.kind] ?? o.kind, L) })) })) {
-      warnings.push(w.kind === "day_off" ? tr("Ese día la artista no trabaja.") : w.kind === "outside_hours" ? tr("Fuera del horario de la artista.") : tr("Se cruza con un bloqueo de la artista: {label}", { label: w.label }));
-    }
-    const clash = await tx.select({ id: appointments.id }).from(appointments).where(and(
-      eq(appointments.artistId, edit.artistId), ne(appointments.id, a.id), ne(appointments.status, "cancelled"),
-      lt(appointments.startsAt, new Date(+end + (+a.blockedUntil - +a.endsAt))), gt(appointments.blockedUntil, start)));
-    if (clash.length) warnings.push(tr("Se cruza con otra cita de la artista: no se podrá guardar."));
+    warnings.push(...await slotWarnings(tx, L, { artistId: edit.artistId, start, end, blockedUntil: new Date(+end + (+a.blockedUntil - +a.endsAt)), except: a.id }));
     if (start < new Date()) warnings.push(tr("La nueva hora ya pasó."));
   }
   const title = tr("Cambiar la cita de {client} del {when}", { client: client?.name ?? tr("Sin clienta"), when: when(before.startsAt) });
   const reason = i.reason?.trim().slice(0, 500) || null;
   return sign(who.id, { kind: "appointment", appointmentId: a.id, edit, before, reason },
-    { title, lines, warnings, canNotify: slotChanged && !!a.clientId && a.status !== "cancelled" });
+    { title, lines, warnings, canNotify: slotChanged && !!a.clientId && a.status !== "cancelled", batch: true });
 }
 
 export async function proposeAppointmentStatus(tx: Tx, who: Who, i: { appointment_id: string; status: (typeof QUICK_STATUSES)[number]; reason?: string | null }): Promise<ProposalCard> {
@@ -333,6 +342,45 @@ const showForm = (v: string | string[] | undefined, names: Record<string, string
   return list.map((x) => (x === "on" ? trStaff("Sí", L) : names[x] ?? x)).join(", ");
 };
 
+/**
+ * A new appointment, before its card is shown: what is missing is an error the model reads (so it asks instead
+ * of leaving the person a card that cannot be saved), and what looks odd is a warning on the card.
+ */
+async function checkNewAppointment(tx: Tx, who: Who, f: FormFields): Promise<string[]> {
+  const L = who.language;
+  const v = (k: string) => one(f[k]).trim();
+  const [artist] = UUID.test(v("artistId")) ? await tx.select({ id: artists.id }).from(artists).where(and(eq(artists.id, v("artistId")), eq(artists.active, true))) : [];
+  if (!artist || !/^\d{1,2}:\d{2}$/.test(v("time"))) throw new Error("Elige una artista y una hora");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v("date"))) throw new Error("Elige la fecha");
+  const [svc] = UUID.test(v("serviceId")) ? await tx.select().from(services).where(eq(services.id, v("serviceId"))) : [];
+  if (v("serviceId") && !svc) throw new Error("Servicio no encontrado");
+  const duration = Number(v("durationMin")) || svc?.durationMin;
+  if (!duration || duration <= 0) throw new Error("Falta la duración");
+  if (v("depositPaid")) {
+    if (!can(who, "payments.record")) throw new Error("No tienes permiso para registrar pagos");
+    if (v("requestDeposit")) throw new Error("El anticipo ya se recibió: no hace falta pedirlo");
+    if (parseMoneyToCents(v("depositPaid")) <= 0) throw new Error("Escribe un monto válido");
+    if (!(MANUAL_METHODS as readonly string[]).includes(v("depositMethod"))) throw new Error("Elige un método de pago");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v("depositPaidOn")) || v("depositPaidOn") > localDate(new Date())) throw new Error("Falta la fecha en que se recibió el anticipo");
+  }
+
+  const start = zonedDateTime(v("date"), v("time").padStart(5, "0"));
+  const end = new Date(+start + duration * 60_000);
+  const warnings = await slotWarnings(tx, L, { artistId: artist.id, start, end, blockedUntil: new Date(+end + (svc?.bufferMin ?? 0) * 60_000) });
+  if (start < new Date()) warnings.push(trStaff("Esa fecha y hora ya pasaron.", L));
+  if (v("depositPaid") && v("price") && parseMoneyToCents(v("depositPaid")) > parseMoneyToCents(v("price"))) warnings.push(trStaff("El anticipo es mayor que el precio.", L));
+  if (v("requestDeposit")) warnings.push(trStaff("Al aceptar se envía a la clienta.", L));
+  if (UUID.test(v("clientId"))) {
+    const day = dayBounds(v("date"));
+    const [other] = await tx.select({ s: appointments.startsAt }).from(appointments).where(and(eq(appointments.clientId, v("clientId")), ne(appointments.status, "cancelled"), gte(appointments.startsAt, day.start), lt(appointments.startsAt, day.end))).limit(1);
+    if (other) warnings.push(trStaff("La clienta ya tiene una cita ese día a las {time}.", L, { time: localTime(other.s) }));
+  } else if (v("clientName") && !v("clientPhone") && !v("clientInstagram") && !v("clientEmail")) {
+    const [known] = await tx.select({ id: clients.id }).from(clients).where(clientMatches(v("clientName"))).limit(1);
+    if (known) warnings.push(trStaff("Ya hay una clienta con ese nombre; al aceptar se crea otra ficha.", L));
+  }
+  return warnings;
+}
+
 export async function proposeWebsiteAction(tx: Tx, who: Who, i: { action: string; fields: Record<string, unknown> }): Promise<ProposalCard> {
   const L = who.language;
   const a = WEBSITE_ACTIONS[i.action];
@@ -359,14 +407,31 @@ export async function proposeWebsiteAction(tx: Tx, who: Who, i: { action: string
     if ((m = /^price_(.+)$/.exec(k))) return `${trStaff("Precio", L)} · ${names[m[1]] ?? m[1]}`;
     return k;
   };
+  const isNew = i.action === "create_appointment";
+  // several of these cards come together from one photo: values and title as people read them
+  const show = (k: string, v: string | string[] | undefined) => {
+    const x = one(v);
+    if (isNew && x) {
+      if (k === "price" || k === "depositPaid") return money(parseMoneyToCents(x));
+      if ((k === "date" || k === "depositPaidOn") && /^\d{4}-\d{2}-\d{2}$/.test(x)) return fmtDateTime(zonedDateTime(x, "12:00"), "EEE d MMM yyyy", L);
+      if (k === "depositMethod") return tEnum("method", x, L);
+      if (k === "status") return tEnum("appointmentStatus", x, L);
+      if (k === "location") return tEnum("location", x, L);
+    }
+    return showForm(v, names, L);
+  };
   const same = (x: string | string[] | undefined, y: string | string[] | undefined) => JSON.stringify(x ?? "") === JSON.stringify(y ?? "");
   const lines = Object.keys(given)
     .filter((k) => !before || !same(before[k], given[k]) || ["id", "artistId", "quoteId"].includes(k))
-    .map((k) => ({ label: label(k), before: before && !["id", "artistId", "quoteId", "inquiryId"].includes(k) ? showForm(before[k], names, L) : "", after: showForm(given[k], names, L) }));
+    .map((k) => ({ label: label(k), before: before && !["id", "artistId", "quoteId", "inquiryId"].includes(k) ? show(k, before[k]) : "", after: show(k, given[k]) }));
   if (before && !Object.keys(given).some((k) => !same(before[k], given[k]))) throw new Error("La propuesta no cambia nada.");
+  const warnings = a.sendsToClient ? [trStaff("Al aceptar se envía a la clienta.", L)] : isNew ? await checkNewAppointment(tx, who, fields) : [];
+  const title = !isNew ? trStaff(a.title, L) : trStaff("Crear cita de {client}: {when}", L, {
+    client: names[one(fields.clientId)] || one(fields.clientName) || trStaff("Sin clienta", L),
+    when: fmtDateTime(zonedDateTime(one(fields.date), one(fields.time).padStart(5, "0")), L === "en" ? "EEE MMM d, HH:mm" : "EEE d MMM, HH:mm", L),
+  });
   const view: ProposalView = {
-    title: trStaff(a.title, L), lines,
-    warnings: a.sendsToClient ? [trStaff("Al aceptar se envía a la clienta.", L)] : [], canNotify: false,
+    title, lines, warnings, canNotify: false, batch: a.batch,
   };
   return sign(who.id, { kind: "website", action: i.action, fields, before }, view);
 }
