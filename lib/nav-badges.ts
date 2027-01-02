@@ -1,9 +1,10 @@
 /** Counts next to the staff sidebar entries. */
-import { and, count, eq, gte, lte, ne } from "drizzle-orm";
+import { and, count, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import type { Executor } from "./db";
 import { can, type HasPermissions } from "./auth/permissions";
 import { appointments, bridalInquiries, conversations, paymentInstallments } from "@/db/schema";
 import { getSettings } from "./settings";
+import { UNANSWERED_STAGES } from "./bridal/attention";
 import { dayBounds, todayLocal } from "./time";
 
 /**
@@ -22,7 +23,7 @@ export async function navBadges(tx: Executor, staff: HasPermissions, now = new D
     alerts["/inbox"] = late.n;
   }
   if (can(staff, "brides")) {
-    const [brides] = await tx.select({ n: count() }).from(bridalInquiries).where(eq(bridalInquiries.stage, "new_inquiry"));
+    const [brides] = await tx.select({ n: count() }).from(bridalInquiries).where(inArray(bridalInquiries.stage, [...UNANSWERED_STAGES]));
     counts["/brides"] = brides.n;
   }
   if (can(staff, "calendar.view") || can(staff, "calendar.own")) {

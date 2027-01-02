@@ -3,7 +3,7 @@ import { and, asc, count, eq, gt, gte, inArray, isNull, lte, ne, or } from "driz
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
-import { appointments, artists, bridalInquiries, clients, conversations, paymentInstallments, payments, quotes, services, tasks } from "@/db/schema";
+import { appointments, artists, clients, conversations, paymentInstallments, payments, quotes, services, tasks } from "@/db/schema";
 import { sum } from "drizzle-orm";
 import { PageHeader, Card, Empty, Stat, Flash, clsx } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
@@ -11,6 +11,7 @@ import { doneTask } from "./actions";
 import { NoticeList } from "./notices";
 import { pendingNotices } from "@/lib/notifications/notices";
 import { paymentBadges, paymentStates, serviceNameIn } from "@/lib/calendar";
+import { bridesToAttend } from "@/lib/bridal/attention";
 import { getSettings } from "@/lib/settings";
 import { dayBounds, todayLocal, addDays, zonedDateTime, timeToMinutes, minutesToTime, localTime } from "@/lib/time";
 import { groupTodos, nextAppointment, TODO_GROUPS, type TodoItem, type TodoKind, type TodoGroup } from "@/lib/today";
@@ -63,8 +64,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       collected: can(staff, "payments.view") ? Number((await tx.select({ n: sum(payments.amountCents) }).from(payments).where(and(gte(payments.receivedAt, start), lte(payments.receivedAt, end))))[0].n ?? 0) : null,
       inbox: can(staff, "inbox") ? await tx.select({ c: conversations, name: clients.fullName }).from(conversations).leftJoin(clients, eq(clients.id, conversations.clientId)).where(eq(conversations.status, "needs_reply")).orderBy(asc(conversations.lastInboundAt)).limit(8) : [],
       tasks: await tx.select().from(tasks).where(and(isNull(tasks.doneAt), lte(tasks.dueAt, end), or(isNull(tasks.assigneeId), eq(tasks.assigneeId, staff.id)))).orderBy(asc(tasks.dueAt)).limit(30),
-      brides: can(staff, "brides") ? await tx.select({ i: bridalInquiries, name: clients.fullName }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
-        .where(or(eq(bridalInquiries.stage, "new_inquiry"), and(lte(bridalInquiries.nextActionAt, end), inArray(bridalInquiries.stage, ["quote_drafted", "quote_sent", "accepted", "deposit_paid", "balance_due", "date_taken"])))).orderBy(asc(bridalInquiries.nextActionAt)).limit(12) : [],
+      brides: can(staff, "brides") ? await bridesToAttend(tx, end) : [],
       notices: can(staff, "inbox") ? await pendingNotices(tx) : [],
       artists: await tx.select({ id: artists.id, name: artists.name, color: artists.color }).from(artists).where(eq(artists.active, true)).orderBy(asc(artists.sort), asc(artists.name)),
       due: can(staff, "payments.view") ? await tx.select({ i: paymentInstallments, name: clients.fullName }).from(paymentInstallments).leftJoin(clients, eq(clients.id, paymentInstallments.clientId))
@@ -101,7 +101,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     ...d.brides.map(({ i, name }): TodoItem => ({
       key: `bride-${i.id}`, kind: "bride", urgent: false, at: i.nextActionAt, href: `/brides/${i.id}`,
       title: name, detail: sep(i.nextAction ? tr(i.nextAction) : te("stage", i.stage), tr("Boda {date}", { date: fd(i.weddingDate, "d MMM yyyy") })),
-      tag: { label: tr("Novia"), tone: "novia" }, action: i.stage === "new_inquiry" ? tr("Cotizar") : tr("Abrir"),
+      tag: { label: tr("Novia"), tone: "novia" }, action: i.stage === "new_inquiry" ? tr("Cotizar") : i.stage === "quote_drafted" ? tr("Revisar") : tr("Abrir"),
     })),
     ...(d.draftQuotes > 0 ? [{ key: "drafts", kind: "review", urgent: false, at: null, href: "/brides", title: `${d.draftQuotes} ${tr("cotización(es) en borrador por revisar y enviar")}`, action: tr("Revisar") } satisfies TodoItem] : []),
     ...(d.unmatched > 0 ? [{ key: "unmatched", kind: "review", urgent: false, at: null, href: "/payments?tab=unmatched", title: `${d.unmatched} ${tr("pago(s) sin asignar a una clienta")}`, action: tr("Revisar") } satisfies TodoItem] : []),
@@ -293,7 +293,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         {can(staff, "brides") && (
           <Card title="Novias que piden algo" actions={<Link className="text-accent" href="/brides"><T>Abrir tablero</T></Link>}>
             {d.brides.length ? (
-              <ul className="-m-4 [&>li+li]:border-t [&>li+li]:border-line">{d.brides.map(({ i, name }) => {
+              <ul className="-m-4 [&>li+li]:border-t [&>li+li]:border-line">{d.brides.slice(0, 12).map(({ i, name }) => {
                 const late = i.stage === "new_inquiry" || (i.nextActionAt && +i.nextActionAt <= +end);
                 return <li key={i.id} className="ml-3.5"><Link href={`/brides/${i.id}`} className="-ml-3.5 flex items-center gap-3 px-3.5 py-2.5 hover:opacity-80">
                   <b className="min-w-0 flex-1 truncate font-semibold">{name}</b>
