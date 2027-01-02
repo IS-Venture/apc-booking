@@ -2,6 +2,7 @@
 import { and, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { Executor } from "../db";
 import { appointments, bridalBookings, bridalInquiries, clients, paymentInstallments, quotes } from "@/db/schema";
+import { brideNameSql } from "../bridal/bride-name";
 import { releaseExpiredHolds } from "../calendar";
 import { recomputeInstallment, payUrl, manageUrl } from "../payments/service";
 import { installmentLabel } from "../payments/labels";
@@ -56,7 +57,7 @@ export async function jobPayments(ex: Executor, today = todayLocal()) {
 export async function jobQuotes(ex: Executor, today = todayLocal()) {
   const s = await getSettings(ex);
   let followups = 0, expired = 0;
-  const sent = await ex.select({ q: quotes, i: bridalInquiries, name: clients.fullName }).from(quotes)
+  const sent = await ex.select({ q: quotes, i: bridalInquiries, name: brideNameSql }).from(quotes)
     .innerJoin(bridalInquiries, eq(bridalInquiries.id, quotes.inquiryId)).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
     .where(eq(quotes.status, "sent"));
   for (const { q, i, name } of sent) {
@@ -84,7 +85,7 @@ export async function jobQuotes(ex: Executor, today = todayLocal()) {
  * link closes. Staff get a task, since she had already said yes. Any money at all keeps the quote.
  */
 async function expireUnpaidDeposits(ex: Executor, today: string, s: Settings): Promise<number> {
-  const accepted = await ex.select({ q: quotes, i: bridalInquiries, name: clients.fullName }).from(quotes)
+  const accepted = await ex.select({ q: quotes, i: bridalInquiries, name: brideNameSql }).from(quotes)
     .innerJoin(bridalInquiries, eq(bridalInquiries.id, quotes.inquiryId)).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
     .where(and(eq(quotes.status, "accepted"), eq(bridalInquiries.stage, "accepted")));
   let expired = 0;

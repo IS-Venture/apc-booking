@@ -1,7 +1,7 @@
 import { eq, or, sql } from "drizzle-orm";
 import { isUniqueViolation, type Executor } from "../db";
 import { appointments, bridalBookings, bridalInquiries, chatNotices, clients, conversations, paymentInstallments, payments } from "@/db/schema";
-import { normalizeEmail, normalizeHandle, normalizePhone } from "./normalize";
+import { normalizeEmail, normalizeHandle, normalizePhone, sameName } from "./normalize";
 
 export type ClientInput = { fullName?: string | null; phone?: string | null; instagram?: string | null; email?: string | null; whatsappBsuid?: string | null; source?: string | null; language?: "es" | "en" | null };
 
@@ -21,7 +21,9 @@ export async function findClient(ex: Executor, input: ClientInput) {
   }
   if (email) {
     const [hit] = await ex.select().from(clients).where(sql`lower(${clients.email}) = ${email}`).limit(1);
-    if (hit) return hit;
+    // the same email with another phone and another name is another person (emails are not unique): her phone would be lost
+    const other = !!hit && !!phone && !!hit.phoneE164 && hit.phoneE164 !== phone && !!input.fullName && !sameName(hit.fullName, input.fullName);
+    if (hit && !other) return hit;
   }
   return null;
 }

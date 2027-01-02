@@ -1,5 +1,6 @@
 "use server";
-import { and, asc, desc, eq, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, notInArray, or } from "drizzle-orm";
+import { brideNameSql } from "@/lib/bridal/bride-name";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { asStaff } from "@/lib/db";
@@ -28,8 +29,8 @@ export async function quickSearch(q: string): Promise<{ next: SearchHit | null; 
         out.push({ kind: "appt", id: a.id, href: `/calendar/${a.id}`, name: a.clientName, at: a.startsAt.toISOString(), status: a.status, service: a.serviceName, serviceEn: a.serviceNameEn, bridal: a.bridal, upcoming: +a.startsAt >= +now && a.status !== "cancelled" });
     }
     if (can(staff, "brides")) {
-      const rows = await tx.select({ i: bridalInquiries, name: clients.fullName }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
-        .where(and(clientMatches(text), notInArray(bridalInquiries.stage, ["lost", "wedding_done"]))).orderBy(asc(bridalInquiries.weddingDate)).limit(5);
+      const rows = await tx.select({ i: bridalInquiries, name: brideNameSql }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
+        .where(and(or(clientMatches(text), ilike(brideNameSql, `%${text.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)), notInArray(bridalInquiries.stage, ["lost", "wedding_done"]))).orderBy(asc(bridalInquiries.weddingDate)).limit(5);
       for (const { i, name } of rows)
         out.push({ kind: "bride", id: i.id, href: `/brides/${i.id}`, name, weddingDate: i.weddingDate, stage: i.stage, nextAction: i.nextAction, nextActionAt: i.nextActionAt?.toISOString() ?? null });
     }

@@ -3,7 +3,8 @@
  * deposit does (./booking.ts). Staff see them as "posibles novias" on the calendar, a bride sees an
  * honest notice on her quote, and a quote that can no longer turn into a booking stops taking payments.
  */
-import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { brideNameSql, formNameOf } from "./bride-name";
 import type { Executor } from "../db";
 import { bridalInquiries, bridalInquiryArtists, clients, quotes, type QuoteStatus, type Stage } from "@/db/schema";
 import { activeBookingOf, inquiryDay, OPEN_STAGES } from "./service";
@@ -40,7 +41,7 @@ export async function potentialBrides(ex: Executor, p: { from: string; to: strin
   const today = p.today ?? todayLocal();
   const from = p.from > today ? p.from : today;
   if (p.to < from) return [];
-  const rows = await ex.select({ i: bridalInquiries, name: clients.fullName }).from(bridalInquiries).leftJoin(clients, eq(clients.id, bridalInquiries.clientId))
+  const rows = await ex.select({ i: bridalInquiries, name: brideNameSql }).from(bridalInquiries).leftJoin(clients, eq(clients.id, bridalInquiries.clientId))
     .where(and(gte(bridalInquiries.weddingDate, from), lte(bridalInquiries.weddingDate, p.to), inArray(bridalInquiries.stage, [...OPEN_STAGES])));
   if (!rows.length) return [];
   const ids = rows.map((r) => r.i.id);
@@ -61,12 +62,12 @@ export async function potentialBrides(ex: Executor, p: { from: string; to: strin
 
 /**
  * Whether another bride has a live quote for the same date with this bride's artist. Only real, sent
- * quotes count (not forms or drafts), and never another request of the same client.
+ * quotes count (not forms or drafts), and never another request of the same bride (two brides can share a client: see bride-name.ts).
  */
-export async function otherBrideInterested(ex: Executor, inq: { id: string; clientId: string; weddingDate: string; artistId: string | null }, today = todayLocal()): Promise<boolean> {
+export async function otherBrideInterested(ex: Executor, inq: { id: string; clientId: string; weddingDate: string; artistId: string | null; answers?: Record<string, unknown> }, today = todayLocal()): Promise<boolean> {
   if (!inq.artistId) return false;
   const others = await ex.select({ id: bridalInquiries.id, artistId: bridalInquiries.artistId }).from(bridalInquiries)
-    .where(and(eq(bridalInquiries.weddingDate, inq.weddingDate), ne(bridalInquiries.id, inq.id), ne(bridalInquiries.clientId, inq.clientId), inArray(bridalInquiries.stage, [...OPEN_STAGES])));
+    .where(and(eq(bridalInquiries.weddingDate, inq.weddingDate), ne(bridalInquiries.id, inq.id), or(ne(bridalInquiries.clientId, inq.clientId), sql`${bridalInquiries.answers}->>'formName' is distinct from ${formNameOf(inq)}::text`), inArray(bridalInquiries.stage, [...OPEN_STAGES])));
   if (!others.length) return false;
   const team = await ex.select({ inquiryId: bridalInquiryArtists.inquiryId }).from(bridalInquiryArtists)
     .where(and(inArray(bridalInquiryArtists.inquiryId, others.map((o) => o.id)), eq(bridalInquiryArtists.artistId, inq.artistId)));

@@ -3,6 +3,7 @@ import { completeTasksFor } from "../tasks";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { Executor } from "../db";
 import { artists, bridalInquiries, clients, paymentInstallments, quoteLines, quotes, destinations } from "@/db/schema";
+import { brideNameOf } from "./bride-name";
 import { getSettings } from "../settings";
 import { bridalSchedule } from "../payments/schedule";
 import { createInstallments, payUrl } from "../payments/service";
@@ -23,7 +24,8 @@ export async function loadQuote(ex: Executor, by: { id?: string; token?: string 
   const [q] = await ex.select().from(quotes).where(by.id ? eq(quotes.id, by.id) : eq(quotes.publicToken, by.token ?? "-"));
   if (!q) return null;
   const [inq] = await ex.select().from(bridalInquiries).where(eq(bridalInquiries.id, q.inquiryId));
-  const [client] = inq ? await ex.select().from(clients).where(eq(clients.id, inq.clientId)) : [];
+  const [row] = inq ? await ex.select().from(clients).where(eq(clients.id, inq.clientId)) : [];
+  const client = row && { ...row, fullName: brideNameOf(inq, row.fullName) };
   const [dest] = inq?.destinationId ? await ex.select().from(destinations).where(eq(destinations.id, inq.destinationId)) : [];
   const lines = await ex.select().from(quoteLines).where(eq(quoteLines.quoteId, q.id)).orderBy(asc(quoteLines.sort), asc(quoteLines.createdAt));
   // the bride's artist (her name is on the quote page and the PDF)
