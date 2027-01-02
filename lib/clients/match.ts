@@ -1,5 +1,5 @@
 import { eq, or, sql } from "drizzle-orm";
-import type { Executor } from "../db";
+import { isUniqueViolation, type Executor } from "../db";
 import { appointments, bridalBookings, bridalInquiries, chatNotices, clients, conversations, paymentInstallments, payments } from "@/db/schema";
 import { normalizeEmail, normalizeHandle, normalizePhone } from "./normalize";
 
@@ -40,11 +40,15 @@ export async function findOrCreateClient(ex: Executor, input: ClientInput) {
     if (input.language && existing.language !== input.language) patch.language = input.language; // last language the client used on a form
     if ((!existing.fullName || existing.fullName.startsWith("+") || existing.fullName.startsWith("@")) && input.fullName) patch.fullName = input.fullName;
     if (Object.keys(patch).length) {
+      const save = (p: typeof patch) => ex.transaction(async (sp) => (await sp.update(clients).set(p).where(eq(clients.id, existing.id)).returning())[0]);
       try {
-        const [u] = await ex.update(clients).set(patch).where(eq(clients.id, existing.id)).returning();
-        return u;
-      } catch {
-        return existing; // another client already owns that phone/handle; keep as is
+        // savepoint: a refused update must not abort the caller's transaction (the bride's inquiry would be lost)
+        return await save(patch);
+      } catch (e) {
+        if (!isUniqueViolation(e)) throw e;
+        // another client already owns that phone/handle: leave those as they are, keep the rest
+        const { phoneE164: _p, instagramHandle: _i, whatsappBsuid: _w, ...rest } = patch;
+        return Object.keys(rest).length ? await save(rest) : existing;
       }
     }
     return existing;

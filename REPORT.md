@@ -109,7 +109,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 - Today's appointments with payment badges.
 - Chats waiting, with overdue ones highlighted.
 - Tasks created by the system: new inquiry, follow-ups, overdue payments, deposit conflicts, partial transfers, reminders that need WhatsApp.
-- Brides needing action and bride balances due within 7 days.
+- Brides needing action (every new bride until her quote is sent, also when the form already drafted it) and bride balances due within 7 days.
 - A "Revisar" card: draft quotes, unmatched payments, tomorrow's appointments without a deposit, services completed in the last 60 days with payment still missing.
 - Every item links to where it is resolved.
 
