@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Executor } from "../db";
 import { bridalInquiries, clients } from "@/db/schema";
 
-/** She wrote and has no quote yet. The form drafts the quote itself when her artist is free, so a brand-new bride can be in either stage. */
+/** She wrote and has no quote yet. New until staff work on her quote (also when the form drafted it by itself), then drafted until it is sent. */
 export const UNANSWERED_STAGES = ["new_inquiry", "quote_drafted"] as const;
 
 /**

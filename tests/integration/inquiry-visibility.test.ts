@@ -1,7 +1,9 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { asStaff, db } from "@/lib/db";
-import { bridalInquiries, clients } from "@/db/schema";
+import { auditLog, bridalInquiries, clients, quotes } from "@/db/schema";
+import { duplicateQuote, generateQuote } from "@/lib/bridal/service";
 import { submitInquiry } from "@/lib/bridal/inquiry";
 import { bridesToAttend } from "@/lib/bridal/attention";
 import { navBadges } from "@/lib/nav-badges";
@@ -13,6 +15,8 @@ const submit = async (n: number, artist: string | null, more: { phone?: string; 
     fullName: uniq("Novia "), phone: phone(), weddingDate: daysAhead(n), artistId: artist ? await artistId(artist) : null,
     extraSocials: 0, hairInterest: "no", ...more,
   }));
+const stage = async (id: string) => (await db.select().from(bridalInquiries).where(eq(bridalInquiries.id, id)))[0].stage;
+const quotesOf = (id: string) => db.select().from(quotes).where(eq(quotes.inquiryId, id));
 const badge = async () => {
   const id = await staffId("ines@example.com");
   return (await asStaff(id, (tx) => navBadges(tx, { permissions: ["brides"] }))).counts["/brides"];
@@ -21,11 +25,48 @@ const badge = async () => {
 describe("a new bridal inquiry reaches the staff screens", () => {
   it("counts in the sidebar whether or not its quote was drafted at once", async () => {
     const before = await badge();
-    const a = await submit(800, null); // staff assign an artist: stays "new_inquiry"
+    const a = await submit(800, null); // staff assign an artist first
     const b = await submit(801, "Carla"); // the quote is drafted at once
-    const stage = async (id: string) => (await db.select().from(bridalInquiries).where(eq(bridalInquiries.id, id)))[0].stage;
-    expect([await stage(a.inquiry.id), await stage(b.inquiry.id)]).toEqual(["new_inquiry", "quote_drafted"]);
+    expect(await quotesOf(b.inquiry.id)).toHaveLength(1);
+    expect([await stage(a.inquiry.id), await stage(b.inquiry.id)]).toEqual(["new_inquiry", "new_inquiry"]);
     expect(await badge()).toBe(before + 2);
+  });
+
+  it("moves to 'quote drafted' once staff work on the quote, and still counts until it is sent", async () => {
+    const before = await badge();
+    const me = await staffId("ines@example.com");
+    const a = await submit(806, "Carla");
+    await asStaff(me, (tx) => generateQuote(tx, a.inquiry.id, me));
+    const b = await submit(807, "Carla");
+    const [q] = await quotesOf(b.inquiry.id);
+    await asStaff(me, (tx) => duplicateQuote(tx, q.id, me));
+    expect([await stage(a.inquiry.id), await stage(b.inquiry.id)]).toEqual(["quote_drafted", "quote_drafted"]);
+    expect(await badge()).toBe(before + 2);
+  });
+});
+
+describe("migration 0025: brides the form moved to 'quote drafted' go back to new", () => {
+  const migrate = () => db.transaction((tx) => tx.execute(sql.raw(fs.readFileSync("db/migrations/0025_auto_drafted_stage.sql", "utf8"))));
+  const drafted = async (n: number) => {
+    const { inquiry } = await submit(n, "Carla");
+    await db.update(bridalInquiries).set({ stage: "quote_drafted" }).where(eq(bridalInquiries.id, inquiry.id));
+    return inquiry.id;
+  };
+
+  it("only when staff never touched the quote or the stage", async () => {
+    const me = await staffId("ines@example.com");
+    const untouched = await drafted(810);
+    const edited = await drafted(811);
+    await db.update(quotes).set({ notesEs: "Nota" }).where(eq(quotes.inquiryId, edited));
+    const byStaff = await drafted(812);
+    await asStaff(me, (tx) => generateQuote(tx, byStaff, me));
+    const moved = await drafted(813);
+    await db.insert(auditLog).values({ staffUserId: me, action: "inquiry.stage", entity: "bridal_inquiries", entityId: moved });
+    const sent = await drafted(814);
+    await db.update(bridalInquiries).set({ stage: "quote_sent" }).where(eq(bridalInquiries.id, sent));
+    await migrate();
+    expect(await Promise.all([untouched, edited, byStaff, moved, sent].map(stage)))
+      .toEqual(["new_inquiry", "quote_drafted", "quote_drafted", "quote_drafted", "quote_sent"]);
   });
 });
 
@@ -40,7 +81,7 @@ describe("Hoy", () => {
 
   it("leaves out a drafted quote that staff put off to a later day", async () => {
     const { inquiry } = await submit(805, "Carla");
-    await db.update(bridalInquiries).set({ nextAction: "Llamar", nextActionAt: new Date(Date.now() + 5 * 86_400_000) }).where(eq(bridalInquiries.id, inquiry.id));
+    await db.update(bridalInquiries).set({ stage: "quote_drafted", nextAction: "Llamar", nextActionAt: new Date(Date.now() + 5 * 86_400_000) }).where(eq(bridalInquiries.id, inquiry.id));
     expect(await ids()).not.toContain(inquiry.id);
   });
 });

@@ -8,7 +8,7 @@ import { asStaff } from "@/lib/db";
 import { bridalInquiries, destinations, quoteLines, quotes, type LineKind, type Stage } from "@/db/schema";
 import { back, friendlyError, isRedirect, str, int, bool } from "@/lib/actions";
 import { parseMoneyToCents } from "@/lib/format";
-import { generateQuote, duplicateQuote, recomputeQuote, inquiryDay, issueText, setAssignment, fitAssignment, loadBridalArtists } from "@/lib/bridal/service";
+import { generateQuote, duplicateQuote, markQuoteDrafted, recomputeQuote, inquiryDay, issueText, setAssignment, fitAssignment, loadBridalArtists } from "@/lib/bridal/service";
 import { tierFor } from "@/lib/pricing/quote";
 import { sendQuote, loadQuote } from "@/lib/bridal/quotes";
 import { checkQuote } from "@/lib/ai/quote-check";
@@ -190,6 +190,7 @@ export async function saveQuote(fd: FormData) {
       const termsEn = en("termsEn");
       await tx.update(quotes).set({ notesEs: str(fd, "notesEs") || null, termsEs: str(fd, "termsEs") || null, ...(notesEn ? { notesEn: notesEn.v } : {}), ...(termsEn ? { termsEn: termsEn.v } : {}), validUntil: str(fd, "validUntil") || null, status: "draft", aiCheck: null }).where(eq(quotes.id, target));
       await recomputeQuote(tx, target);
+      await markQuoteDrafted(tx, q.inquiryId);
     });
   } catch (e) {
     if (isRedirect(e)) throw e;

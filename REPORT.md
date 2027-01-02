@@ -130,7 +130,7 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 - A validation error keeps everything she typed.
 - Same phone and same date update her open inquiry instead of duplicating it.
 
-**Test:** open `/novias`, pick a date, fill the form; the thank-you page appears, the inquiry is on the board (with a drafted quote when she picked a specific artist and no extra socials), and a task appears on Today.
+**Test:** open `/novias`, pick a date, fill the form; the thank-you page appears, the inquiry is on the board under "Nueva solicitud" until staff work on her quote (with a drafted quote when she picked a specific artist and no extra socials), and a task appears on Today.
 
 ### 7. Brides pipeline ✅
 

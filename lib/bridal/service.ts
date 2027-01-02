@@ -372,8 +372,14 @@ export async function generateQuote(ex: Executor, inquiryId: string, staffId: st
   }).returning();
   const lines = sortLines(draft.lines);
   if (lines.length) await ex.insert(quoteLines).values(lines.map((l, i) => ({ ...l, quoteId: q.id, sort: i })));
-  if (inq.stage === "new_inquiry") await ex.update(bridalInquiries).set({ stage: "quote_drafted" }).where(eq(bridalInquiries.id, inquiryId));
+  // a quote the form drafted by itself leaves her in "Nueva solicitud": nobody has attended her yet
+  if (staffId) await markQuoteDrafted(ex, inquiryId);
   return q;
+}
+
+/** Staff worked on her quote: she moves from "Nueva solicitud" to "Cotización en borrador" (later stages stay). */
+export async function markQuoteDrafted(ex: Executor, inquiryId: string) {
+  await ex.update(bridalInquiries).set({ stage: "quote_drafted" }).where(and(eq(bridalInquiries.id, inquiryId), eq(bridalInquiries.stage, "new_inquiry")));
 }
 
 /** Copies a quote into a new editable draft version. */
@@ -393,6 +399,7 @@ export async function duplicateQuote(ex: Executor, quoteId: string, staffId: str
     const [n] = await ex.insert(quoteLines).values({ ...l, quoteId: q.id }).returning({ id: quoteLines.id });
     lineMap[id] = n.id;
   }
+  if (staffId) await markQuoteDrafted(ex, src.inquiryId);
   return Object.assign(q, { lineMap });
 }
 
