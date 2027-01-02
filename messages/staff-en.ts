@@ -699,6 +699,8 @@ export const STAFF_EN: Record<string, string> = {
   "Esta cotización ya fue aceptada": "This quote was already accepted",
   "Seguimiento a la cotización": "Follow up on the quote",
   "Esperando anticipo": "Waiting for deposit",
+  "Pidió otra cotización: revisa los cambios": "She asked for another quote: review the changes",
+  "Registrada como clienta: {name}": "Client record: {name}",
   "Servicio no encontrado": "Service not found",
   "Falta la duración": "Duration missing",
   "No tienes permiso para mover esta cita": "You are not allowed to move this appointment",

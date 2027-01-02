@@ -31,3 +31,10 @@ export function normalizeEmail(raw: string | null | undefined): string | null {
   const e = raw.trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
 }
+
+/** Whether two names can be the same person: every word of the shorter one is in the longer ("Ana" and "Ana López"). */
+export function sameName(a: string, b: string): boolean {
+  const words = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const [short, long] = [words(a), words(b)].sort((x, y) => x.length - y.length);
+  return short.length > 0 && short.every((w) => long.includes(w));
+}

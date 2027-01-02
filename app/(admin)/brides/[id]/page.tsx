@@ -26,6 +26,7 @@ import { messageTemplates } from "@/db/schema";
 import { T, Opt } from "@/components/staff-lang";
 import { getStaffI18n } from "@/lib/staff-locale";
 import { getSettings, howFoundLabel } from "@/lib/settings";
+import { brideNameOf, brideNameSql, formNameOf } from "@/lib/bridal/bride-name";
 import { installmentLabel } from "@/lib/payments/labels";
 
 const STAGES: Stage[] = ["new_inquiry", "quote_drafted", "quote_sent", "accepted", "deposit_paid", "balance_due", "paid_in_full", "wedding_done", "lost", "date_taken"];
@@ -50,7 +51,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
       lines: current ? await tx.select().from(quoteLines).where(eq(quoteLines.quoteId, current.id)).orderBy(asc(quoteLines.sort)) : [],
       team: booking ? await tx.select({ role: bridalBookingArtists.role, name: artists.name }).from(bridalBookingArtists).innerJoin(artists, eq(artists.id, bridalBookingArtists.artistId)).where(eq(bridalBookingArtists.bridalBookingId, booking.id)) : [],
       appts: booking ? await tx.select({ id: appointments.id, start: appointments.startsAt, end: appointments.endsAt, artist: artists.name }).from(appointments).innerJoin(artists, eq(artists.id, appointments.artistId)).where(eq(appointments.bridalBookingId, booking.id)) : [],
-      sameDay: await tx.select({ i: bridalInquiries, name: clients.fullName, artist: artists.name }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
+      sameDay: await tx.select({ i: bridalInquiries, name: brideNameSql, artist: artists.name }).from(bridalInquiries).innerJoin(clients, eq(clients.id, bridalInquiries.clientId))
         .leftJoin(artists, eq(artists.id, bridalInquiries.artistId)).where(and(eq(bridalInquiries.weddingDate, i.weddingDate), ne(bridalInquiries.id, id))),
       sameDayHelpers: await tx.select({ inquiryId: bridalInquiryArtists.inquiryId, name: artists.name }).from(bridalInquiryArtists).innerJoin(artists, eq(artists.id, bridalInquiryArtists.artistId))
         .innerJoin(bridalInquiries, eq(bridalInquiries.id, bridalInquiryArtists.inquiryId)).where(and(eq(bridalInquiries.weddingDate, i.weddingDate), ne(bridalInquiries.id, id))),
@@ -72,7 +73,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
   // other artists offered to brides who are free that day (for the "date taken" message)
   const freeOthers = day.artists.filter((a) => a.id !== i.artistId && a.bridal?.offered && day.day.leads.includes(a.id)).map((a) => a.name);
   const lang = client?.language === "en" ? "en" : "es";
-  const vars = { name: client?.fullName?.split(" ")[0], wedding_date: fmtFor(i.weddingDate, "dayMonth", lang).replace(/^\w+,? /, ""), option: lead?.name ?? "", other_option: freeOthers.join(lang === "en" ? " or " : " o "), quote_url: d.current ? quoteUrl(d.current.publicToken, lang) : "" };
+  const vars = { name: (client ? brideNameOf(i, client.fullName) : undefined)?.split(" ")[0], wedding_date: fmtFor(i.weddingDate, "dayMonth", lang).replace(/^\w+,? /, ""), option: lead?.name ?? "", other_option: freeOthers.join(lang === "en" ? " or " : " o "), quote_url: d.current ? quoteUrl(d.current.publicToken, lang) : "" };
   const names = Object.fromEntries(day.artists.map((a) => [a.id, a.name]));
   const issues = day.issues.map((x) => tr(issueText(x, names)));
   // what staff see next to each artist in the pickers
@@ -217,7 +218,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
     extraSocials: String(i.extraSocials), hairInterest: i.hairInterest, hairFor: i.hairFor, hairSocials: String(i.hairSocials), notes: i.notes ?? "", nextAction: i.nextAction ?? "",
     nextActionAt: i.nextActionAt ? i.nextActionAt.toISOString().slice(0, 10) : "", assignedTo: i.assignedTo ?? "",
   }).filter(([k]) => !omit.includes(k)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
-  const answers = Object.entries(i.answers);
+  const answers = Object.entries(i.answers).filter(([k]) => k !== "formName");
   // the quote PDF to share with the bride, in her quote's language: the file itself (phones) or a
   // message with its download link to paste in WhatsApp or Instagram (a sent or accepted quote only)
   const qLang = d.current?.language === "en" ? "en" : "es";
@@ -226,7 +227,7 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
   const hairUnpriced = !!d.current?.flags.includes("hair_manual") && d.lines.some((l) => l.kind === "hair" && l.selected && l.unitCents === 0);
   const pdfFile = d.current ? `${publicMessages(qLang).pdf.file}-v${d.current.version}.pdf` : "";
   const pdfShareText = d.current ? fmt(publicMessages(qLang).pdf.shareText, {
-    name: client?.fullName?.split(" ")[0] ?? "", pdf_url: quotePdfUrl(d.current.publicToken, qLang), quote_url: quoteUrl(d.current.publicToken, qLang),
+    name: (client ? brideNameOf(i, client.fullName) : undefined)?.split(" ")[0] ?? "", pdf_url: quotePdfUrl(d.current.publicToken, qLang), quote_url: quoteUrl(d.current.publicToken, qLang),
   }) : "";
   const total = d.current ? money(d.current.totalCents, d.current.currency) : null;
   const deposit = !d.booking ? d.inst.find((x) => x.kind === "deposit") : undefined;
@@ -255,7 +256,8 @@ export default async function InquiryPage({ params, searchParams }: { params: Pr
             <span className={clsx("rounded-full px-2.5 py-1 text-[13px] font-semibold", stageTone)}>{te("stage", i.stage)}{closed && i.lostReason ? ` · ${i.lostReason}` : ""}</span>
             {d.current?.status === "sent" && d.current.validUntil && <span className="text-[13px] text-muted">{tr("La cotización vence el {date}.", { date: fd(d.current.validUntil, "d 'de' MMMM") })}</span>}
           </div>
-          <h1 className="mt-2 text-[32px] leading-tight font-bold tracking-tight text-balance sm:text-[40px]">{client?.fullName ?? tr("Novia")}</h1>
+          <h1 className="mt-2 text-[32px] leading-tight font-bold tracking-tight text-balance sm:text-[40px]">{client ? brideNameOf(i, client.fullName) : tr("Novia")}</h1>
+          {client && formNameOf(i) && <p className="mt-1 text-[14px] text-warn">{tr("Registrada como clienta: {name}", { name: client.fullName })}</p>}
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[17px] text-ink/75">
             <span className="first-letter:uppercase">{fd(i.weddingDate, "EEEE d 'de' MMMM yyyy")}</span>
             <span>· {dest?.name ?? i.destinationOther ?? tr("destino por definir")}</span>

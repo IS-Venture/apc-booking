@@ -5,6 +5,7 @@ import { asStaff } from "@/lib/db";
 import { artists, bridalInquiries, bridalInquiryArtists, clients, destinations, quotes, type Stage } from "@/db/schema";
 import { PageHeader, Flash, Badge, Empty, clsx } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { brideNameSql } from "@/lib/bridal/bride-name";
 import { money } from "@/lib/format";
 import { apptVars } from "@/lib/colors";
 import { SubmitButton, AutoSubmitSelect } from "@/components/client";
@@ -39,14 +40,14 @@ export default async function BridesPage({ searchParams }: { searchParams: Promi
   const artistFilter = sp.artist === "none" ? "none" : /^[0-9a-f-]{36}$/.test(sp.artist ?? "") ? sp.artist : "";
   const search = sp.q?.trim().slice(0, 80) ?? "";
   const { rows, dests, artistList, team, totals, counts } = await asStaff(staff.id, async (tx) => {
-    const rows = await tx.select({ i: bridalInquiries, name: clients.fullName, dest: destinations.name, artist: artists.name, artistColor: artists.color }).from(bridalInquiries)
+    const rows = await tx.select({ i: bridalInquiries, name: brideNameSql, dest: destinations.name, artist: artists.name, artistColor: artists.color }).from(bridalInquiries)
       .innerJoin(clients, eq(clients.id, bridalInquiries.clientId)).leftJoin(destinations, eq(destinations.id, bridalInquiries.destinationId))
       .leftJoin(artists, eq(artists.id, bridalInquiries.artistId))
       .where(and(
         view === "dates" ? inArray(bridalInquiries.stage, UPCOMING) : inArray(bridalInquiries.stage, stages),
         sp.from ? gte(bridalInquiries.weddingDate, sp.from) : undefined, sp.to ? lte(bridalInquiries.weddingDate, sp.to) : undefined,
         artistFilter === "none" ? isNull(bridalInquiries.artistId) : artistFilter ? eq(bridalInquiries.artistId, artistFilter) : undefined,
-        search ? ilike(clients.fullName, `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`) : undefined,
+        search ? ilike(brideNameSql, `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`) : undefined,
       ))
       .orderBy(asc(bridalInquiries.weddingDate)).limit(500);
     const ids = rows.map((r) => r.i.id);

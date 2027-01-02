@@ -130,7 +130,9 @@ Start the local demo first (SETUP.md step 1). Log in with the demo emails listed
 - A validation error keeps everything she typed.
 - Same phone and same date update her open inquiry instead of duplicating it.
 
-**Test:** open `/novias`, pick a date, fill the form; the thank-you page appears, the inquiry is on the board (with a drafted quote when she picked a specific artist and no extra socials), and a task appears on Today.
+- Two brides who share a phone or Instagram each get their own inquiry, even for the same day: the name each one typed shows on the board, the calendar and her quote (`lib/bridal/bride-name.ts`), and her page says which client record she is on. The same bride asking again for the same day updates her inquiry and brings it back to "Nueva solicitud"; if she had already accepted a quote, staff get a next step instead.
+
+**Test:** open `/novias`, pick a date, fill the form; the thank-you page appears, the inquiry is on the board under "Nueva solicitud" until staff work on her quote (with a drafted quote when she picked a specific artist and no extra socials), and a task appears on Today.
 
 ### 7. Brides pipeline ✅
 

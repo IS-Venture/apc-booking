@@ -13,6 +13,7 @@ import { bridalBookings, bridalInquiries, bridalInquiryArtists, clients, payment
 import { activeBookingOf, assignmentOf, bridalDayFor, OPEN_STAGES, syncBookingArtists } from "./service";
 import { pickHairArtist } from "../availability/bridal";
 import { tierFor } from "../pricing/quote";
+import { brideNameOf, brideNameSql } from "./bride-name";
 import { addTask, completeTasksFor } from "../tasks";
 import { recomputeInstallment } from "../payments/service";
 import { alertStaff } from "../notifications/email";
@@ -42,7 +43,7 @@ export async function confirmBridalDeposit(ex: Executor, quoteId: string): Promi
   });
   const name = (id: string) => artists.find((a) => a.id === id)?.name ?? "";
   const [client] = await ex.select().from(clients).where(eq(clients.id, inq.clientId));
-  const bride = client?.fullName ?? "novia";
+  const bride = brideNameOf(inq, client?.fullName ?? "novia");
   const a = await assignmentOf(ex, inq);
 
   if (!a.leadId || !day.status[a.leadId]?.free) {
@@ -51,7 +52,7 @@ export async function confirmBridalDeposit(ex: Executor, quoteId: string): Promi
       link: `/brides/${inq.id}`, ownerType: "inquiry", ownerId: inq.id, dedupeKey: `deposit_conflict:${quoteId}`,
     });
     await ex.update(bridalInquiries).set({ nextAction: "Fecha ocupada después del pago: decidir reembolso u otra opción", nextActionAt: new Date() }).where(eq(bridalInquiries.id, inq.id));
-    await alertStaff("Anticipo de novia con fecha ocupada", `${client?.fullName ?? "Una novia"} pagó el anticipo para ${fmtDate(inq.weddingDate)} pero su artista ya no está libre ese día. Revisa Novias.`);
+    await alertStaff("Anticipo de novia con fecha ocupada", `${brideNameOf(inq, client?.fullName ?? "Una novia")} pagó el anticipo para ${fmtDate(inq.weddingDate)} pero su artista ya no está libre ese día. Revisa Novias.`);
     return { status: "date_taken" };
   }
 
@@ -102,7 +103,7 @@ export async function confirmBridalDeposit(ex: Executor, quoteId: string): Promi
  * hair clashes, staff get a task to pick someone else.
  */
 async function settleOtherInquiries(ex: Executor, bookedInquiryId: string, date: string) {
-  const others = await ex.select({ i: bridalInquiries, c: clients.fullName }).from(bridalInquiries).leftJoin(clients, eq(clients.id, bridalInquiries.clientId))
+  const others = await ex.select({ i: bridalInquiries, c: brideNameSql }).from(bridalInquiries).leftJoin(clients, eq(clients.id, bridalInquiries.clientId))
     .where(and(eq(bridalInquiries.weddingDate, date), ne(bridalInquiries.id, bookedInquiryId), inArray(bridalInquiries.stage, [...OPEN_STAGES])));
   for (const { i: o, c } of others) {
     const { day, artists } = await bridalDayFor(ex, {

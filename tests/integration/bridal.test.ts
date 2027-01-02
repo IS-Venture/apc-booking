@@ -59,7 +59,7 @@ describe("bridal flow with a specific artist", () => {
       description: "Maquillaje de novia con prueba previa, pestañas de visón y retoque durante la fiesta.", // her own text, set in Ajustes
     });
     const [i] = await db.select().from(bridalInquiries).where(eq(bridalInquiries.id, inquiry.id));
-    expect(i.stage).toBe("quote_drafted");
+    expect(i.stage).toBe("new_inquiry"); // until staff work on her quote
   });
 
   it("an artist with no price of her own uses her level's package; Ana Paula is her own tier", async () => {

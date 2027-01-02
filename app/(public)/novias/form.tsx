@@ -47,6 +47,9 @@ export function BridalForm(p: {
   useEffect(() => { if (t0.current) t0.current.defaultValue = String(Date.now()); }, []); // not a React prop: React leaves it alone, and form reset keeps it
   const origin = useSyncExternalStore(() => () => {}, () => window.location.origin, () => "");
   const [state, action, pending] = useActionState<FormState, FormData>(submitBridalForm, {});
+  // hidden field for bots: emptied after an error, in case the browser filled it for her
+  const trap = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (state.error && trap.current) trap.current.value = ""; }, [state]);
 
   const tooFar = !!date && !!p.maxDate && date > p.maxDate;
   const checkable = !!date && date >= p.minDate && !tooFar;
@@ -99,7 +102,7 @@ export function BridalForm(p: {
       <input type="hidden" name="t0" ref={t0} />
       <input type="hidden" name="lang" value={p.locale} />
       {artist && <input type="hidden" name="artist" value={artist} />}
-      <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+      <input type="text" name="website" ref={trap} data-1p-ignore data-lpignore="true" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
 
       <section hidden={step !== 0}>
         {head(0, t.step1)}

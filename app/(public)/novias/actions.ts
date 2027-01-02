@@ -21,7 +21,9 @@ export async function submitBridalForm(_prev: FormState, fd: FormData): Promise<
   const language = asLocale(g("lang")); // the language the form was shown in
   const e = messages(language).errors;
   // Spam guards: hidden honeypot field and a minimum time on the page.
-  if (g("website")) redirect("/novias/gracias");
+  // Never a fake "thank you": a browser or password manager can fill the hidden field for a real bride. She sees
+  // the retry message, the form empties the field, and her next try goes through.
+  if (g("website")) { console.warn("bridal form: hidden field was filled"); return { error: e.retry }; }
   const t0 = Number(g("t0") || 0);
   if (!t0 || Date.now() - t0 < 3000) return { error: e.retry };
   const s = await getSettings(db);
